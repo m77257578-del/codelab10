@@ -2,7 +2,12 @@
 
 import { transform } from 'sucrase';
 import { isMediaEntry } from './storage';
+import { renderMarkdownToHtml } from './markdownParser';
+import { HMR_CLIENT_SCRIPT } from './hmrEngine';
+import { resolveWorkspaceRouteTarget } from './simpleBrowser';
+import { isAngularComponent } from './frameworkCompilers';
 import {
+  MINI_FRAMEWORK_RUNTIME,
   MINI_REACT_RUNTIME,
   TAILWIND_RUNTIME_SHIM,
   TAILWIND_SHIM_CSS,
@@ -1036,12 +1041,33 @@ const LOCAL_LOG_BUFFER = `<script>(()=>{
   window.addEventListener('unhandledrejection',(e)=>{pushLog('error','Unhandled Promise: '+String(e.reason))});
 })();<\/script>`;
 
-export function resolvePreviewTarget(files, activeFile = '') {
+export function detectHtmlResponse(text = '') {
+  const s = String(text || '').trim();
+  if (!s) return false;
+  if (/^(?:<!doctype\s+html|<html\b|<head\b|<body\b|<main\b|<section\b|<article\b|<header\b|<footer\b|<nav\b|<div\b|<table\b|<form\b|<h[1-6]\b|<p\b|<ul\b|<ol\b|<svg\b|<style\b)/i.test(s)) {
+    return true;
+  }
+  return /<\/(?:html|body|div|p|h[1-6]|table|ul|ol|section|main|form|button|span|a)>/i.test(s);
+}
+
+export function resolvePreviewTarget(files, activeFile = '', routePath = '/') {
   const safeFiles = files && typeof files === 'object' ? files : {};
+  if (routePath && routePath !== '/') {
+    const routeInfo = resolveWorkspaceRouteTarget(safeFiles, routePath, activeFile);
+    if (routeInfo.matchedFile) return routeInfo.matchedFile;
+    if (routeInfo.notFound) return routeInfo.route;
+  }
   const activeExt = (activeFile || '').split('.').pop()?.toLowerCase() || '';
   const activeEntry = safeFiles[activeFile];
   if (isMediaEntry(activeEntry)) return activeFile;
   if (activeExt === 'svg' || activeExt === 'md' || activeExt === 'markdown') return activeFile;
+  if (
+    activeExt === 'vue' ||
+    activeExt === 'svelte' ||
+    (typeof activeEntry === 'string' && isAngularComponent(activeEntry, activeFile))
+  ) {
+    return activeFile;
+  }
   const htmlPath =
     activeExt === 'html' || activeExt === 'htm'
       ? activeFile
@@ -1055,12 +1081,39 @@ export function resolvePreviewTarget(files, activeFile = '') {
   return activeFile;
 }
 
-// Resolve local CSS, JS/TS/JSX/TSX, and Media assets (images, videos, audio, SVG) against workspace files
+// Resolve local CSS, JS/TS/JSX/TSX/Vue/Svelte, Markdown, PHP/Python HTML, and Media assets against workspace files
 export function buildWebPreviewDoc(files, activeFile = '', injectBridge = true, locale = 'ar', options = {}) {
   try {
     const dir = locale === 'en' ? 'ltr' : 'rtl';
     const isEn = locale === 'en';
     const safeFiles = files && typeof files === 'object' ? files : {};
+    const hmrClient = injectBridge ? HMR_CLIENT_SCRIPT : '';
+    const bridge = injectBridge ? CONSOLE_BRIDGE : LOCAL_LOG_BUFFER;
+    const baseTag = options?.baseHref ? `<base href="${escapeHtml(options.baseHref)}">` : '';
+
+    // Simple Browser explicit route resolution
+    let effectiveActiveFile = activeFile;
+    let currentRoute = options?.route || '/';
+    if (options?.route && options.route !== '/') {
+      const routeInfo = resolveWorkspaceRouteTarget(safeFiles, options.route, activeFile);
+      currentRoute = routeInfo.route;
+      if (routeInfo.notFound) {
+        const title404 = isEn ? 'Route Not Found' : 'المسار غير موجود';
+        const desc404 = isEn
+          ? `No page or file matched "${routeInfo.route}" in this workspace.`
+          : `لم يتم العثور على صفحة أو ملف يطابق المسار "${routeInfo.route}".`;
+        const availLabel = isEn ? 'Available Workspace Routes:' : 'المسارات المتاحة في المشروع:';
+        const linksHtml = routeInfo.availableRoutes
+          .map((r) => `<li><a href="${escapeHtml(r)}">${escapeHtml(r)}</a></li>`)
+          .join('');
+        return `<!DOCTYPE html><html dir="${dir}"><head><meta charset="UTF-8">${bridge}${hmrClient}<style>body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0}.card{max-width:480px;width:100%;background:#1e293b;border:1px solid #334155;border-radius:12px;padding:22px}.badge{display:inline-block;font-family:monospace;font-size:12px;padding:3px 10px;border-radius:6px;background:rgba(244,63,94,.16);color:#fda4af;margin-bottom:10px}h2{margin:0 0 8px;font-size:18px;color:#f8fafc}p{margin:0 0 16px;font-size:13px;color:#94a3b8;line-height:1.6}ul{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}a{display:block;padding:8px 12px;border-radius:8px;background:#0f172a;border:1px solid #334155;color:#38bdf8;font-family:monospace;font-size:12.5px;text-decoration:none}a:hover{border-color:#38bdf8;background:#082f49}</style></head><body><div class="card"><span class="badge">404 · ${escapeHtml(routeInfo.route)}</span><h2>${title404}</h2><p>${escapeHtml(desc404)}</p><strong>${availLabel}</strong><ul dir="ltr">${linksHtml}</ul></div></body></html>`;
+      }
+      if (routeInfo.matchedFile) {
+        effectiveActiveFile = routeInfo.matchedFile;
+      }
+    }
+
+    const routeScript = `<script>window.__codelabRoute=${JSON.stringify(currentRoute)};<\/script>`;
 
     const resolveEntry = (refPath) => {
       if (!refPath || /^(https?:|data:|blob:|mailto:|#)/i.test(refPath)) return null;
@@ -1086,78 +1139,131 @@ export function buildWebPreviewDoc(files, activeFile = '', injectBridge = true, 
         return url ? `url("${url}")` : full;
       });
 
-    const bridge = injectBridge ? CONSOLE_BRIDGE : LOCAL_LOG_BUFFER;
-    const activeExt = (activeFile || '').split('.').pop()?.toLowerCase() || '';
-    const activeEntry = safeFiles[activeFile];
+    const activeExt = (effectiveActiveFile || '').split('.').pop()?.toLowerCase() || '';
+    const activeEntry = safeFiles[effectiveActiveFile];
 
     // Direct preview when viewing a media file or SVG
     if (isMediaEntry(activeEntry)) {
       const kind = activeEntry.mime?.split('/')[0];
       const body =
         kind === 'image'
-          ? `<img src="${activeEntry.dataUrl}" alt="${escapeHtml(activeFile)}" style="max-width:100%;max-height:90vh;border-radius:8px;object-fit:contain;" />`
+          ? `<img src="${activeEntry.dataUrl}" alt="${escapeHtml(effectiveActiveFile)}" style="max-width:100%;max-height:90vh;border-radius:8px;object-fit:contain;" />`
           : kind === 'video'
             ? `<video src="${activeEntry.dataUrl}" controls style="max-width:100%;max-height:90vh;border-radius:8px;"></video>`
             : `<audio src="${activeEntry.dataUrl}" controls style="width:100%;max-width:460px;"></audio>`;
-      return `<!DOCTYPE html><html><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#090d16;padding:24px;">${body}</body></html>`;
+      return `<!DOCTYPE html><html><head>${hmrClient}</head><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#090d16;padding:24px;">${body}</body></html>`;
     }
 
     if (activeExt === 'svg' && typeof activeEntry === 'string') {
-      return `<!DOCTYPE html><html><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#090d16;padding:24px;">${activeEntry}</body></html>`;
+      return `<!DOCTYPE html><html><head>${hmrClient}</head><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#090d16;padding:24px;">${activeEntry}</body></html>`;
     }
 
-    // Direct preview when viewing Markdown
+    // Rich Markdown-to-HTML background parser preview
     if ((activeExt === 'md' || activeExt === 'markdown') && typeof activeEntry === 'string') {
-      const md = activeEntry
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/^### (.*)$/gm, '<h3>$1</h3>')
-        .replace(/^## (.*)$/gm, '<h2>$1</h2>')
-        .replace(/^# (.*)$/gm, '<h1>$1</h1>')
-        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-        .replace(/`([^`]+)`/g, '<code>$1</code>')
-        .replace(/^- (.*)$/gm, '<li>$1</li>')
-        .replace(/\n\n/g, '<br/><br/>');
-      return `<!DOCTYPE html><html dir="${dir}"><head><meta charset="UTF-8"><style>body{font-family:system-ui,sans-serif;max-width:740px;margin:0 auto;padding:28px;line-height:1.75;color:#0f172a;background:#fff}code{background:#f1f5f9;padding:2px 6px;border-radius:4px;font-family:monospace}h1,h2,h3{margin-top:1.4em}</style></head><body>${md}</body></html>`;
+      const renderedMd = renderMarkdownToHtml(activeEntry, { resolveMediaUrl });
+      const mdCss = `body{font-family:system-ui,-apple-system,sans-serif;max-width:780px;margin:0 auto;padding:28px 24px 48px;line-height:1.75;color:#0f172a;background:#ffffff}
+h1,h2,h3,h4{margin-top:1.35em;margin-bottom:.5em;line-height:1.3;color:#0f172a}
+h1{font-size:1.85rem;border-bottom:1px solid #e2e8f0;padding-bottom:.3em}
+h2{font-size:1.45rem;border-bottom:1px solid #f1f5f9;padding-bottom:.25em}
+p{margin:0 0 1em}
+a{color:#0284c7;text-decoration:none}a:hover{text-decoration:underline}
+code{background:#f1f5f9;color:#0f172a;padding:2px 6px;border-radius:4px;font-family:ui-monospace,monospace;font-size:.9em}
+.md-code-block{margin:1.1em 0;border-radius:8px;overflow:hidden;border:1px solid #1e293b;background:#0f172a}
+.md-code-lang{padding:4px 12px;font-family:ui-monospace,monospace;font-size:11px;color:#94a3b8;background:#1e293b;border-bottom:1px solid #334155;text-transform:uppercase}
+.md-code-block pre{margin:0;padding:14px;overflow:auto;color:#e2e8f0;font-family:ui-monospace,monospace;font-size:13px;line-height:1.55}
+.md-code-block pre code{background:transparent;color:inherit;padding:0}
+blockquote{margin:1em 0;padding:8px 16px;border-inline-start:4px solid #0ea5e9;background:#f8fafc;color:#334155;border-radius:4px}
+blockquote p:last-child{margin-bottom:0}
+ul,ol{padding-inline-start:24px;margin:0 0 1em}
+li{margin:.25em 0}
+li.md-task{list-style:none;margin-inline-start:-20px;display:flex;align-items:center;gap:8px}
+.md-table-wrap{overflow:auto;margin:1.1em 0}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{border:1px solid #cbd5e1;padding:8px 12px}
+th{background:#f1f5f9;font-weight:600}
+img{max-width:100%;border-radius:8px;margin:.5em 0}
+hr{border:0;border-top:1px solid #e2e8f0;margin:1.5em 0}`;
+      return `<!DOCTYPE html><html dir="${dir}"><head><meta charset="UTF-8"><title>${escapeHtml(effectiveActiveFile)}</title>${bridge}${hmrClient}${routeScript}<style data-file="${escapeHtml(effectiveActiveFile)}">${mdCss}</style></head><body><article class="md-body">${renderedMd}</article></body></html>`;
     }
 
-    const htmlPath =
-      activeExt === 'html' || activeExt === 'htm'
-        ? activeFile
-        : safeFiles['index.html'] !== undefined
-          ? 'index.html'
-          : Object.keys(safeFiles).find((k) => /^index\.html?$/i.test(k.split('/').pop())) ||
-            Object.keys(safeFiles).find((k) => /\.(html|htm)$/i.test(k));
+    // Explicit framework single-file entry (.vue / .svelte / Angular @Component) bypasses unrelated HTML siblings
+    const isDirectFrameworkComponent =
+      activeExt === 'vue' ||
+      activeExt === 'svelte' ||
+      (typeof activeEntry === 'string' && isAngularComponent(activeEntry, effectiveActiveFile));
+
+    // Live execution output preview for backend/non-browser languages (PHP, Python, SQL, C/C++, Java)
+    if (options?.execResult && !['js', 'ts', 'jsx', 'tsx', 'vue', 'svelte'].includes(activeExt)) {
+      const exec = options.execResult;
+      const isErr = Boolean(exec.err);
+      const rawOut = String(exec.out || '');
+      const styleTagsForExec = Object.entries(safeFiles)
+        .filter(([p, v]) => isStyleFile(p) && typeof v === 'string' && !isNonAppWorkspaceFile(p))
+        .map(([p, v]) => `<style data-file="${escapeHtml(p)}">\n${resolveCssUrls(preprocessCss(v, p))}\n</style>`)
+        .join('\n');
+      if (!isErr && detectHtmlResponse(rawOut)) {
+        const headInj = `${baseTag}${bridge}${hmrClient}${routeScript}${styleTagsForExec}`;
+        if (/<html\b/i.test(rawOut) || /<!doctype\b/i.test(rawOut)) {
+          if (/<head[^>]*>/i.test(rawOut)) return rawOut.replace(/<head[^>]*>/i, (m) => `${m}\n${headInj}`);
+          if (/<html[^>]*>/i.test(rawOut)) return rawOut.replace(/<html[^>]*>/i, (m) => `${m}\n<head>${headInj}</head>`);
+          return `<head>${headInj}</head>${rawOut}`;
+        }
+        return `<!DOCTYPE html><html dir="${dir}"><head><meta charset="UTF-8"><title>${escapeHtml(effectiveActiveFile)}</title>${headInj}<style>body{margin:0;padding:24px;font-family:system-ui,-apple-system,sans-serif;background:#ffffff;color:#0f172a;line-height:1.6}</style></head><body>${rawOut}</body></html>`;
+      }
+
+      const badge = isErr
+        ? isEn ? 'Execution Error' : 'خطأ في التنفيذ'
+        : isEn ? 'Live Execution Output' : 'مخرجات التشغيل الحية';
+      const outText = isErr
+        ? String(exec.err)
+        : rawOut.trimEnd() || (isEn ? '(Finished with no output)' : '(اكتمل التنفيذ بدون مخرجات)');
+      return `<!DOCTYPE html><html dir="${dir}"><head><meta charset="UTF-8">${bridge}${hmrClient}${routeScript}<style>body{margin:0;padding:20px;font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0}.card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:16px}.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.tag{font-size:12px;padding:3px 10px;border-radius:999px;background:${isErr ? '#7f1d1d' : '#064e3b'};color:${isErr ? '#fecaca' : '#6ee7b7'}}pre{margin:0;padding:14px;border-radius:8px;background:#020617;border:1px solid #334155;font-family:ui-monospace,monospace;font-size:12.5px;line-height:1.6;overflow:auto;white-space:pre-wrap;color:${isErr ? '#fca5a5' : '#4ade80'}}</style></head><body><div class="card"><div class="head"><strong>${escapeHtml(effectiveActiveFile)}</strong><span class="tag">${escapeHtml(badge)}</span></div><pre dir="ltr">${escapeHtml(outText)}</pre></div></body></html>`;
+    }
+
+    const isExplicitHtmlRoute = options?.route && options.route !== '/' && (activeExt === 'html' || activeExt === 'htm');
+    const htmlPath = isDirectFrameworkComponent
+      ? null
+      : activeExt === 'html' || activeExt === 'htm' || isExplicitHtmlRoute
+        ? effectiveActiveFile
+        : options?.route && options.route !== '/' && effectiveActiveFile !== activeFile
+          ? null
+          : safeFiles['index.html'] !== undefined
+            ? 'index.html'
+            : Object.keys(safeFiles).find((k) => /^index\.html?$/i.test(k.split('/').pop())) ||
+              Object.keys(safeFiles).find((k) => /\.(html|htm)$/i.test(k));
 
     const hasTailwind = detectTailwindUsage(safeFiles);
     const tailwindCssTag = hasTailwind ? `<style data-codelab-tw="true">${TAILWIND_SHIM_CSS}</style>` : '';
-    const baseTag = options?.baseHref ? `<base href="${escapeHtml(options.baseHref)}">` : '';
 
-    // No HTML file in workspace: bundle JS/TS/JSX/TSX/React/CSS directly and link all workspace files cleanly
+    // No HTML file in workspace (or navigating to a specific non-HTML route): bundle frameworks/scripts/backend outputs directly
     if (!htmlPath) {
-      const scriptEntry = pickScriptEntry(safeFiles, activeFile);
-      const emptyObserver = buildEmptyBodyObserver(scriptEntry || activeFile || 'workspace', locale);
+      const scriptEntry = pickScriptEntry(safeFiles, effectiveActiveFile);
+      const emptyObserver = buildEmptyBodyObserver(scriptEntry || effectiveActiveFile || 'workspace', locale);
 
-      // Collect workspace stylesheets (all .css/.scss in workspace excluding test/dist files)
-      const workspaceStyles = Object.entries(safeFiles)
-        .filter(([p, v]) => isStyleFile(p) && typeof v === 'string' && !isNonAppWorkspaceFile(p))
+      // Collect workspace stylesheets with data-file attributes so HMR can patch each stylesheet cleanly in-place
+      const styleEntries = Object.entries(safeFiles).filter(
+        ([p, v]) => isStyleFile(p) && typeof v === 'string' && !isNonAppWorkspaceFile(p)
+      );
+      const workspaceStyleTags = styleEntries
+        .map(([p, v]) => `<style data-file="${escapeHtml(p)}">\n${resolveCssUrls(preprocessCss(v, p))}\n</style>`)
+        .join('\n');
+      const workspaceStyles = styleEntries
         .map(([p, v]) => `/* ${p} */\n${resolveCssUrls(preprocessCss(v, p))}`)
         .join('\n');
 
-      // Pure CSS/SCSS preview when no JS/TS/JSX/TSX entry is active or present
-      if (isStyleFile(activeFile) && typeof activeEntry === 'string' && !scriptEntry) {
-        const cssOnly = workspaceStyles || resolveCssUrls(preprocessCss(activeEntry, activeFile));
+      // Pure CSS/SCSS preview when no JS/TS/JSX/TSX/Vue/Svelte entry is active or present
+      if (isStyleFile(effectiveActiveFile) && typeof activeEntry === 'string' && !scriptEntry) {
+        const cssOnlyTags = workspaceStyleTags || `<style data-file="${escapeHtml(effectiveActiveFile)}">${resolveCssUrls(preprocessCss(activeEntry, effectiveActiveFile))}</style>`;
         const hTitle = isEn ? 'Live CSS Preview' : 'معاينة تنسيقات CSS الحية';
         const hSub = isEn
           ? 'All rules targeting body, headings, buttons, inputs, and .card update here in real time.'
           : 'تُطبّق قواعد CSS على العناصر هنا مباشرةً دون الحاجة إلى ملف HTML.';
         const btnA = isEn ? 'Primary Button' : 'زر أساسي';
         const btnB = isEn ? 'Secondary' : 'زر ثانوي';
-        return `<!DOCTYPE html><html dir="${dir}"><head><meta charset="UTF-8">${bridge}<style>body{font-family:system-ui,sans-serif;margin:0;padding:24px;background:#f8fafc;color:#0f172a}.card{max-width:520px;margin:0 auto;padding:24px;border-radius:12px;background:#fff;border:1px solid #e2e8f0;box-shadow:0 6px 20px rgba(15,23,42,.08)}.actions{display:flex;gap:10px;margin-top:16px}button{padding:9px 16px;border-radius:8px;border:0;background:#0ea5e9;color:#fff;font-weight:600;cursor:pointer}button.secondary{background:#e2e8f0;color:#0f172a}</style><style data-file="${escapeHtml(activeFile)}">${cssOnly}</style></head><body><main class="card container"><h1>${hTitle}</h1><p>${hSub}</p><div class="actions"><button class="btn">${btnA}</button><button class="btn secondary">${btnB}</button></div></main></body></html>`;
+        return `<!DOCTYPE html><html dir="${dir}"><head><meta charset="UTF-8">${bridge}${hmrClient}${routeScript}<style>body{font-family:system-ui,sans-serif;margin:0;padding:24px;background:#f8fafc;color:#0f172a}.card{max-width:520px;margin:0 auto;padding:24px;border-radius:12px;background:#fff;border:1px solid #e2e8f0;box-shadow:0 6px 20px rgba(15,23,42,.08)}.actions{display:flex;gap:10px;margin-top:16px}button{padding:9px 16px;border-radius:8px;border:0;background:#0ea5e9;color:#fff;font-weight:600;cursor:pointer}button.secondary{background:#e2e8f0;color:#0f172a}</style>${cssOnlyTags}</head><body><main class="card container"><h1>${hTitle}</h1><p>${hSub}</p><div class="actions"><button class="btn">${btnA}</button><button class="btn secondary">${btnB}</button></div></main></body></html>`;
       }
 
-      // JSON structured preview when no JS/React app exists
+      // JSON structured preview when no JS/React/Vue/Svelte app exists
       if (activeExt === 'json' && typeof activeEntry === 'string' && !scriptEntry) {
         let badge = isEn ? 'Valid JSON' : 'JSON صالح';
         let bodyText = activeEntry;
@@ -1169,25 +1275,12 @@ export function buildWebPreviewDoc(files, activeFile = '', injectBridge = true, 
           isErr = true;
           badge = isEn ? `Invalid JSON: ${e.message}` : `خطأ JSON: ${e.message}`;
         }
-        return `<!DOCTYPE html><html dir="${dir}"><head><meta charset="UTF-8">${bridge}<style>body{margin:0;padding:20px;font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0}.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.tag{font-size:12px;padding:3px 10px;border-radius:999px;background:${isErr ? '#7f1d1d' : '#064e3b'};color:${isErr ? '#fecaca' : '#6ee7b7'}}pre{margin:0;padding:16px;border-radius:10px;background:#020617;border:1px solid #334155;overflow:auto;font-family:ui-monospace,monospace;font-size:12.5px;line-height:1.6}</style></head><body><div class="head"><strong>${escapeHtml(activeFile)}</strong><span class="tag">${escapeHtml(badge)}</span></div><pre dir="ltr">${escapeHtml(bodyText)}</pre></body></html>`;
+        return `<!DOCTYPE html><html dir="${dir}"><head><meta charset="UTF-8">${bridge}${hmrClient}${routeScript}<style>body{margin:0;padding:20px;font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0}.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.tag{font-size:12px;padding:3px 10px;border-radius:999px;background:${isErr ? '#7f1d1d' : '#064e3b'};color:${isErr ? '#fecaca' : '#6ee7b7'}}pre{margin:0;padding:16px;border-radius:10px;background:#020617;border:1px solid #334155;overflow:auto;font-family:ui-monospace,monospace;font-size:12.5px;line-height:1.6}</style></head><body><div class="head"><strong>${escapeHtml(effectiveActiveFile)}</strong><span class="tag">${escapeHtml(badge)}</span></div><pre dir="ltr">${escapeHtml(bodyText)}</pre></body></html>`;
       }
 
-      // Live execution output preview for non-browser languages (Python, PHP, SQL, C/C++, Java)
-      if (options?.execResult && !['js', 'ts', 'jsx', 'tsx'].includes(activeExt)) {
-        const exec = options.execResult;
-        const isErr = Boolean(exec.err);
-        const badge = isErr
-          ? isEn ? 'Execution Error' : 'خطأ في التنفيذ'
-          : isEn ? 'Live Execution Output' : 'مخرجات التشغيل الحية';
-        const outText = isErr
-          ? String(exec.err)
-          : (exec.out || '').trimEnd() || (isEn ? '(Finished with no output)' : '(اكتمل التنفيذ بدون مخرجات)');
-        return `<!DOCTYPE html><html dir="${dir}"><head><meta charset="UTF-8">${bridge}<style>body{margin:0;padding:20px;font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0}.card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:16px}.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.tag{font-size:12px;padding:3px 10px;border-radius:999px;background:${isErr ? '#7f1d1d' : '#064e3b'};color:${isErr ? '#fecaca' : '#6ee7b7'}}pre{margin:0;padding:14px;border-radius:8px;background:#020617;border:1px solid #334155;font-family:ui-monospace,monospace;font-size:12.5px;line-height:1.6;overflow:auto;white-space:pre-wrap;color:${isErr ? '#fca5a5' : '#4ade80'}}</style></head><body><div class="card"><div class="head"><strong>${escapeHtml(activeFile)}</strong><span class="tag">${escapeHtml(badge)}</span></div><pre dir="ltr">${escapeHtml(outText)}</pre></div></body></html>`;
-      }
-
-      // JS / TS / JSX / TSX / React multi-file app preview without an HTML file
+      // React / Vue / Svelte / Angular / JS / TS multi-file app preview without an HTML file
       if (scriptEntry) {
-        const { runtimeScript, preludeScript, extraCss } = compileWorkspaceBundle(
+        const { runtimeScript, preludeScript, extraCss, usesFrameworkRuntime } = compileWorkspaceBundle(
           safeFiles,
           scriptEntry,
           resolveMediaUrl,
@@ -1198,18 +1291,19 @@ export function buildWebPreviewDoc(files, activeFile = '', injectBridge = true, 
           /\.(jsx|tsx)$/i.test(scriptEntry) ||
           Object.entries(safeFiles).some(([p, v]) => typeof v === 'string' && !isNonAppWorkspaceFile(p) && detectJsxOrReact(v, p));
         const reactScript = needsReact ? MINI_REACT_RUNTIME : '';
+        const frameworkScript = usesFrameworkRuntime ? MINI_FRAMEWORK_RUNTIME : '';
         const mergedCss = [workspaceStyles, extraCss].filter(Boolean).join('\n');
         const baseStyles = `body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#ffffff;color:#0f172a;min-height:100vh}*,*::before,*::after{box-sizing:border-box}`;
 
-        return `<!DOCTYPE html><html dir="${dir}"><head><meta charset="UTF-8">${baseTag}<meta name="viewport" content="width=device-width,initial-scale=1.0"><title>${escapeHtml(scriptEntry)}</title>${bridge}<style>${baseStyles}</style>${tailwindCssTag}${TAILWIND_RUNTIME_SHIM}${mergedCss ? `<style>${mergedCss}</style>` : ''}${reactScript}</head><body><div id="root"></div><div id="app"></div>${preludeScript ? preludeScript + '\n' : ''}${runtimeScript}${emptyObserver}</body></html>`;
+        return `<!DOCTYPE html><html dir="${dir}"><head><meta charset="UTF-8">${baseTag}<meta name="viewport" content="width=device-width,initial-scale=1.0"><title>${escapeHtml(scriptEntry)}</title>${bridge}${hmrClient}${routeScript}<style>${baseStyles}</style>${tailwindCssTag}${TAILWIND_RUNTIME_SHIM}${mergedCss ? `<style>${mergedCss}</style>` : ''}${reactScript}${frameworkScript}</head><body><div id="root"></div><div id="app"></div>${preludeScript ? preludeScript + '\n' : ''}${runtimeScript}${emptyObserver}</body></html>`;
       }
 
-      const previewTitle = escapeHtml(activeFile || (isEn ? 'Workspace Preview' : 'معاينة الملف'));
+      const previewTitle = escapeHtml(effectiveActiveFile || (isEn ? 'Workspace Preview' : 'معاينة الملف'));
       const previewHint = isEn
         ? 'Previewing file source. Use Run (Ctrl+Enter) for live execution.'
         : 'معاينة محتوى الملف. استخدم زر التشغيل (Ctrl+Enter) لعرض ناتج التنفيذ مباشرة.';
       const contentText = typeof activeEntry === 'string' ? activeEntry : '';
-      return `<!DOCTYPE html><html dir="${dir}"><head><meta charset="UTF-8">${bridge}<style>body{margin:0;padding:20px;font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0}.card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:16px}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:13px}.hint{font-size:12px;color:#94a3b8;margin:0 0 12px}pre{margin:0;padding:14px;border-radius:8px;background:#020617;border:1px solid #334155;font-family:ui-monospace,monospace;font-size:12.5px;line-height:1.55;overflow:auto;white-space:pre-wrap}</style></head><body><div class="card"><div class="top"><strong>${previewTitle}</strong><span>${escapeHtml(activeExt.toUpperCase() || 'FILE')}</span></div><p class="hint">${previewHint}</p><pre dir="ltr">${escapeHtml(contentText)}</pre></div></body></html>`;
+      return `<!DOCTYPE html><html dir="${dir}"><head><meta charset="UTF-8">${bridge}${hmrClient}${routeScript}<style>body{margin:0;padding:20px;font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0}.card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:16px}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:13px}.hint{font-size:12px;color:#94a3b8;margin:0 0 12px}pre{margin:0;padding:14px;border-radius:8px;background:#020617;border:1px solid #334155;font-family:ui-monospace,monospace;font-size:12.5px;line-height:1.55;overflow:auto;white-space:pre-wrap}</style></head><body><div class="card"><div class="top"><strong>${previewTitle}</strong><span>${escapeHtml(activeExt.toUpperCase() || 'FILE')}</span></div><p class="hint">${previewHint}</p><pre dir="ltr">${escapeHtml(contentText)}</pre></div></body></html>`;
     }
 
     let html = typeof safeFiles[htmlPath] === 'string' ? safeFiles[htmlPath] : '';
@@ -1309,25 +1403,28 @@ export function buildWebPreviewDoc(files, activeFile = '', injectBridge = true, 
     });
 
     // Auto-link workspace CSS when index.html has no local stylesheet link yet
+    const autoStyleTags = [];
     if (!hasLinkedLocalStylesheet) {
       for (const [p, v] of Object.entries(safeFiles)) {
         if (linkedPaths.has(p) || typeof v !== 'string' || !isStyleFile(p) || isNonAppWorkspaceFile(p)) continue;
-        bundledStyles.push(`/* ${p} */\n${resolveCssUrls(preprocessCss(v, p))}`);
+        autoStyleTags.push(`<style data-file="${escapeHtml(p)}">\n${resolveCssUrls(preprocessCss(v, p))}\n</style>`);
       }
     }
 
     // Auto-link workspace scripts when HTML file has no <script> tags yet
     let autoBodyScripts = '';
+    let usesFrameworkRuntime = false;
     if (!hasAnyLocalOrInlineScript) {
       const scriptEntry = pickScriptEntry(safeFiles, '');
       if (scriptEntry) {
-        const { runtimeScript, preludeScript, extraCss } = compileWorkspaceBundle(
+        const { runtimeScript, preludeScript, extraCss, usesFrameworkRuntime: fwUsed } = compileWorkspaceBundle(
           safeFiles,
           scriptEntry,
           resolveMediaUrl,
           resolveCssUrls,
           { includeSiblingGlobals: true }
         );
+        usesFrameworkRuntime = Boolean(fwUsed);
         if (
           /\.(jsx|tsx)$/i.test(scriptEntry) ||
           Object.entries(safeFiles).some(([p, v]) => typeof v === 'string' && !isNonAppWorkspaceFile(p) && detectJsxOrReact(v, p))
@@ -1343,10 +1440,14 @@ export function buildWebPreviewDoc(files, activeFile = '', injectBridge = true, 
     const headInjections = [
       baseTag,
       bridge,
+      hmrClient,
+      routeScript,
       hasTailwind && !usesRemoteTailwind ? tailwindCssTag : '',
       !usesRemoteTailwind && (hasTailwind || needsReactRuntime) ? TAILWIND_RUNTIME_SHIM : '',
+      ...autoStyleTags,
       bundledStyles.length ? `<style>${bundledStyles.join('\n')}</style>` : '',
       needsReactRuntime ? MINI_REACT_RUNTIME : '',
+      usesFrameworkRuntime ? MINI_FRAMEWORK_RUNTIME : '',
     ]
       .filter(Boolean)
       .join('\n');

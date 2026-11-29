@@ -5,6 +5,7 @@ import {
   FilePlus,
   FolderPlus,
   FolderArchive,
+  FolderInput,
   Upload,
   Download,
   Trash2,
@@ -25,7 +26,12 @@ import {
 } from 'lucide-react';
 import { detectLang, detectMediaKind } from '../lib/workspaces';
 import { normalizeWorkspacePath } from '../lib/workspaceFiles';
-import { extractZipArchive, isMediaEntry } from '../lib/storage';
+import {
+  extractZipArchive,
+  importFolderFileList,
+  isMediaEntry,
+  readDroppedDataTransfer,
+} from '../lib/storage';
 import LanguageIcon from './LanguageIcon';
 import { useI18n } from '../lib/LocaleContext';
 
@@ -115,9 +121,11 @@ export default function FileExplorer({
   const [collapsed, setCollapsed] = useState({});
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [extractingZip, setExtractingZip] = useState(false);
+  const [importingFolder, setImportingFolder] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const uploadRef = useRef(null);
   const zipUploadRef = useRef(null);
+  const folderUploadRef = useRef(null);
   const mediaUploadRef = useRef(null);
 
   const visiblePaths = useMemo(() => {
@@ -178,6 +186,46 @@ export default function FileExplorer({
       }
     } finally {
       setExtractingZip(false);
+    }
+  };
+
+  const handleFolderList = async (fileList) => {
+    const list = Array.from(fileList || []);
+    if (!list.length) return;
+    setImportingFolder(true);
+    try {
+      const extracted = await importFolderFileList(list);
+      if (extracted.count === 0) {
+        onImportError?.(t('folderEmptyNotice'));
+        return;
+      }
+      onImportFiles(extracted.files, extracted.projectName, { source: 'folder' });
+    } catch {
+      onImportError?.(t('folderReadFailedNotice'));
+    } finally {
+      setImportingFolder(false);
+    }
+  };
+
+  const handleDropData = async (dataTransfer) => {
+    setImportingFolder(true);
+    try {
+      const dropped = await readDroppedDataTransfer(dataTransfer);
+      if (dropped.isFolderDrop) {
+        const count = Object.keys(dropped.files || {}).length;
+        if (count === 0) {
+          onImportError?.(t('folderEmptyNotice'));
+          return;
+        }
+        onImportFiles(dropped.files, dropped.projectName, { source: 'folder' });
+        return;
+      }
+      setImportingFolder(false);
+      await handleFileList(dropped.rawFiles);
+    } catch {
+      onImportError?.(t('folderReadFailedNotice'));
+    } finally {
+      setImportingFolder(false);
     }
   };
 
@@ -502,7 +550,7 @@ export default function FileExplorer({
       onDrop={(e) => {
         e.preventDefault();
         setDragOver(false);
-        handleFileList(e.dataTransfer?.files);
+        handleDropData(e.dataTransfer);
       }}
       className={`w-56 xl:w-64 shrink-0 flex flex-col border-e border-[#e5e5e5] dark:border-[#2b2b2b] bg-[#f3f3f3] dark:bg-[#252526] select-none overflow-hidden transition-colors ${
         dragOver ? 'ring-2 ring-inset ring-[#007acc] bg-[#007acc]/10' : ''
@@ -624,6 +672,15 @@ export default function FileExplorer({
             </button>
             <button
               type="button"
+              title={t('importFolderTitle')}
+              disabled={importingFolder}
+              onClick={() => folderUploadRef.current?.click()}
+              className="p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 text-sky-600 dark:text-sky-400 disabled:opacity-50"
+            >
+              <FolderInput className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
               title={t('importZipTitle')}
               disabled={extractingZip}
               onClick={() => zipUploadRef.current?.click()}
@@ -649,6 +706,22 @@ export default function FileExplorer({
               <Trash2 className="w-3.5 h-3.5" />
             </button>
           </div>
+          <input
+            ref={(el) => {
+              folderUploadRef.current = el;
+              if (el) {
+                el.webkitdirectory = true;
+                el.directory = true;
+              }
+            }}
+            type="file"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              handleFolderList(e.target.files);
+              e.target.value = '';
+            }}
+          />
           <input
             ref={zipUploadRef}
             type="file"
@@ -772,6 +845,11 @@ export default function FileExplorer({
             {t('extractingZip')}
           </div>
         )}
+        {importingFolder && (
+          <div className="mb-2 px-2.5 py-2 rounded-md bg-sky-500/10 border border-sky-500/30 text-[11px] text-sky-600 dark:text-sky-300 text-center">
+            {t('importingFolder')}
+          </div>
+        )}
         {visiblePaths.length ? (
           renderNode(tree)
         ) : Object.keys(files).length === 0 ? (
@@ -788,6 +866,14 @@ export default function FileExplorer({
               >
                 <FilePlus className="w-3.5 h-3.5" />
                 <span>{t('createNewFileBtn')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => folderUploadRef.current?.click()}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border border-slate-300 dark:border-slate-700 hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 transition-colors"
+              >
+                <FolderInput className="w-3.5 h-3.5 text-sky-500" />
+                <span>{t('importFolderActionBtn')}</span>
               </button>
               <button
                 type="button"

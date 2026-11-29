@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Columns2,
   FolderArchive,
+  FolderInput,
   ImageIcon,
   Film,
   Music,
@@ -56,6 +57,7 @@ export default function EditorGroupPane({
   onOpenLanguages,
   onOpenTemplates,
   onOpenZip,
+  onOpenFolder,
   onSelectFirstFile,
 }) {
   const { t } = useI18n();
@@ -318,6 +320,16 @@ export default function EditorGroupPane({
               >
                 {t('createNewFileBtn')}
               </button>
+              {onOpenFolder && (
+                <button
+                  type="button"
+                  onClick={onOpenFolder}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-sm border border-[#d4d4d4] dark:border-[#3c3c3c] hover:bg-black/5 dark:hover:bg-white/5 text-[#1e1e1e] dark:text-[#cccccc] text-xs font-medium"
+                >
+                  <FolderInput className="w-3.5 h-3.5 text-sky-500" />
+                  <span>{t('importFolderActionBtn')}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onOpenZip}

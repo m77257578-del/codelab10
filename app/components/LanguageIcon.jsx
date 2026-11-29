@@ -291,6 +291,8 @@ export default function LanguageIcon({ lang, size = 18, className = '' }) {
     case 'fortran':
     default: {
       const badgeMap = {
+        vue: ['#10B981', 'VUE'],
+        svelte: ['#EA580C', 'SVL'],
         yaml: ['#E11D48', 'YML'],
         toml: ['#EA580C', 'TML'],
         nginx: ['#059669', 'NGX'],

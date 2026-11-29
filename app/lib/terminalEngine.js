@@ -1161,3 +1161,36 @@ export async function executeTerminalLine(rawLine, ctx, depth = 0) {
     triggerZip,
   };
 }
+
+export function formatExecutionTerminalEntries({
+  filePath = '',
+  out = '',
+  stderr = '',
+  err = '',
+  noRun = false,
+  finishedNoOutputLabel = '(finished with no stdout)',
+} = {}) {
+  const entries = [];
+  if (filePath) {
+    entries.push({ level: 'info', text: `$ run ${filePath}` });
+  }
+  if (noRun || err) {
+    entries.push({ level: 'error', text: String(err || 'Execution error') });
+    return entries;
+  }
+  const trimmed = String(out || '').trimEnd();
+  if (trimmed) {
+    for (const line of trimmed.split('\n')) {
+      entries.push({ level: 'stdout', text: line });
+    }
+  } else {
+    entries.push({ level: 'muted', text: finishedNoOutputLabel });
+  }
+  if (stderr) {
+    for (const line of String(stderr).trimEnd().split('\n')) {
+      if (line) entries.push({ level: 'warn', text: line });
+    }
+  }
+  return entries;
+}
+

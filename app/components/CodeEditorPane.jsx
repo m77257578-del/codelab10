@@ -75,6 +75,8 @@ import { useI18n } from '../lib/LocaleContext';
 function getLangExtension(lang) {
   switch (lang) {
     case 'html':
+    case 'vue':
+    case 'svelte':
       return html({ autoCloseTags: true, matchClosingTags: true });
     case 'css':
       return css();

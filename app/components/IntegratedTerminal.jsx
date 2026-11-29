@@ -5,6 +5,14 @@ import { Hammer, Play, ShieldCheck, Trash2 } from 'lucide-react';
 import { executeTerminalLine, getTerminalCompletions } from '../lib/terminalEngine';
 import { sanitizeProjectName } from '../lib/storage';
 
+export const DEFAULT_TERMINAL_ENTRIES = [
+  {
+    id: 'welcome',
+    level: 'info',
+    text: 'CodeLab Terminal ready — type "help", "npm run build", "lint", "node app.js", or "python main.py".',
+  },
+];
+
 export default function IntegratedTerminal({
   projectName,
   files,
@@ -13,21 +21,36 @@ export default function IntegratedTerminal({
   onOpenFile,
   onRefreshPreview,
   onExportZip,
+  entries: controlledEntries,
+  onSetEntries,
+  cwd: controlledCwd,
+  onSetCwd,
+  virtualDirs: controlledVirtualDirs,
+  onSetVirtualDirs,
+  envVars: controlledEnvVars,
+  onSetEnvVars,
+  history: controlledHistory,
+  onSetHistory,
 }) {
-  const [entries, setEntries] = useState([
-    {
-      id: 'welcome',
-      level: 'info',
-      text: 'CodeLab Terminal ready — type "help", "npm run build", "lint", "node app.js", or "python main.py".',
-    },
-  ]);
+  const [localEntries, setLocalEntries] = useState(DEFAULT_TERMINAL_ENTRIES);
   const [input, setInput] = useState('');
-  const [cwd, setCwd] = useState('');
-  const [virtualDirs, setVirtualDirs] = useState(() => new Set());
-  const [envVars, setEnvVars] = useState({});
-  const [history, setHistory] = useState([]);
+  const [localCwd, setLocalCwd] = useState('');
+  const [localVirtualDirs, setLocalVirtualDirs] = useState(() => new Set());
+  const [localEnvVars, setLocalEnvVars] = useState({});
+  const [localHistory, setLocalHistory] = useState([]);
   const [historyIdx, setHistoryIdx] = useState(-1);
   const [running, setRunning] = useState(false);
+
+  const entries = controlledEntries ?? localEntries;
+  const setEntries = onSetEntries ?? setLocalEntries;
+  const cwd = controlledCwd ?? localCwd;
+  const setCwd = onSetCwd ?? setLocalCwd;
+  const virtualDirs = controlledVirtualDirs ?? localVirtualDirs;
+  const setVirtualDirs = onSetVirtualDirs ?? setLocalVirtualDirs;
+  const envVars = controlledEnvVars ?? localEnvVars;
+  const setEnvVars = onSetEnvVars ?? setLocalEnvVars;
+  const history = controlledHistory ?? localHistory;
+  const setHistory = onSetHistory ?? setLocalHistory;
 
   const scrollRef = useRef(null);
   const inputRef = useRef(null);
@@ -110,6 +133,11 @@ export default function IntegratedTerminal({
       onOpenFile,
       onRefreshPreview,
       onExportZip,
+      setEntries,
+      setHistory,
+      setCwd,
+      setVirtualDirs,
+      setEnvVars,
     ]
   );
 
@@ -197,9 +225,14 @@ export default function IntegratedTerminal({
 
   return (
     <div
+      data-testid="integrated-terminal"
       className="flex-1 min-h-0 flex flex-col bg-[#1e1e1e] text-[#cccccc] font-mono text-xs"
       dir="ltr"
-      onClick={() => inputRef.current?.focus()}
+      onClick={() => {
+        if (typeof window === 'undefined' || !window.getSelection()?.toString()) {
+          inputRef.current?.focus();
+        }
+      }}
     >
       {/* Quick Build & Script Bar */}
       <div
@@ -227,6 +260,7 @@ export default function IntegratedTerminal({
           </button>
           <button
             type="button"
+            data-testid="terminal-run-active-btn"
             disabled={running || !activeFile}
             onClick={() => runCommand(`run ${activeFile}`)}
             className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 disabled:opacity-40 transition-colors"
@@ -238,7 +272,9 @@ export default function IntegratedTerminal({
 
         <button
           type="button"
+          data-testid="terminal-clear-btn"
           title="Clear terminal (Ctrl+L)"
+          aria-label="Clear terminal"
           onClick={() => setEntries([])}
           className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] text-slate-400 hover:text-slate-200 hover:bg-slate-800 shrink-0"
         >
@@ -248,7 +284,14 @@ export default function IntegratedTerminal({
       </div>
 
       {/* Scrollable Terminal Buffer */}
-      <div ref={scrollRef} className="flex-1 min-h-0 overflow-auto p-2.5 space-y-1 leading-5">
+      <div
+        ref={scrollRef}
+        role="log"
+        aria-live="polite"
+        aria-label="Terminal output"
+        data-testid="terminal-output"
+        className="flex-1 min-h-0 overflow-auto p-2.5 space-y-1 leading-5"
+      >
         {entries.map((entry) => (
           <div
             key={entry.id}
@@ -292,6 +335,8 @@ export default function IntegratedTerminal({
         <span className="text-emerald-400 font-semibold shrink-0 select-none">{promptLabel}</span>
         <input
           ref={inputRef}
+          data-testid="terminal-input"
+          aria-label="Terminal command input"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
@@ -306,3 +351,4 @@ export default function IntegratedTerminal({
     </div>
   );
 }
+

@@ -2,6 +2,18 @@
 
 import { transform } from 'sucrase';
 import { isMediaEntry } from './storage';
+import {
+  compileSvelteComponent,
+  compileVueSfc,
+  isAngularComponent,
+  isFrameworkComponentFile,
+  isSvelteFile,
+  isVueFile,
+  MINI_FRAMEWORK_RUNTIME,
+  preprocessAngularCode,
+} from './frameworkCompilers';
+
+export { MINI_FRAMEWORK_RUNTIME };
 
 export function escapeInlineScript(code = '') {
   return String(code).replace(/<\/(script)/gi, '<\\/$1');
@@ -17,6 +29,10 @@ export function escapeHtml(str = '') {
 
 export function isScriptFile(path = '') {
   return /\.(js|mjs|cjs|jsx|ts|tsx)$/i.test(path);
+}
+
+export function isBundlableEntry(path = '') {
+  return isScriptFile(path) || isFrameworkComponentFile(path);
 }
 
 export function isStyleFile(path = '') {
@@ -364,8 +380,11 @@ const PREFERRED_SCRIPT_ENTRIES = [
   'src/index.js',
   'src/App.tsx',
   'src/App.jsx',
+  'src/App.vue',
+  'src/App.svelte',
   'src/App.ts',
   'src/App.js',
+  'src/app/app.component.ts',
   'app/page.tsx',
   'app/page.jsx',
   'app/page.js',
@@ -375,8 +394,11 @@ const PREFERRED_SCRIPT_ENTRIES = [
   'main.js',
   'App.tsx',
   'App.jsx',
+  'App.vue',
+  'App.svelte',
   'App.ts',
   'App.js',
+  'app.component.ts',
   'app.tsx',
   'app.jsx',
   'app.ts',
@@ -396,7 +418,7 @@ function isSupportingScript(path = '', files = {}) {
 
   // Check if another workspace script explicitly imports this file
   for (const [otherPath, otherCode] of Object.entries(files)) {
-    if (otherPath === path || typeof otherCode !== 'string' || !isScriptFile(otherPath)) continue;
+    if (otherPath === path || typeof otherCode !== 'string' || !isBundlableEntry(otherPath)) continue;
     const importRe = /(?:from\s+|import\s+|require\s*\(\s*|import\s*\(\s*)(['"])([^'"]+)\1/g;
     let m;
     while ((m = importRe.exec(otherCode)) !== null) {
@@ -410,7 +432,8 @@ function isSupportingScript(path = '', files = {}) {
   const code = files[path] || '';
   const hasSideEffects = /(?:createRoot\s*\(|ReactDOM\.render\s*\(|document\.|window\.|console\.)/.test(code);
   const exportsDefaultComponent = /export\s+default\s+/.test(code) && detectJsxOrReact(code, path);
-  if (!hasSideEffects && !exportsDefaultComponent) return true;
+  const isFrameworkEntry = isFrameworkComponentFile(path) || isAngularComponent(code, path);
+  if (!hasSideEffects && !exportsDefaultComponent && !isFrameworkEntry) return true;
 
   return false;
 }
@@ -425,14 +448,14 @@ export function pickScriptEntry(files = {}, activeFile = '') {
   }
   if (!preferredEntry) {
     preferredEntry =
-      Object.keys(files).find((k) => /\.(tsx|jsx)$/i.test(k) && typeof files[k] === 'string' && !isNonAppWorkspaceFile(k) && !/layout\./i.test(k)) ||
-      Object.keys(files).find((k) => isScriptFile(k) && typeof files[k] === 'string' && !isNonAppWorkspaceFile(k) && !isSupportingScript(k, files)) ||
-      Object.keys(files).find((k) => isScriptFile(k) && typeof files[k] === 'string' && !isNonAppWorkspaceFile(k)) ||
-      Object.keys(files).find((k) => isScriptFile(k) && typeof files[k] === 'string') ||
+      Object.keys(files).find((k) => /\.(tsx|jsx|vue|svelte)$/i.test(k) && typeof files[k] === 'string' && !isNonAppWorkspaceFile(k) && !/layout\./i.test(k)) ||
+      Object.keys(files).find((k) => isBundlableEntry(k) && typeof files[k] === 'string' && !isNonAppWorkspaceFile(k) && !isSupportingScript(k, files)) ||
+      Object.keys(files).find((k) => isBundlableEntry(k) && typeof files[k] === 'string' && !isNonAppWorkspaceFile(k)) ||
+      Object.keys(files).find((k) => isBundlableEntry(k) && typeof files[k] === 'string') ||
       '';
   }
 
-  if (activeFile && isScriptFile(activeFile) && typeof files[activeFile] === 'string' && !isNonAppWorkspaceFile(activeFile)) {
+  if (activeFile && isBundlableEntry(activeFile) && typeof files[activeFile] === 'string' && !isNonAppWorkspaceFile(activeFile)) {
     if (PREFERRED_SCRIPT_ENTRIES.includes(activeFile)) {
       return activeFile;
     }
@@ -467,7 +490,7 @@ export function resolveModulePath(specifier, fromPath, files = {}) {
     return null; // bare package specifier (react, lucide-react, etc.)
   }
 
-  const exts = ['', '.tsx', '.ts', '.jsx', '.js', '.mjs', '.cjs', '.json', '.css', '.scss', '.svg'];
+  const exts = ['', '.tsx', '.ts', '.jsx', '.js', '.vue', '.svelte', '.mjs', '.cjs', '.json', '.css', '.scss', '.svg'];
   const candidates = [];
   for (const ext of exts) {
     candidates.push(basePath + ext);
@@ -490,15 +513,22 @@ export function resolveModulePath(specifier, fromPath, files = {}) {
 
 export function transpileModuleCode(code, filePath = 'index.js') {
   try {
+    if (isVueFile(filePath)) {
+      return compileVueSfc(code, filePath).moduleCode;
+    }
+    if (isSvelteFile(filePath)) {
+      return compileSvelteComponent(code, filePath).moduleCode;
+    }
+    const preprocessed = isAngularComponent(code, filePath) ? preprocessAngularCode(code) : code;
     const ext = filePath.split('.').pop()?.toLowerCase() || 'js';
     const transforms = ['imports'];
     if (ext === 'ts' || ext === 'tsx') transforms.push('typescript');
     if (ext === 'jsx' || ext === 'tsx' || ext === 'js' || ext === 'mjs') {
-      if (ext === 'jsx' || ext === 'tsx' || /<[A-Za-z>]/.test(code)) {
+      if (ext === 'jsx' || ext === 'tsx' || /<[A-Za-z>]/.test(preprocessed)) {
         transforms.push('jsx');
       }
     }
-    return transform(code, {
+    return transform(preprocessed, {
       transforms,
       jsxPragma: 'React.createElement',
       jsxFragmentPragma: 'React.Fragment',
@@ -1096,6 +1126,36 @@ export function compileWorkspaceBundle(
       return;
     }
 
+    if (isVueFile(path)) {
+      const vueCompiled = compileVueSfc(entry, path);
+      if (vueCompiled.css) {
+        extraCss.push(`/* ${path} */\n${resolveCssUrls(preprocessCss(vueCompiled.css, path))}`);
+      }
+      const importRe = /(?:from\s+|import\s+|require\s*\(\s*|import\s*\(\s*)(['"])([^'"]+)\1/g;
+      let match;
+      while ((match = importRe.exec(entry)) !== null) {
+        const resolved = resolveModulePath(match[2], path, files);
+        if (resolved) visit(resolved);
+      }
+      modules[path] = vueCompiled.moduleCode;
+      return;
+    }
+
+    if (isSvelteFile(path)) {
+      const svelteCompiled = compileSvelteComponent(entry, path);
+      if (svelteCompiled.css) {
+        extraCss.push(`/* ${path} */\n${resolveCssUrls(preprocessCss(svelteCompiled.css, path))}`);
+      }
+      const importRe = /(?:from\s+|import\s+|require\s*\(\s*|import\s*\(\s*)(['"])([^'"]+)\1/g;
+      let match;
+      while ((match = importRe.exec(entry)) !== null) {
+        const resolved = resolveModulePath(match[2], path, files);
+        if (resolved) visit(resolved);
+      }
+      modules[path] = svelteCompiled.moduleCode;
+      return;
+    }
+
     const importRe = /(?:from\s+|import\s+|require\s*\(\s*|import\s*\(\s*)(['"])([^'"]+)\1/g;
     let match;
     while ((match = importRe.exec(entry)) !== null) {
@@ -1274,8 +1334,15 @@ ${Object.entries(modules)
         return { __esModule: true, default: ({ children }) => React.createElement(React.Fragment, null, children) };
       }
       if (spec === 'next/navigation' || spec === 'next/router') {
-        const router = { push: () => {}, replace: () => {}, back: () => {}, refresh: () => {}, pathname: '/' };
-        return { useRouter: () => router, usePathname: () => '/', useSearchParams: () => new URLSearchParams(), useParams: () => ({}) };
+        const curPath = () => window.__codelabRoute || '/';
+        const router = {
+          push: (r) => { try { parent.postMessage({ cl: 'navigate', route: String(r || '/') }, '*'); } catch {} },
+          replace: (r) => { try { parent.postMessage({ cl: 'navigate', route: String(r || '/') }, '*'); } catch {} },
+          back: () => {},
+          refresh: () => {},
+          get pathname() { return curPath(); },
+        };
+        return { useRouter: () => router, usePathname: () => curPath(), useSearchParams: () => new URLSearchParams(), useParams: () => ({}) };
       }
       if (spec === 'lucide-react') {
         return new Proxy({}, { get: (_, prop) => makeStubIcon(String(prop)) });
@@ -1310,27 +1377,44 @@ ${Object.entries(modules)
       ? Object.values(exp).find((v) => typeof v === 'function' && /^[A-Z]/.test(v.name || ''))
       : null;
     const candidate = exp && (exp.default || exp.App || exp.Page || exp.Home || exp.Main || (typeof exp === 'function' ? exp : namedPascal));
-    const looksLikeComponent =
-      candidate &&
-      window.React &&
-      window.ReactDOM &&
-      (window.React.isValidElement(candidate) ||
-        (typeof candidate === 'function' &&
-          (candidate.prototype?.isReactComponent ||
-            ENTRY_HAS_JSX ||
-            /\\.(jsx|tsx)$/i.test(ENTRY) ||
-            /^[A-Z]/.test(candidate.name || ''))));
-    if (!window.__codelabMounted && rootEl && rootEl.childNodes.length === 0 && looksLikeComponent) {
-      let el = typeof candidate === 'function' ? window.React.createElement(candidate, null) : candidate;
-      if (LAYOUT_ENTRY && MODULES[LAYOUT_ENTRY]) {
-        const layoutMod = req(LAYOUT_ENTRY);
-        const LayoutComp = layoutMod && (layoutMod.default || layoutMod.RootLayout);
-        if (typeof LayoutComp === 'function') {
-          el = window.React.createElement(LayoutComp, null, el);
-        }
+
+    if (candidate && candidate.__codelabFramework === 'vue' && rootEl && window.__codelabFrameworkRuntime) {
+      window.__codelabFrameworkRuntime.mountVue(candidate, rootEl);
+    } else if (candidate && candidate.__codelabFramework === 'svelte' && rootEl && window.__codelabFrameworkRuntime) {
+      window.__codelabFrameworkRuntime.mountSvelte(candidate, rootEl);
+    } else if (candidate && candidate.__ngComponent && window.__codelabFrameworkRuntime) {
+      const meta = candidate.__ngComponent;
+      if (Array.isArray(meta.styles) && meta.styles.length) {
+        const st = document.createElement('style');
+        st.setAttribute('data-file', ENTRY);
+        st.textContent = meta.styles.join('\\n');
+        document.head.appendChild(st);
       }
-      if (window.React.isValidElement(el)) {
-        window.ReactDOM.createRoot(rootEl).render(el);
+      const targetEl = (meta.selector && document.querySelector(meta.selector)) || rootEl;
+      if (targetEl) window.__codelabFrameworkRuntime.mountAngular(candidate, targetEl);
+    } else {
+      const looksLikeComponent =
+        candidate &&
+        window.React &&
+        window.ReactDOM &&
+        (window.React.isValidElement(candidate) ||
+          (typeof candidate === 'function' &&
+            (candidate.prototype?.isReactComponent ||
+              ENTRY_HAS_JSX ||
+              /\\.(jsx|tsx)$/i.test(ENTRY) ||
+              /^[A-Z]/.test(candidate.name || ''))));
+      if (!window.__codelabMounted && rootEl && rootEl.childNodes.length === 0 && looksLikeComponent) {
+        let el = typeof candidate === 'function' ? window.React.createElement(candidate, null) : candidate;
+        if (LAYOUT_ENTRY && MODULES[LAYOUT_ENTRY]) {
+          const layoutMod = req(LAYOUT_ENTRY);
+          const LayoutComp = layoutMod && (layoutMod.default || layoutMod.RootLayout);
+          if (typeof LayoutComp === 'function') {
+            el = window.React.createElement(LayoutComp, null, el);
+          }
+        }
+        if (window.React.isValidElement(el)) {
+          window.ReactDOM.createRoot(rootEl).render(el);
+        }
       }
     }
   } catch (err) {
@@ -1338,5 +1422,16 @@ ${Object.entries(modules)
   }
 })();<\/script>`;
 
-  return { runtimeScript, preludeScript, extraCss: extraCss.join('\n'), bundledPaths: visited };
+  const usesFrameworkRuntime = Array.from(visited).some((p) => {
+    const src = files[p];
+    return isVueFile(p) || isSvelteFile(p) || (typeof src === 'string' && isAngularComponent(src, p));
+  });
+
+  return {
+    runtimeScript,
+    preludeScript,
+    extraCss: extraCss.join('\n'),
+    bundledPaths: visited,
+    usesFrameworkRuntime,
+  };
 }

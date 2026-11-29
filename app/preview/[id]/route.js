@@ -61,10 +61,12 @@ function buildRecoveryHtml(id) {
 </html>`;
 }
 
-export async function GET(_req, context) {
+export async function GET(req, context) {
   const params = await context.params;
   const id = sanitizePreviewId(params?.id || '');
   const snap = getPreviewSnapshot(id);
+  const url = new URL(req.url);
+  const reqRoute = url.searchParams.get('route') || '/';
 
   if (!snap) {
     return new Response(buildRecoveryHtml(id), {
@@ -78,11 +80,16 @@ export async function GET(_req, context) {
   }
 
   const rawHtml =
-    snap.html && snap.html.trim()
-      ? snap.html
-      : buildWebPreviewDoc(snap.files || {}, snap.activeFile || '', false, snap.locale || 'ar', {
+    reqRoute && reqRoute !== '/'
+      ? buildWebPreviewDoc(snap.files || {}, snap.activeFile || '', false, snap.locale || 'ar', {
           baseHref: `/preview/${id}/`,
-        });
+          route: reqRoute,
+        })
+      : snap.html && snap.html.trim()
+        ? snap.html
+        : buildWebPreviewDoc(snap.files || {}, snap.activeFile || '', false, snap.locale || 'ar', {
+            baseHref: `/preview/${id}/`,
+          });
 
   const html = injectBaseHref(rawHtml, `/preview/${id}/`);
 

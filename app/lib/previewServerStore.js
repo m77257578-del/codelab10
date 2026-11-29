@@ -171,7 +171,7 @@ export function resolveSnapshotAsset(snapshot, rawAssetPath = '') {
       }
     }
     if (typeof entry === 'string') {
-      if (/\.(html|htm)$/i.test(matchedKey)) {
+      if (/\.(html|htm|md|markdown|vue|svelte)$/i.test(matchedKey)) {
         const html = buildWebPreviewDoc(files, matchedKey, false, snapshot.locale || 'ar', {
           baseHref: `/preview/${snapshot.id}/`,
         });
@@ -200,6 +200,10 @@ export function resolveSnapshotAsset(snapshot, rawAssetPath = '') {
     `${clean}.htm`,
     `${clean}/index.html`,
     `${clean}/index.htm`,
+    `${clean}.md`,
+    `${clean}.markdown`,
+    `${clean}.vue`,
+    `${clean}.svelte`,
     `app/${clean}/page.tsx`,
     `app/${clean}/page.jsx`,
     `app/${clean}/page.js`,

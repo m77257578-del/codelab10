@@ -30,6 +30,7 @@ import {
   Keyboard,
   FolderDown,
   FolderArchive,
+  FolderInput,
   Files,
   Layers,
   Settings,
@@ -44,6 +45,10 @@ import {
   Globe,
   Copy,
   GitCommit,
+  ArrowLeft,
+  ArrowRight,
+  Home,
+  Zap,
 } from 'lucide-react';
 import EditorGroupPane from './components/EditorGroupPane';
 import FileExplorer from './components/FileExplorer';
@@ -51,7 +56,8 @@ import LanguageIcon from './components/LanguageIcon';
 import MobileCodeBar from './components/MobileCodeBar';
 import CommandPalette from './components/CommandPalette';
 import QuickOpenModal from './components/QuickOpenModal';
-import IntegratedTerminal from './components/IntegratedTerminal';
+import IntegratedTerminal, { DEFAULT_TERMINAL_ENTRIES } from './components/IntegratedTerminal';
+import { formatExecutionTerminalEntries } from './lib/terminalEngine';
 import GitHubPushModal from './components/GitHubPushModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import {
@@ -65,13 +71,17 @@ import {
 import { WORKSPACE_TEMPLATES, detectLang, getLangMeta } from './lib/workspaces';
 import { diagnose, explainRuntimeError, formatCode } from './lib/diagnostics';
 import { formatWithPrettier } from './lib/formatter';
-import { buildWebPreviewDoc, isPyodideReady, resolvePreviewTarget, runCode, runWorker } from './lib/runner';
+import { buildWebPreviewDoc, detectHtmlResponse, isPyodideReady, resolvePreviewTarget, runCode, runWorker } from './lib/runner';
+import { classifyPreviewUpdate } from './lib/hmrEngine';
+import { isNonAppWorkspaceFile, isStyleFile, preprocessCss } from './lib/previewBundler';
+import { parseSimpleBrowserInput } from './lib/simpleBrowser';
 import { I18nProvider } from './lib/LocaleContext';
 import { createTranslator, getToggleLocale, normalizeLocale } from './lib/i18n';
 import {
   buildProjectZip,
   clearGitHubLink,
   extractZipArchive,
+  importFolderFileList,
   isMediaEntry,
   loadGitHubLink,
   loadProjectName,
@@ -139,7 +149,7 @@ export default function CodeLabIDE() {
     autoRun: true,
     showExplorer: true,
     showPreview: true,
-    showDock: false,
+    showDock: true,
     showMobileBar: false,
     showMinimap: true,
   });
@@ -159,12 +169,22 @@ export default function CodeLabIDE() {
   const [dockTab, setDockTab] = useState('terminal'); // 'terminal' | 'console' | 'problems'
   const [dockExpanded, setDockExpanded] = useState(false);
   const [consoleLogs, setConsoleLogs] = useState([]);
+  const [terminalEntries, setTerminalEntries] = useState(DEFAULT_TERMINAL_ENTRIES);
+  const [terminalCwd, setTerminalCwd] = useState('');
+  const [terminalVirtualDirs, setTerminalVirtualDirs] = useState(() => new Set());
+  const [terminalEnvVars, setTerminalEnvVars] = useState({});
+  const [terminalHistory, setTerminalHistory] = useState([]);
   const [replInput, setReplInput] = useState('');
   const [previewDoc, setPreviewDoc] = useState('');
   const [previewRev, setPreviewRev] = useState(0);
   const [previewViewport, setPreviewViewport] = useState('desktop'); // 'desktop' | 'tablet' | 'mobile'
   const [previewFullscreen, setPreviewFullscreen] = useState(false);
   const [previewToken, setPreviewToken] = useState('live');
+  const [previewRoute, setPreviewRoute] = useState('/');
+  const [previewNav, setPreviewNav] = useState({ entries: ['/'], idx: 0 });
+  const [previewAddressInput, setPreviewAddressInput] = useState('/');
+  const [previewExternalUrl, setPreviewExternalUrl] = useState('');
+  const [hmrActive, setHmrActive] = useState(false);
   const [lastExecResult, setLastExecResult] = useState(null);
   const [running, setRunning] = useState(false);
   const [notice, setNotice] = useState(null);
@@ -209,6 +229,12 @@ export default function CodeLabIDE() {
   const noticeTimerRef = useRef(null);
   const settingsRef = useRef(null);
   const zipInputRef = useRef(null);
+  const folderInputRef = useRef(null);
+  const previewIframeRef = useRef(null);
+  const prevPreviewFilesRef = useRef(null);
+  const prevPreviewActiveRef = useRef('');
+  const prevPreviewTargetRef = useRef('');
+  const hmrTimerRef = useRef(null);
 
   const registerEditorApi = useCallback((groupId, ref) => {
     if (ref) {
@@ -503,8 +529,8 @@ export default function CodeLabIDE() {
   );
 
   const previewTarget = useMemo(
-    () => resolvePreviewTarget(files, activeFile),
-    [files, activeFile]
+    () => resolvePreviewTarget(files, activeFile, previewRoute),
+    [files, activeFile, previewRoute]
   );
 
   const previewId = useMemo(
@@ -519,9 +545,10 @@ export default function CodeLabIDE() {
   const [previewOrigin, setPreviewOrigin] = useState('');
 
   const localPreviewUrl = useMemo(() => {
-    const path = `/preview/${previewId}`;
+    const suffix = previewRoute && previewRoute !== '/' ? `?route=${encodeURIComponent(previewRoute)}` : '';
+    const path = `/preview/${previewId}${suffix}`;
     return previewOrigin ? `${previewOrigin}${path}` : path;
-  }, [previewId, previewOrigin]);
+  }, [previewId, previewOrigin, previewRoute]);
 
   useEffect(() => {
     if (typeof window !== 'undefined' && window.location?.origin) {
@@ -538,14 +565,16 @@ export default function CodeLabIDE() {
   }, []);
 
   const syncPreviewSnapshot = useCallback(
-    async (overrideFiles, overrideActiveFile, overrideExecResult) => {
+    async (overrideFiles, overrideActiveFile, overrideExecResult, overrideRoute) => {
       try {
         const targetFiles = overrideFiles || files;
         const targetActive = overrideActiveFile !== undefined ? overrideActiveFile : activeFile;
         const targetExec = overrideExecResult !== undefined ? overrideExecResult : lastExecResult;
+        const targetRoute = overrideRoute !== undefined ? overrideRoute : previewRoute;
         const html = buildWebPreviewDoc(targetFiles, targetActive, false, locale, {
           baseHref: `/preview/${previewId}/`,
           execResult: targetExec,
+          route: targetRoute,
         });
         await fetch('/api/preview', {
           method: 'POST',
@@ -566,8 +595,68 @@ export default function CodeLabIDE() {
         }
       } catch {}
     },
-    [files, activeFile, lastExecResult, locale, previewId, projectName]
+    [files, activeFile, lastExecResult, locale, previewId, projectName, previewRoute]
   );
+
+  const navigatePreviewRoute = useCallback(
+    (rawInput, { pushHistory = true } = {}) => {
+      const parsed = parseSimpleBrowserInput(rawInput, { previewId, previewOrigin });
+      if (parsed.kind === 'external') {
+        setPreviewExternalUrl(parsed.url);
+        setPreviewAddressInput(parsed.url);
+        if (pushHistory) {
+          setPreviewNav((prev) => {
+            const head = prev.entries.slice(0, prev.idx + 1);
+            if (head[head.length - 1] === parsed.url) return prev;
+            const entries = [...head, parsed.url];
+            return { entries, idx: entries.length - 1 };
+          });
+        }
+        return;
+      }
+
+      const nextRoute = parsed.route || '/';
+      setPreviewExternalUrl('');
+      setPreviewRoute(nextRoute);
+      setPreviewAddressInput(nextRoute);
+      if (pushHistory) {
+        setPreviewNav((prev) => {
+          const head = prev.entries.slice(0, prev.idx + 1);
+          if (head[head.length - 1] === nextRoute) return prev;
+          const entries = [...head, nextRoute];
+          return { entries, idx: entries.length - 1 };
+        });
+      }
+
+      const doc = buildWebPreviewDoc(files, activeFile, true, locale, {
+        baseHref: `/preview/${previewId}/`,
+        route: nextRoute,
+      });
+      prevPreviewFilesRef.current = files;
+      prevPreviewActiveRef.current = activeFile;
+      prevPreviewTargetRef.current = resolvePreviewTarget(files, activeFile, nextRoute);
+      setPreviewDoc(doc);
+      setPreviewRev((n) => n + 1);
+      syncPreviewSnapshot(files, activeFile, null, nextRoute);
+    },
+    [files, activeFile, locale, previewId, previewOrigin, syncPreviewSnapshot]
+  );
+
+  const handlePreviewBack = useCallback(() => {
+    if (previewNav.idx <= 0) return;
+    const nextIdx = previewNav.idx - 1;
+    const target = previewNav.entries[nextIdx] || '/';
+    setPreviewNav((prev) => ({ ...prev, idx: nextIdx }));
+    navigatePreviewRoute(target, { pushHistory: false });
+  }, [previewNav, navigatePreviewRoute]);
+
+  const handlePreviewForward = useCallback(() => {
+    if (previewNav.idx >= previewNav.entries.length - 1) return;
+    const nextIdx = previewNav.idx + 1;
+    const target = previewNav.entries[nextIdx] || '/';
+    setPreviewNav((prev) => ({ ...prev, idx: nextIdx }));
+    navigatePreviewRoute(target, { pushHistory: false });
+  }, [previewNav, navigatePreviewRoute]);
 
   // Diagnostics across code files
   const problems = useMemo(() => {
@@ -588,22 +677,54 @@ export default function CodeLabIDE() {
     setConsoleLogs((prev) => [...prev.slice(-199), { id: `${Date.now()}-${Math.random()}`, level, text, time }]);
   }, []);
 
-  // Listen to sandboxed iframe console & error messages
+  const appendTerminalLines = useCallback((lines = []) => {
+    if (!lines.length) return;
+    const stamp = Date.now();
+    setTerminalEntries((prev) => [
+      ...prev.slice(-299),
+      ...lines.map((l, idx) => ({
+        id: `exec-${stamp}-${idx}-${Math.random()}`,
+        level: l.level || 'stdout',
+        text: String(l.text ?? ''),
+      })),
+    ]);
+  }, []);
+
+  // Listen to sandboxed iframe console, error, HMR ack, and Simple Browser navigation messages
   useEffect(() => {
     const onMsg = (e) => {
       if (!e.data?.cl) return;
       if (e.data.cl === 'clear') {
         setConsoleLogs([]);
       } else if (e.data.cl === 'log') {
-        appendLog(e.data.level || 'log', String(e.data.m));
+        const msgText = String(e.data.m);
+        const lvl = e.data.level || 'log';
+        appendLog(lvl, msgText);
+        appendTerminalLines([
+          {
+            level: lvl === 'error' ? 'error' : lvl === 'warn' ? 'warn' : 'stdout',
+            text: msgText,
+          },
+        ]);
       } else if (e.data.cl === 'err') {
         const lineStr = e.data.l ? t('lineSuffix', e.data.l) : '';
-        appendLog('error', `${explainRuntimeError(e.data.m, locale)}${lineStr}`);
+        const errText = `${explainRuntimeError(e.data.m, locale)}${lineStr}`;
+        appendLog('error', errText);
+        appendTerminalLines([{ level: 'error', text: errText }]);
+      } else if (e.data.cl === 'hmr-ack') {
+        setHmrActive(true);
+        if (hmrTimerRef.current) clearTimeout(hmrTimerRef.current);
+        hmrTimerRef.current = setTimeout(() => setHmrActive(false), 1800);
+      } else if (e.data.cl === 'hmr-reload' && typeof e.data.html === 'string') {
+        setPreviewDoc(e.data.html);
+        setPreviewRev((n) => n + 1);
+      } else if (e.data.cl === 'navigate' && typeof e.data.route === 'string') {
+        navigatePreviewRoute(e.data.route);
       }
     };
     window.addEventListener('message', onMsg);
     return () => window.removeEventListener('message', onMsg);
-  }, [appendLog, locale, t]);
+  }, [appendLog, appendTerminalLines, locale, t, navigatePreviewRoute]);
 
   const doRun = useCallback(
     async (silent = false) => {
@@ -611,12 +732,14 @@ export default function CodeLabIDE() {
       const fileKeys = Object.keys(files);
       const hasHtmlWorkspace = fileKeys.some((p) => /\.(html|htm)$/i.test(p));
       const hasMultiFileWeb =
-        fileKeys.some((p) => /\.(css|scss|sass|less)$/i.test(p)) ||
+        fileKeys.some((p) => /\.(css|scss|sass|less|vue|svelte)$/i.test(p)) ||
         fileKeys.filter((p) => /\.(js|mjs|cjs|jsx|ts|tsx)$/i.test(p)).length > 1;
       const usesDomOrUi =
         activeLang === 'jsx' ||
         activeLang === 'tsx' ||
-        /document\.|window\.|export\s+default\s+|React|createRoot/.test(activeCode || '');
+        activeLang === 'vue' ||
+        activeLang === 'svelte' ||
+        /document\.|window\.|export\s+default\s+|React|createRoot|@Component\s*\(/.test(activeCode || '');
       const isWebEntry =
         activeIsMedia ||
         activeLang === 'html' ||
@@ -626,18 +749,25 @@ export default function CodeLabIDE() {
         activeLang === 'markdown' ||
         activeLang === 'jsx' ||
         activeLang === 'tsx' ||
+        activeLang === 'vue' ||
+        activeLang === 'svelte' ||
         ((activeLang === 'js' || activeLang === 'ts') &&
           (hasHtmlWorkspace || hasMultiFileWeb || usesDomOrUi || prefs.showPreview));
 
       if (isWebEntry) {
         if (!silent) setConsoleLogs([]);
         setLastExecResult(null);
+        setPreviewExternalUrl('');
         const doc = buildWebPreviewDoc(files, activeFile, true, locale, {
           baseHref: `/preview/${previewId}/`,
+          route: previewRoute,
         });
+        prevPreviewFilesRef.current = files;
+        prevPreviewActiveRef.current = activeFile;
+        prevPreviewTargetRef.current = resolvePreviewTarget(files, activeFile, previewRoute);
         setPreviewDoc(doc);
         setPreviewRev((n) => n + 1);
-        syncPreviewSnapshot(files, activeFile, null);
+        syncPreviewSnapshot(files, activeFile, null, previewRoute);
         if (!silent) {
           setFocusMode(false);
           editorApiRef.current?.blur();
@@ -669,12 +799,17 @@ export default function CodeLabIDE() {
       if (localDiags.length) {
         setDockTab('problems');
         setPrefs((p) => ({ ...p, showDock: true }));
-        appendLog('error', t('fileErrorsCheckProblems', localDiags.length, activeFile));
+        const diagErr = t('fileErrorsCheckProblems', localDiags.length, activeFile);
+        appendLog('error', diagErr);
+        appendTerminalLines([
+          { level: 'info', text: `$ run ${activeFile}` },
+          { level: 'error', text: diagErr },
+        ]);
         return;
       }
 
       setRunning(true);
-      setDockTab('console');
+      if (dockTab === 'problems') setDockTab('terminal');
       const isPhone = typeof window !== 'undefined' && window.innerWidth < 768;
       setPrefs((p) => ({
         ...p,
@@ -684,24 +819,45 @@ export default function CodeLabIDE() {
 
       if (activeLang === 'python' && !isPyodideReady()) {
         appendLog('info', t('pyodideLoading'));
+        appendTerminalLines([{ level: 'info', text: t('pyodideLoading') }]);
       }
 
       const res = await runCode(activeLang, activeCode, files, locale);
       setRunning(false);
       setLastExecResult(res);
 
-      // Sync live execution output to Preview pane and local preview server
-      setPreviewDoc(
-        buildWebPreviewDoc(files, activeFile, true, locale, {
-          baseHref: `/preview/${previewId}/`,
-          execResult: res,
+      // Sync live execution output (including PHP/Python HTML responses) to Preview pane and local preview server
+      setPreviewExternalUrl('');
+      setPreviewRoute('/');
+      setPreviewAddressInput('/');
+      const execDoc = buildWebPreviewDoc(files, activeFile, true, locale, {
+        baseHref: `/preview/${previewId}/`,
+        execResult: res,
+      });
+      prevPreviewFilesRef.current = files;
+      prevPreviewActiveRef.current = activeFile;
+      prevPreviewTargetRef.current = resolvePreviewTarget(files, activeFile, '/');
+      setPreviewDoc(execDoc);
+      setPreviewRev((n) => n + 1);
+      syncPreviewSnapshot(files, activeFile, res, '/');
+      if (detectHtmlResponse(res.out || '') && !isPhone) {
+        setPrefs((p) => (p.showPreview ? p : { ...p, showPreview: true }));
+      }
+
+      const formattedErr = res.noRun || res.err ? explainRuntimeError(res.err, locale) : '';
+      appendTerminalLines(
+        formatExecutionTerminalEntries({
+          filePath: activeFile,
+          out: res.out,
+          stderr: res.stderr,
+          err: formattedErr,
+          noRun: res.noRun,
+          finishedNoOutputLabel: t('executionFinishedNoOutput'),
         })
       );
-      setPreviewRev((n) => n + 1);
-      syncPreviewSnapshot(files, activeFile, res);
 
       if (res.noRun || res.err) {
-        appendLog('error', explainRuntimeError(res.err, locale));
+        appendLog('error', formattedErr);
         return;
       }
       const output = (res.out || '').trimEnd();
@@ -714,10 +870,10 @@ export default function CodeLabIDE() {
         appendLog('warn', res.stderr);
       }
     },
-    [activeFile, activeIsMedia, activeLang, activeCode, activeMeta.runnable, activeMeta.label, files, prefs.showPreview, appendLog, showNotice, locale, t, previewId, syncPreviewSnapshot]
+    [activeFile, activeIsMedia, activeLang, activeCode, activeMeta.runnable, activeMeta.label, files, prefs.showPreview, dockTab, appendLog, appendTerminalLines, showNotice, locale, t, previewId, previewRoute, syncPreviewSnapshot]
   );
 
-  // Initial preview & auto-run debounce for web/JS/TS/React/CSS/data projects (even without HTML)
+  // Initial preview & true in-memory HMR debounce for web/React/Vue/Svelte/CSS/Markdown projects
   useEffect(() => {
     if (!hydrated) return;
     if (!prefs.autoRun && previewRev > 0) return;
@@ -732,20 +888,73 @@ export default function CodeLabIDE() {
       activeLang === 'ts' ||
       activeLang === 'jsx' ||
       activeLang === 'tsx' ||
-      activeLang === 'json' ||
-      prefs.showPreview;
+      activeLang === 'vue' ||
+      activeLang === 'svelte' ||
+      activeLang === 'json';
     if (!isWebContext) return;
 
     const timer = setTimeout(() => {
+      const iframeWin = previewIframeRef.current?.contentWindow || null;
+      const plan = classifyPreviewUpdate({
+        prevFiles: prevPreviewFilesRef.current,
+        nextFiles: files,
+        activeFile,
+        prevActiveFile: prevPreviewActiveRef.current,
+        prevTarget: prevPreviewTargetRef.current,
+        nextTarget: previewTarget,
+        hasMountedPreview: Boolean(previewDoc && iframeWin && !previewExternalUrl),
+        forceFullReload: false,
+      });
+
+      if (plan.mode === 'none') {
+        prevPreviewFilesRef.current = files;
+        prevPreviewActiveRef.current = activeFile;
+        prevPreviewTargetRef.current = previewTarget;
+        return;
+      }
+
+      if (plan.mode === 'css-hmr' && iframeWin) {
+        const stylesPayload = plan.changedStyleFiles.map((p) => ({
+          path: p,
+          css: preprocessCss(files[p], p),
+        }));
+        const mergedCss = Object.entries(files)
+          .filter(([p, v]) => isStyleFile(p) && typeof v === 'string' && !isNonAppWorkspaceFile(p))
+          .map(([p, v]) => `/* ${p} */\n${preprocessCss(v, p)}`)
+          .join('\n');
+        iframeWin.postMessage({ __codelabHmr: true, type: 'css-update', styles: stylesPayload, mergedCss }, '*');
+        prevPreviewFilesRef.current = files;
+        prevPreviewActiveRef.current = activeFile;
+        prevPreviewTargetRef.current = previewTarget;
+        syncPreviewSnapshot(files, activeFile, null, previewRoute);
+        return;
+      }
+
       const doc = buildWebPreviewDoc(files, activeFile, true, locale, {
         baseHref: `/preview/${previewId}/`,
+        route: previewRoute,
       });
+
+      if (plan.mode === 'dom-hmr' && iframeWin && plan.changedFiles.length <= 3) {
+        iframeWin.postMessage({ __codelabHmr: true, type: 'dom-update', html: doc }, '*');
+        prevPreviewFilesRef.current = files;
+        prevPreviewActiveRef.current = activeFile;
+        prevPreviewTargetRef.current = previewTarget;
+        syncPreviewSnapshot(files, activeFile, null, previewRoute);
+        return;
+      }
+
+      prevPreviewFilesRef.current = files;
+      prevPreviewActiveRef.current = activeFile;
+      prevPreviewTargetRef.current = previewTarget;
+      if (previewDoc) {
+        setPreviewRev((n) => n + 1);
+      }
       setPreviewDoc(doc);
-      setPreviewRev((n) => n + 1);
-    }, 450);
+    }, 380);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [files, activeFile, activeLang, activeIsMedia, prefs.autoRun, prefs.showPreview, hydrated, locale, previewId]);
+  }, [files, activeFile, activeLang, activeIsMedia, prefs.autoRun, hydrated, locale, previewId, previewRoute, previewTarget]);
 
   const handleSplitGroup = useCallback(
     (sourceGroupId, explicitFile) => {
@@ -837,15 +1046,28 @@ export default function CodeLabIDE() {
       const gid = targetGroupId || activeGroupId;
       setEditorGroups((prev) => openFileInGroup(prev, gid, path));
       if (targetGroupId) setActiveGroupId(targetGroupId);
+      if (previewRoute !== '/' || previewExternalUrl) {
+        setPreviewRoute('/');
+        setPreviewAddressInput('/');
+        setPreviewExternalUrl('');
+      }
     },
-    [activeGroupId]
+    [activeGroupId, previewRoute, previewExternalUrl]
   );
 
-  const handleSelectTab = useCallback((groupId, path) => {
-    if (!path) return;
-    setActiveGroupId(groupId);
-    setEditorGroups((prev) => openFileInGroup(prev, groupId, path));
-  }, []);
+  const handleSelectTab = useCallback(
+    (groupId, path) => {
+      if (!path) return;
+      setActiveGroupId(groupId);
+      setEditorGroups((prev) => openFileInGroup(prev, groupId, path));
+      if (previewRoute !== '/' || previewExternalUrl) {
+        setPreviewRoute('/');
+        setPreviewAddressInput('/');
+        setPreviewExternalUrl('');
+      }
+    },
+    [previewRoute, previewExternalUrl]
+  );
 
   const handleCloseTab = useCallback(
     (groupId, path) => {
@@ -948,6 +1170,15 @@ export default function CodeLabIDE() {
       setActiveGroupId(groupRes.activeGroupId);
       if (groupRes.groups.length !== editorGroups.length) setGroupRatios(null);
       if (keys.length === 0) {
+        prevPreviewFilesRef.current = null;
+        prevPreviewActiveRef.current = '';
+        prevPreviewTargetRef.current = '';
+        setLastExecResult(null);
+        setHmrActive(false);
+        setPreviewExternalUrl('');
+        setPreviewRoute('/');
+        setPreviewAddressInput('/');
+        setPreviewNav({ entries: ['/'], idx: 0 });
         setPreviewDoc('');
         setPreviewRev((n) => n + 1);
         setConsoleLogs([]);
@@ -994,6 +1225,15 @@ export default function CodeLabIDE() {
       setActiveGroupId(nextActiveGroupId);
       if (nextGroups.length !== editorGroups.length) setGroupRatios(null);
       if (keys.length === 0) {
+        prevPreviewFilesRef.current = null;
+        prevPreviewActiveRef.current = '';
+        prevPreviewTargetRef.current = '';
+        setLastExecResult(null);
+        setHmrActive(false);
+        setPreviewExternalUrl('');
+        setPreviewRoute('/');
+        setPreviewAddressInput('/');
+        setPreviewNav({ entries: ['/'], idx: 0 });
         setPreviewDoc('');
         setPreviewRev((n) => n + 1);
         setConsoleLogs([]);
@@ -1008,6 +1248,15 @@ export default function CodeLabIDE() {
     setEditorGroups([{ id: 'group-1', tabs: [], activeFile: '' }]);
     setActiveGroupId('group-1');
     setGroupRatios(null);
+    prevPreviewFilesRef.current = null;
+    prevPreviewActiveRef.current = '';
+    prevPreviewTargetRef.current = '';
+    setLastExecResult(null);
+    setHmrActive(false);
+    setPreviewExternalUrl('');
+    setPreviewRoute('/');
+    setPreviewAddressInput('/');
+    setPreviewNav({ entries: ['/'], idx: 0 });
     setPreviewDoc('');
     setPreviewRev((n) => n + 1);
     setConsoleLogs([]);
@@ -1041,13 +1290,24 @@ export default function CodeLabIDE() {
           });
           return next;
         });
+        prevPreviewFilesRef.current = null;
+        prevPreviewActiveRef.current = '';
+        prevPreviewTargetRef.current = '';
+        setLastExecResult(null);
+        setHmrActive(false);
+        setPreviewExternalUrl('');
+        setPreviewRoute('/');
+        setPreviewAddressInput('/');
+        setPreviewNav({ entries: ['/'], idx: 0 });
         setPreviewDoc('');
         setPreviewRev((n) => n + 1);
         setPrefs((p) => ({ ...p, showExplorer: true }));
         showNotice(
           meta?.source === 'zip'
             ? t('zipImportedNotice', importedNames.length)
-            : t('filesImportedNotice', importedNames.length)
+            : meta?.source === 'folder'
+              ? t('folderImportedNotice', importedNames.length)
+              : t('filesImportedNotice', importedNames.length)
         );
       }
     },
@@ -1075,6 +1335,24 @@ export default function CodeLabIDE() {
       }
       if (Object.keys(merged).length > 0) {
         handleImportFiles(merged, projectTitle, { source: 'zip' });
+      }
+    },
+    [handleImportFiles, showNotice, t]
+  );
+
+  const handleFolderUpload = useCallback(
+    async (fileList) => {
+      const list = Array.from(fileList || []);
+      if (!list.length) return;
+      try {
+        const extracted = await importFolderFileList(list);
+        if (extracted.count === 0) {
+          showNotice(t('folderEmptyNotice'));
+          return;
+        }
+        handleImportFiles(extracted.files, extracted.projectName, { source: 'folder' });
+      } catch {
+        showNotice(t('folderReadFailedNotice'));
       }
     },
     [handleImportFiles, showNotice, t]
@@ -1235,6 +1513,15 @@ export default function CodeLabIDE() {
       setActiveGroupId(initial.activeGroupId);
       setGroupRatios(null);
       setConsoleLogs([]);
+      prevPreviewFilesRef.current = null;
+      prevPreviewActiveRef.current = '';
+      prevPreviewTargetRef.current = '';
+      setLastExecResult(null);
+      setHmrActive(false);
+      setPreviewExternalUrl('');
+      setPreviewRoute('/');
+      setPreviewAddressInput('/');
+      setPreviewNav({ entries: ['/'], idx: 0 });
       setPreviewDoc('');
       setPreviewRev((n) => n + 1);
       clearGitHubLink();
@@ -1287,6 +1574,15 @@ export default function CodeLabIDE() {
       const nextFiles = pulledFiles && typeof pulledFiles === 'object' ? pulledFiles : {};
       const keys = Object.keys(nextFiles);
       setFiles(nextFiles);
+      prevPreviewFilesRef.current = null;
+      prevPreviewActiveRef.current = '';
+      prevPreviewTargetRef.current = '';
+      setLastExecResult(null);
+      setHmrActive(false);
+      setPreviewExternalUrl('');
+      setPreviewRoute('/');
+      setPreviewAddressInput('/');
+      setPreviewNav({ entries: ['/'], idx: 0 });
       setPreviewDoc('');
       setPreviewRev((n) => n + 1);
 
@@ -1403,12 +1699,17 @@ export default function CodeLabIDE() {
   );
 
   const handleRefreshPreviewFromTerminal = useCallback(() => {
+    setPreviewExternalUrl('');
     const doc = buildWebPreviewDoc(files, activeFile, true, locale, {
       baseHref: `/preview/${previewId}/`,
+      route: previewRoute,
     });
+    prevPreviewFilesRef.current = files;
+    prevPreviewActiveRef.current = activeFile;
+    prevPreviewTargetRef.current = resolvePreviewTarget(files, activeFile, previewRoute);
     setPreviewDoc(doc);
     setPreviewRev((n) => n + 1);
-    syncPreviewSnapshot(files, activeFile, null);
+    syncPreviewSnapshot(files, activeFile, null, previewRoute);
     const isTabletOrMobile = typeof window !== 'undefined' && window.innerWidth < 1024;
     const isPhone = typeof window !== 'undefined' && window.innerWidth < 768;
     setPrefs((p) => ({
@@ -1417,7 +1718,7 @@ export default function CodeLabIDE() {
       ...(isTabletOrMobile ? { showExplorer: false } : {}),
       ...(isPhone ? { showDock: false } : {}),
     }));
-  }, [files, activeFile, locale, previewId, syncPreviewSnapshot]);
+  }, [files, activeFile, locale, previewId, previewRoute, syncPreviewSnapshot]);
 
   const handleEditorGroupFocusChange = useCallback((groupId, focused) => {
     if (focused) {
@@ -1563,6 +1864,7 @@ export default function CodeLabIDE() {
       { id: 'run', label: t('cmdRun'), shortcut: 'Ctrl+Enter', action: () => doRun(false) },
       { id: 'focus', label: focusMode ? t('cmdFocusExit') : t('cmdFocusEnter'), shortcut: 'Ctrl+Shift+F', action: () => setFocusMode((v) => !v) },
       { id: 'new-lang', label: t('cmdNewLang'), shortcut: '', action: () => setLanguagesOpen(true) },
+      { id: 'import-folder', label: t('cmdImportFolder'), shortcut: '', action: () => folderInputRef.current?.click() },
       { id: 'import-zip', label: t('cmdImportZip'), shortcut: '', action: () => zipInputRef.current?.click() },
       { id: 'github-push', label: t('cmdGithubPush'), shortcut: '', action: () => setGithubOpen(true) },
       { id: 'export-project', label: t('cmdExportProject'), shortcut: '', action: () => setExportOpen(true) },
@@ -1875,6 +2177,17 @@ export default function CodeLabIDE() {
             >
               <Languages className="w-3.5 h-3.5" />
               <span className="hidden md:inline">{t('newLangBtn')}</span>
+            </button>
+
+            <button
+              type="button"
+              title={t('importFolderTitle')}
+              data-testid="toolbar-import-folder-btn"
+              onClick={() => folderInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800/60 whitespace-nowrap shrink-0"
+            >
+              <FolderInput className="w-3.5 h-3.5 text-sky-500" />
+              <span className="hidden md:inline">{t('importFolderBtn')}</span>
             </button>
 
             <button
@@ -2429,6 +2742,7 @@ export default function CodeLabIDE() {
                       onOpenLanguages={() => setLanguagesOpen(true)}
                       onOpenTemplates={() => setTemplatesOpen(true)}
                       onOpenZip={() => zipInputRef.current?.click()}
+                      onOpenFolder={() => folderInputRef.current?.click()}
                       onSelectFirstFile={(gid) => {
                         const first = Object.keys(files)[0];
                         if (first) handleSelectFile(first, gid);
@@ -2456,8 +2770,9 @@ export default function CodeLabIDE() {
           {/* Bottom Terminal, Console & Problems Dock */}
           {showDockPane && (
             <div
+              data-testid="bottom-dock"
               className={`${
-                dockExpanded ? 'h-72 sm:h-96' : 'h-40 sm:h-44'
+                dockExpanded ? 'h-72 sm:h-96' : 'h-44 sm:h-48'
               } shrink-0 flex flex-col border-t border-[#e5e5e5] dark:border-[#2b2b2b] bg-white dark:bg-[#1e1e1e] transition-[height] duration-150`}
             >
               <div className="h-8 shrink-0 flex items-center justify-between px-3 border-b border-[#e5e5e5] dark:border-[#2b2b2b] bg-[#f3f3f3] dark:bg-[#252526] overflow-x-auto">
@@ -2515,6 +2830,7 @@ export default function CodeLabIDE() {
                     <button
                       type="button"
                       title={t('clearLogTitle')}
+                      aria-label={t('clearLogTitle')}
                       onClick={() => setConsoleLogs([])}
                       className="p-1 rounded text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800"
                     >
@@ -2524,6 +2840,7 @@ export default function CodeLabIDE() {
                   <button
                     type="button"
                     title={dockExpanded ? t('shrinkDockTitle') : t('expandDockTitle')}
+                    aria-label={dockExpanded ? t('shrinkDockTitle') : t('expandDockTitle')}
                     onClick={() => setDockExpanded((v) => !v)}
                     className="p-1 rounded text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800"
                   >
@@ -2532,6 +2849,7 @@ export default function CodeLabIDE() {
                   <button
                     type="button"
                     title={t('closeDockTitle')}
+                    aria-label={t('closeDockTitle')}
                     onClick={() => setPrefs((p) => ({ ...p, showDock: false }))}
                     className="p-1 rounded text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800"
                   >
@@ -2549,6 +2867,16 @@ export default function CodeLabIDE() {
                   onOpenFile={handleOpenFileFromTerminal}
                   onRefreshPreview={handleRefreshPreviewFromTerminal}
                   onExportZip={handleDownloadZip}
+                  entries={terminalEntries}
+                  onSetEntries={setTerminalEntries}
+                  cwd={terminalCwd}
+                  onSetCwd={setTerminalCwd}
+                  virtualDirs={terminalVirtualDirs}
+                  onSetVirtualDirs={setTerminalVirtualDirs}
+                  envVars={terminalEnvVars}
+                  onSetEnvVars={setTerminalEnvVars}
+                  history={terminalHistory}
+                  onSetHistory={setTerminalHistory}
                 />
               ) : dockTab === 'console' ? (
                 <div className="flex-1 min-h-0 flex flex-col">
@@ -2648,9 +2976,19 @@ export default function CodeLabIDE() {
               <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 min-w-0">
                 <span className="font-semibold shrink-0">{t('livePreview')}</span>
                 <span className="text-slate-400">·</span>
-                <span className="font-mono text-[11px] text-slate-500 truncate max-w-[160px]" dir="ltr">
-                  {previewTarget || activeFile}
+                <span className="font-mono text-[11px] text-slate-500 truncate max-w-[140px]" dir="ltr">
+                  {previewExternalUrl || (lastExecResult ? activeFile : previewTarget) || activeFile}
                 </span>
+                {hmrActive && (
+                  <span
+                    data-testid="hmr-live-badge"
+                    title={t('hmrUpdatedTitle')}
+                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[10px] font-mono font-semibold shrink-0"
+                  >
+                    <Zap className="w-2.5 h-2.5" />
+                    {t('hmrUpdatedBadge')}
+                  </span>
+                )}
               </div>
 
               <div className="flex items-center gap-1 shrink-0">
@@ -2700,29 +3038,6 @@ export default function CodeLabIDE() {
                 </button>
                 <button
                   type="button"
-                  title={t('copyPreviewLink')}
-                  onPointerDown={() => syncPreviewSnapshot()}
-                  onClick={async () => {
-                    syncPreviewSnapshot();
-                    const ok = await copyTextSafely(localPreviewUrl);
-                    if (ok) showNotice(t('previewUrlCopied'));
-                  }}
-                  className="p-1.5 rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                </button>
-                <a
-                  href={localPreviewUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onPointerDown={() => syncPreviewSnapshot()}
-                  title={t('localPreviewLink')}
-                  className="p-1.5 rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-                <button
-                  type="button"
                   title={previewFullscreen ? t('minimizeTitle') : t('fullscreenTitle')}
                   onClick={() => setPreviewFullscreen((v) => !v)}
                   className="p-1.5 rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -2743,22 +3058,70 @@ export default function CodeLabIDE() {
               </div>
             </div>
 
+            {/* Embedded Simple Browser Address & Route Navigation Bar */}
             <div
               dir="ltr"
-              className="h-8 shrink-0 flex items-center gap-1.5 px-2.5 border-b border-[#e5e5e5] dark:border-[#2b2b2b] bg-[#f8f9fa] dark:bg-[#1e1e1e]"
+              className="h-9 shrink-0 flex items-center gap-1 px-2 border-b border-[#e5e5e5] dark:border-[#2b2b2b] bg-[#f8f9fa] dark:bg-[#1e1e1e]"
             >
-              <Globe className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <a
-                href={localPreviewUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                onPointerDown={() => syncPreviewSnapshot()}
-                title={t('openLocalUrl')}
-                data-testid="local-preview-url"
-                className="font-mono text-[11px] text-sky-600 dark:text-sky-400 hover:underline truncate flex-1 min-w-0"
+              <button
+                type="button"
+                onClick={handlePreviewBack}
+                disabled={previewNav.idx <= 0}
+                title={t('navBackTitle')}
+                data-testid="simple-browser-back"
+                className="p-1 rounded text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800 disabled:opacity-35 disabled:pointer-events-none shrink-0"
               >
-                {localPreviewUrl}
-              </a>
+                <ArrowLeft className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={handlePreviewForward}
+                disabled={previewNav.idx >= previewNav.entries.length - 1}
+                title={t('navForwardTitle')}
+                data-testid="simple-browser-forward"
+                className="p-1 rounded text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800 disabled:opacity-35 disabled:pointer-events-none shrink-0"
+              >
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => navigatePreviewRoute('/')}
+                title={t('navHomeTitle')}
+                data-testid="simple-browser-home"
+                className="p-1 rounded text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800 shrink-0"
+              >
+                <Home className="w-3.5 h-3.5" />
+              </button>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  navigatePreviewRoute(previewAddressInput);
+                }}
+                className="flex-1 min-w-0 flex items-center gap-1 bg-white dark:bg-[#2a2a2d] border border-[#dcdcdc] dark:border-[#3c3c3c] focus-within:border-[#007acc] rounded px-2 h-6"
+              >
+                <Globe className="w-3 h-3 text-emerald-500 shrink-0" />
+                <input
+                  type="text"
+                  value={previewAddressInput}
+                  onChange={(e) => setPreviewAddressInput(e.target.value)}
+                  placeholder={t('previewRoutePlaceholder')}
+                  data-testid="simple-browser-input"
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  className="w-full min-w-0 bg-transparent text-[11px] font-mono text-slate-800 dark:text-slate-200 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  title={t('goRouteTitle')}
+                  data-testid="simple-browser-go"
+                  className="text-slate-500 hover:text-sky-500 shrink-0"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </form>
+
               <button
                 type="button"
                 onPointerDown={() => syncPreviewSnapshot()}
@@ -2773,7 +3136,7 @@ export default function CodeLabIDE() {
                 <Copy className="w-3 h-3" />
               </button>
               <a
-                href={localPreviewUrl}
+                href={previewExternalUrl || localPreviewUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 onPointerDown={() => syncPreviewSnapshot()}
@@ -2782,16 +3145,17 @@ export default function CodeLabIDE() {
                 className="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-medium shrink-0 inline-flex items-center gap-1 transition-colors"
               >
                 <ExternalLink className="w-3 h-3" />
-                <span>{t('openLocalUrl')}</span>
+                <span className="hidden xl:inline">{t('openLocalUrl')}</span>
               </a>
             </div>
 
             <div className="flex-1 min-h-0 p-2 sm:p-3 flex items-center justify-center overflow-auto bg-slate-200/70 dark:bg-[#090d16]">
               <iframe
+                ref={previewIframeRef}
                 key={previewRev}
                 title={t('livePreview')}
                 sandbox="allow-scripts allow-modals allow-forms allow-popups"
-                srcDoc={activePreviewHtml}
+                {...(previewExternalUrl ? { src: previewExternalUrl } : { srcDoc: activePreviewHtml })}
                 className="h-full bg-white rounded-lg border border-slate-300 dark:border-slate-700 shadow-sm transition-all"
                 style={{
                   width:
@@ -2960,6 +3324,22 @@ export default function CodeLabIDE() {
         onUnlinkRepository={handleUnlinkRepository}
         onChangeLinkedBranch={handleChangeLinkedBranch}
         onPushSuccess={handleGitHubPushSuccess}
+      />
+      <input
+        ref={(el) => {
+          folderInputRef.current = el;
+          if (el) {
+            el.webkitdirectory = true;
+            el.directory = true;
+          }
+        }}
+        type="file"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          handleFolderUpload(e.target.files);
+          e.target.value = '';
+        }}
       />
       <input
         ref={zipInputRef}

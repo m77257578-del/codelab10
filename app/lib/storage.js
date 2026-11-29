@@ -323,3 +323,223 @@ export async function extractZipArchive(file) {
   };
 }
 
+const FOLDER_IGNORE_SEGMENTS = new Set([
+  'node_modules',
+  '.git',
+  '.next',
+  '.nuxt',
+  '.svelte-kit',
+  '__MACOSX',
+  '__pycache__',
+  '.venv',
+  'venv',
+  '.DS_Store',
+  'Thumbs.db',
+]);
+
+const MAX_IMPORT_FILE_BYTES = 25 * 1024 * 1024; // 25MB safety limit per file
+const MAX_IMPORT_FILES_COUNT = 2000;
+
+function shouldSkipImportPath(rawPath = '') {
+  const normalized = String(rawPath || '')
+    .replace(/\\/g, '/')
+    .replace(/^\.\//, '')
+    .replace(/^\/+/, '');
+  if (!normalized || normalized.includes('..')) return true;
+  const segments = normalized.split('/').filter(Boolean);
+  if (segments.length === 0) return true;
+  return segments.some((seg) => FOLDER_IGNORE_SEGMENTS.has(seg) || seg.startsWith('._'));
+}
+
+export function readBrowserFileEntry(file) {
+  return new Promise((resolve, reject) => {
+    if (!file) return resolve(null);
+    if (file.size > MAX_IMPORT_FILE_BYTES) {
+      return resolve(null);
+    }
+    const mime = file.type || '';
+    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+    const isBinaryMedia =
+      (mime.startsWith('image/') && !mime.includes('svg')) ||
+      mime.startsWith('video/') ||
+      mime.startsWith('audio/') ||
+      ZIP_MEDIA_RE.test(file.name);
+
+    if (isBinaryMedia) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const inferredMime = mime || inferMediaMime(ext);
+        resolve({
+          __media: true,
+          mime: inferredMime,
+          size: file.size,
+          name: file.name,
+          dataUrl: String(reader.result),
+        });
+      };
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    } else {
+      file
+        .text()
+        .then((text) => {
+          // Skip non-media binary files containing null bytes
+          if (text.includes('\0')) {
+            resolve(null);
+            return;
+          }
+          resolve(text);
+        })
+        .catch(reject);
+    }
+  });
+}
+
+function unwrapRootDirectory(entries) {
+  if (!entries.length) return { stripPrefix: '', rootFolderName: null };
+  const allNested = entries.every((e) => e.path.includes('/'));
+  if (!allNested) return { stripPrefix: '', rootFolderName: null };
+  const firstDir = entries[0].path.split('/')[0];
+  if (!firstDir) return { stripPrefix: '', rootFolderName: null };
+  const sameRoot = entries.every((e) => e.path.startsWith(`${firstDir}/`));
+  if (!sameRoot) return { stripPrefix: '', rootFolderName: null };
+  return { stripPrefix: `${firstDir}/`, rootFolderName: firstDir };
+}
+
+export async function importFolderFileList(fileList) {
+  const list = Array.from(fileList || []);
+  const rawEntries = [];
+
+  for (const file of list) {
+    const rel = (file.webkitRelativePath || file.name || '')
+      .replace(/\\/g, '/')
+      .replace(/^\.\//, '')
+      .replace(/^\/+/, '');
+    if (shouldSkipImportPath(rel)) continue;
+    rawEntries.push({ path: rel, file });
+    if (rawEntries.length >= MAX_IMPORT_FILES_COUNT) break;
+  }
+
+  if (rawEntries.length === 0) {
+    return { files: {}, projectName: null, count: 0 };
+  }
+
+  const { stripPrefix, rootFolderName } = unwrapRootDirectory(rawEntries);
+  const loaded = {};
+
+  const batchSize = 16;
+  for (let i = 0; i < rawEntries.length; i += batchSize) {
+    const batch = rawEntries.slice(i, i + batchSize);
+    const results = await Promise.all(
+      batch.map(async ({ path, file }) => {
+        const cleanPath = stripPrefix ? path.slice(stripPrefix.length) : path;
+        if (!cleanPath || shouldSkipImportPath(cleanPath)) return null;
+        try {
+          const content = await readBrowserFileEntry(file);
+          if (content === null || content === undefined) return null;
+          return [cleanPath, content];
+        } catch {
+          return null;
+        }
+      })
+    );
+    for (const pair of results) {
+      if (pair) loaded[pair[0]] = pair[1];
+    }
+  }
+
+  return {
+    files: loaded,
+    projectName: rootFolderName,
+    count: Object.keys(loaded).length,
+  };
+}
+
+function readAllDirectoryEntries(dirReader) {
+  return new Promise((resolve, reject) => {
+    const all = [];
+    const readNext = () => {
+      dirReader.readEntries(
+        (batch) => {
+          if (!batch.length) {
+            resolve(all);
+          } else {
+            all.push(...batch);
+            readNext();
+          }
+        },
+        (err) => reject(err)
+      );
+    };
+    readNext();
+  });
+}
+
+async function collectDroppedEntryFiles(entry, parentPath = '', out = []) {
+  if (!entry || out.length >= MAX_IMPORT_FILES_COUNT) return;
+  const relPath = parentPath ? `${parentPath}/${entry.name}` : entry.name;
+  if (shouldSkipImportPath(relPath)) return;
+
+  if (entry.isFile) {
+    await new Promise((resolve) => {
+      entry.file(
+        (file) => {
+          out.push({ path: relPath, file });
+          resolve();
+        },
+        () => resolve()
+      );
+    });
+    return;
+  }
+
+  if (entry.isDirectory) {
+    const reader = entry.createReader();
+    const children = await readAllDirectoryEntries(reader);
+    for (const child of children) {
+      if (out.length >= MAX_IMPORT_FILES_COUNT) break;
+      await collectDroppedEntryFiles(child, relPath, out);
+    }
+  }
+}
+
+export async function readDroppedDataTransfer(dataTransfer) {
+  const items = Array.from(dataTransfer?.items || []);
+  const entries = items
+    .map((item) => (typeof item.webkitGetAsEntry === 'function' ? item.webkitGetAsEntry() : null))
+    .filter(Boolean);
+
+  if (entries.length > 0 && entries.some((e) => e.isDirectory)) {
+    const collected = [];
+    for (const entry of entries) {
+      await collectDroppedEntryFiles(entry, '', collected);
+    }
+    const { stripPrefix, rootFolderName } = unwrapRootDirectory(collected);
+    const loaded = {};
+    for (const { path, file } of collected) {
+      const cleanPath = stripPrefix ? path.slice(stripPrefix.length) : path;
+      if (!cleanPath || shouldSkipImportPath(cleanPath)) continue;
+      try {
+        const content = await readBrowserFileEntry(file);
+        if (content !== null && content !== undefined) {
+          loaded[cleanPath] = content;
+        }
+      } catch {}
+    }
+    return {
+      isFolderDrop: true,
+      files: loaded,
+      projectName: rootFolderName,
+      rawFiles: [],
+    };
+  }
+
+  return {
+    isFolderDrop: false,
+    files: null,
+    projectName: null,
+    rawFiles: Array.from(dataTransfer?.files || []),
+  };
+}
+
+
