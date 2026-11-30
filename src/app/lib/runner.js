@@ -24,19 +24,36 @@ import {
   transpileClassicScript,
   transpileModuleCode,
 } from './previewBundler';
+import { injectInfiniteLoopGuards } from './loopGuard';
+import { buildImportMapScriptTag, extractExternalSpecifiersFromCode } from './cdnResolver';
+import { detectLang } from './workspaces';
+import {
+  buildTranspiledWebPreviewDoc,
+  isDeclarativeWebLang,
+  isStandaloneTranspilableLang,
+  polyglotToStandardJs,
+  transpileToWeb,
+} from './webTranspiler';
 
 const PRE =
   'let buf="";const __w=(...a)=>{buf+=a.join("")};const __l=(...a)=>{buf+=a.join("")+"\\n"};const console={log:(...a)=>{buf+=a.join(" ")+"\\n"},info:(...a)=>{buf+=a.join(" ")+"\\n"},warn:(...a)=>{buf+="[warn] "+a.join(" ")+"\\n"},error:(...a)=>{buf+="[error] "+a.join(" ")+"\\n"}};';
 
 export function runMain(src, pre = PRE) {
   try {
-    return { out: new Function(pre + src + '\nreturn buf;')() };
+    const safeSrc = injectInfiniteLoopGuards(src, { maxMs: 2500 });
+    return { out: new Function(pre + safeSrc + '\nreturn buf;')() };
   } catch (e) {
     return { err: e.message };
   }
 }
 
 export function runWorker(src, ms = 3000, pre = PRE) {
+  let safeSrc = src;
+  try {
+    safeSrc = injectInfiniteLoopGuards(src, { maxMs: Math.max(500, ms - 500) });
+  } catch {
+    safeSrc = src;
+  }
   return new Promise((res) => {
     let w;
     let blobUrl = null;
@@ -51,13 +68,13 @@ export function runWorker(src, ms = 3000, pre = PRE) {
     try {
       blobUrl = URL.createObjectURL(
         new Blob([
-          `onmessage=()=>{try{postMessage({out:(new Function(${JSON.stringify(pre + src + '\nreturn buf;')}))()})}catch(e){postMessage({err:e.message})}}`,
+          `onmessage=()=>{try{postMessage({out:(new Function(${JSON.stringify(pre + safeSrc + '\nreturn buf;')}))()})}catch(e){postMessage({err:e.message})}}`,
         ])
       );
       w = new Worker(blobUrl);
     } catch {
       cleanup();
-      return res(runMain(src, pre));
+      return res(runMain(safeSrc, pre));
     }
     const t = setTimeout(() => {
       w.terminate();
@@ -979,6 +996,18 @@ export async function runPhp(code) {
   }
 }
 
+export function transpileWorkspaceFileToWeb({ lang, code, files = {}, activeFile = '', locale = 'ar' } = {}) {
+  const detectedLang = lang || detectLang(activeFile);
+  return transpileToWeb({
+    lang: detectedLang,
+    code,
+    files,
+    activeFile,
+    locale,
+    helpers: { py2js: pyToJS, phpToJS, toJS, runSql },
+  });
+}
+
 export async function runCode(lang, code, files = {}, locale = 'ar') {
   if (lang === 'python') return runPy(code, files);
   if (lang === 'json') return runJson(code);
@@ -995,6 +1024,14 @@ export async function runCode(lang, code, files = {}, locale = 'ar') {
   if (lang === 'js') return runWorker(code);
   if (lang === 'c' || lang === 'cpp' || lang === 'java') {
     return runWorker(toJS(code, lang === 'c' ? 'cpp' : lang));
+  }
+  if (isStandaloneTranspilableLang(lang)) {
+    if (isDeclarativeWebLang(lang)) {
+      const web = transpileToWeb({ lang, code, files, activeFile: `main.${lang}`, locale, helpers: { py2js: pyToJS, phpToJS, toJS, runSql } });
+      return { out: `[${lang.toUpperCase()} → HTML/CSS/JS]\n${web.html}` };
+    }
+    const js = polyglotToStandardJs(lang, code, files, { py2js: pyToJS, phpToJS, toJS });
+    return await runWorker(js);
   }
   return {
     noRun: true,
@@ -1066,6 +1103,10 @@ export function resolvePreviewTarget(files, activeFile = '', routePath = '/') {
     activeExt === 'svelte' ||
     (typeof activeEntry === 'string' && isAngularComponent(activeEntry, activeFile))
   ) {
+    return activeFile;
+  }
+  const activeLang = detectLang(activeFile);
+  if (isStandaloneTranspilableLang(activeLang) && typeof activeEntry === 'string') {
     return activeFile;
   }
   const htmlPath =
@@ -1192,7 +1233,8 @@ hr{border:0;border-top:1px solid #e2e8f0;margin:1.5em 0}`;
       activeExt === 'svelte' ||
       (typeof activeEntry === 'string' && isAngularComponent(activeEntry, effectiveActiveFile));
 
-    // Live execution output preview for backend/non-browser languages (PHP, Python, SQL, C/C++, Java)
+    // Live execution output preview for backend/non-browser languages (HTML responses or runtime errors)
+    const activeLangEarly = detectLang(effectiveActiveFile);
     if (options?.execResult && !['js', 'ts', 'jsx', 'tsx', 'vue', 'svelte'].includes(activeExt)) {
       const exec = options.execResult;
       const isErr = Boolean(exec.err);
@@ -1211,13 +1253,30 @@ hr{border:0;border-top:1px solid #e2e8f0;margin:1.5em 0}`;
         return `<!DOCTYPE html><html dir="${dir}"><head><meta charset="UTF-8"><title>${escapeHtml(effectiveActiveFile)}</title>${headInj}<style>body{margin:0;padding:24px;font-family:system-ui,-apple-system,sans-serif;background:#ffffff;color:#0f172a;line-height:1.6}</style></head><body>${rawOut}</body></html>`;
       }
 
-      const badge = isErr
-        ? isEn ? 'Execution Error' : 'خطأ في التنفيذ'
-        : isEn ? 'Live Execution Output' : 'مخرجات التشغيل الحية';
-      const outText = isErr
-        ? String(exec.err)
-        : rawOut.trimEnd() || (isEn ? '(Finished with no output)' : '(اكتمل التنفيذ بدون مخرجات)');
-      return `<!DOCTYPE html><html dir="${dir}"><head><meta charset="UTF-8">${bridge}${hmrClient}${routeScript}<style>body{margin:0;padding:20px;font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0}.card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:16px}.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.tag{font-size:12px;padding:3px 10px;border-radius:999px;background:${isErr ? '#7f1d1d' : '#064e3b'};color:${isErr ? '#fecaca' : '#6ee7b7'}}pre{margin:0;padding:14px;border-radius:8px;background:#020617;border:1px solid #334155;font-family:ui-monospace,monospace;font-size:12.5px;line-height:1.6;overflow:auto;white-space:pre-wrap;color:${isErr ? '#fca5a5' : '#4ade80'}}</style></head><body><div class="card"><div class="head"><strong>${escapeHtml(effectiveActiveFile)}</strong><span class="tag">${escapeHtml(badge)}</span></div><pre dir="ltr">${escapeHtml(outText)}</pre></div></body></html>`;
+      if (isErr || !isDeclarativeWebLang(activeLangEarly)) {
+        const badge = isErr
+          ? isEn ? 'Execution Error' : 'خطأ في التنفيذ'
+          : isEn ? 'Live Execution Output' : 'مخرجات التشغيل الحية';
+        const outText = isErr
+          ? String(exec.err)
+          : rawOut.trimEnd() || (isEn ? '(Finished with no output)' : '(اكتمل التنفيذ بدون مخرجات)');
+        return `<!DOCTYPE html><html dir="${dir}"><head><meta charset="UTF-8">${bridge}${hmrClient}${routeScript}<style>body{margin:0;padding:20px;font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0}.card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:16px}.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.tag{font-size:12px;padding:3px 10px;border-radius:999px;background:${isErr ? '#7f1d1d' : '#064e3b'};color:${isErr ? '#fecaca' : '#6ee7b7'}}pre{margin:0;padding:14px;border-radius:8px;background:#020617;border:1px solid #334155;font-family:ui-monospace,monospace;font-size:12.5px;line-height:1.6;overflow:auto;white-space:pre-wrap;color:${isErr ? '#fca5a5' : '#4ade80'}}</style></head><body><div class="card"><div class="head"><strong>${escapeHtml(effectiveActiveFile)}</strong><span class="tag">${escapeHtml(badge)}</span></div><pre dir="ltr">${escapeHtml(outText)}</pre></div></body></html>`;
+      }
+    }
+
+    // Automatically translate any standalone non-web language (Python, PHP, Rust, Go, C++, Java, C#, SQL, XML, YAML, LaTeX, etc.) to standard Web (HTML/CSS/JS)
+    const activeLang = detectLang(effectiveActiveFile);
+    if (typeof activeEntry === 'string' && isStandaloneTranspilableLang(activeLang)) {
+      return buildTranspiledWebPreviewDoc({
+        lang: activeLang,
+        code: activeEntry,
+        files: safeFiles,
+        activeFile: effectiveActiveFile,
+        injectBridge,
+        locale,
+        options,
+        helpers: { py2js: pyToJS, phpToJS, toJS, runSql, bridge, routeScript },
+      });
     }
 
     const isExplicitHtmlRoute = options?.route && options.route !== '/' && (activeExt === 'html' || activeExt === 'htm');
@@ -1280,7 +1339,7 @@ hr{border:0;border-top:1px solid #e2e8f0;margin:1.5em 0}`;
 
       // React / Vue / Svelte / Angular / JS / TS multi-file app preview without an HTML file
       if (scriptEntry) {
-        const { runtimeScript, preludeScript, extraCss, usesFrameworkRuntime } = compileWorkspaceBundle(
+        const { runtimeScript, preludeScript, extraCss, usesFrameworkRuntime, externalPackages } = compileWorkspaceBundle(
           safeFiles,
           scriptEntry,
           resolveMediaUrl,
@@ -1292,10 +1351,11 @@ hr{border:0;border-top:1px solid #e2e8f0;margin:1.5em 0}`;
           Object.entries(safeFiles).some(([p, v]) => typeof v === 'string' && !isNonAppWorkspaceFile(p) && detectJsxOrReact(v, p));
         const reactScript = needsReact ? MINI_REACT_RUNTIME : '';
         const frameworkScript = usesFrameworkRuntime ? MINI_FRAMEWORK_RUNTIME : '';
+        const importMapTag = buildImportMapScriptTag(externalPackages);
         const mergedCss = [workspaceStyles, extraCss].filter(Boolean).join('\n');
         const baseStyles = `body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#ffffff;color:#0f172a;min-height:100vh}*,*::before,*::after{box-sizing:border-box}`;
 
-        return `<!DOCTYPE html><html dir="${dir}"><head><meta charset="UTF-8">${baseTag}<meta name="viewport" content="width=device-width,initial-scale=1.0"><title>${escapeHtml(scriptEntry)}</title>${bridge}${hmrClient}${routeScript}<style>${baseStyles}</style>${tailwindCssTag}${TAILWIND_RUNTIME_SHIM}${mergedCss ? `<style>${mergedCss}</style>` : ''}${reactScript}${frameworkScript}</head><body><div id="root"></div><div id="app"></div>${preludeScript ? preludeScript + '\n' : ''}${runtimeScript}${emptyObserver}</body></html>`;
+        return `<!DOCTYPE html><html dir="${dir}"><head><meta charset="UTF-8">${baseTag}<meta name="viewport" content="width=device-width,initial-scale=1.0"><title>${escapeHtml(scriptEntry)}</title>${importMapTag}${bridge}${hmrClient}${routeScript}<style>${baseStyles}</style>${tailwindCssTag}${TAILWIND_RUNTIME_SHIM}${mergedCss ? `<style>${mergedCss}</style>` : ''}${reactScript}${frameworkScript}</head><body><div id="root"></div><div id="app"></div>${preludeScript ? preludeScript + '\n' : ''}${runtimeScript}${emptyObserver}</body></html>`;
       }
 
       const previewTitle = escapeHtml(effectiveActiveFile || (isEn ? 'Workspace Preview' : 'معاينة الملف'));
@@ -1310,6 +1370,7 @@ hr{border:0;border-top:1px solid #e2e8f0;margin:1.5em 0}`;
     let needsReactRuntime = false;
     const bundledStyles = [];
     const linkedPaths = new Set([htmlPath]);
+    const externalPkgSet = new Set();
     let hasLinkedLocalStylesheet = false;
     let hasAnyLocalOrInlineScript = false;
     const emptyObserver = buildEmptyBodyObserver(htmlPath || activeFile, locale);
@@ -1351,6 +1412,7 @@ hr{border:0;border-top:1px solid #e2e8f0;margin:1.5em 0}`;
     });
 
     // Inline local <script src="..."> (supports classic JS, ES modules, TS, JSX, TSX)
+    const loopGuardState = { nextId: 1 };
     html = html.replace(/<script\b([^>]*)>\s*<\/script>/gi, (full, attrs) => {
       const srcMatch = attrs.match(/\bsrc=["']([^"']+)["']/i);
       if (!srcMatch) return full;
@@ -1373,33 +1435,46 @@ hr{border:0;border-top:1px solid #e2e8f0;margin:1.5em 0}`;
         if (detectJsxOrReact(code, found.path) || /\.(jsx|tsx)$/i.test(found.path)) {
           needsReactRuntime = true;
         }
-        const { runtimeScript, extraCss, bundledPaths } = compileWorkspaceBundle(
+        const { runtimeScript, extraCss, bundledPaths, externalPackages } = compileWorkspaceBundle(
           safeFiles,
           found.path,
           resolveMediaUrl,
           resolveCssUrls,
-          { includeSiblingGlobals: false }
+          { includeSiblingGlobals: false, loopGuardOptions: { _counterState: loopGuardState } }
         );
         if (bundledPaths) bundledPaths.forEach((p) => linkedPaths.add(p));
+        if (Array.isArray(externalPackages)) externalPackages.forEach((pkg) => externalPkgSet.add(pkg));
         if (extraCss) bundledStyles.push(extraCss);
         return runtimeScript;
       }
 
-      return `<script data-file="${escapeHtml(src)}">\n${escapeInlineScript(transpileClassicScript(code, found.path))}\n<\/script>`;
+      return `<script data-codelab-inlined="1" data-file="${escapeHtml(src)}">\n${escapeInlineScript(transpileClassicScript(code, found.path, { loopGuardOptions: { _counterState: loopGuardState } }))}\n<\/script>`;
     });
 
-    // Transpile inline <script> blocks if they use module/JSX/TS syntax
+    // Transpile inline <script> blocks if they use module/JSX/TS syntax, and inject infinite loop guards
     html = html.replace(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi, (full, attrs, body) => {
       if (/\bsrc=/i.test(attrs) || !body.trim()) return full;
+      if (/\btype=["']?(?:importmap|application\/(?:ld\+)?json|text\/template|text\/html)["']?/i.test(attrs)) {
+        return full;
+      }
+      if (/data-codelab-/i.test(attrs) || /\bdata-file=/i.test(attrs)) return full;
       hasAnyLocalOrInlineScript = true;
+      for (const extPkg of extractExternalSpecifiersFromCode(body)) {
+        externalPkgSet.add(extPkg);
+      }
       const explicitType = /\btype=["']?(?:module|text\/babel|text\/jsx|text\/tsx|text\/typescript)["']?/i.test(attrs);
       const hasJsxOrTs = explicitType || /^\s*(?:import|export)\s+/m.test(body);
-      if (!hasJsxOrTs) return full;
+      if (!hasJsxOrTs) {
+        const guarded = injectInfiniteLoopGuards(body, { _counterState: loopGuardState });
+        return `<script${attrs}>${escapeInlineScript(guarded)}<\/script>`;
+      }
       if (detectJsxOrReact(body, 'inline.tsx') || /text\/(?:babel|jsx|tsx)/i.test(attrs)) {
         needsReactRuntime = true;
       }
-      const transpiled = transpileModuleCode(body, explicitType ? 'inline.tsx' : 'inline.js');
-      return `<script>(()=>{const module={exports:{}};const exports=module.exports;const require=(s)=>s==='react'||s==='react/jsx-runtime'?window.React:s==='react-dom'||s==='react-dom/client'?window.ReactDOM:{};\n${escapeInlineScript(transpiled)}\n})();<\/script>`;
+      const transpiled = transpileModuleCode(body, explicitType ? 'inline.tsx' : 'inline.js', {
+        loopGuardOptions: { _counterState: loopGuardState },
+      });
+      return `<script data-codelab-inlined="1">(()=>{const module={exports:{}};const exports=module.exports;const require=(s)=>s==='react'||s==='react/jsx-runtime'?window.React:s==='react-dom'||s==='react-dom/client'?window.ReactDOM:{};\n${escapeInlineScript(transpiled)}\n})();<\/script>`;
     });
 
     // Auto-link workspace CSS when index.html has no local stylesheet link yet
@@ -1417,13 +1492,14 @@ hr{border:0;border-top:1px solid #e2e8f0;margin:1.5em 0}`;
     if (!hasAnyLocalOrInlineScript) {
       const scriptEntry = pickScriptEntry(safeFiles, '');
       if (scriptEntry) {
-        const { runtimeScript, preludeScript, extraCss, usesFrameworkRuntime: fwUsed } = compileWorkspaceBundle(
+        const { runtimeScript, preludeScript, extraCss, usesFrameworkRuntime: fwUsed, externalPackages } = compileWorkspaceBundle(
           safeFiles,
           scriptEntry,
           resolveMediaUrl,
           resolveCssUrls,
           { includeSiblingGlobals: true }
         );
+        if (Array.isArray(externalPackages)) externalPackages.forEach((pkg) => externalPkgSet.add(pkg));
         usesFrameworkRuntime = Boolean(fwUsed);
         if (
           /\.(jsx|tsx)$/i.test(scriptEntry) ||
@@ -1437,8 +1513,11 @@ hr{border:0;border-top:1px solid #e2e8f0;margin:1.5em 0}`;
     }
 
     const usesRemoteTailwind = /cdn\.tailwindcss\.com/i.test(html);
+    const hasCustomImportMap = /<script\b[^>]*type=["']?importmap["']?/i.test(html);
+    const importMapTag = !hasCustomImportMap ? buildImportMapScriptTag(Array.from(externalPkgSet)) : '';
     const headInjections = [
       baseTag,
+      importMapTag,
       bridge,
       hmrClient,
       routeScript,

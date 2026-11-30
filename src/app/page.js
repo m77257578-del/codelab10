@@ -49,6 +49,8 @@ import {
   ArrowRight,
   Home,
   Zap,
+  Code2,
+  Eye,
 } from 'lucide-react';
 import EditorGroupPane from './components/EditorGroupPane';
 import FileExplorer from './components/FileExplorer';
@@ -71,9 +73,9 @@ import {
 import { WORKSPACE_TEMPLATES, detectLang, getLangMeta } from './lib/workspaces';
 import { diagnose, explainRuntimeError, formatCode } from './lib/diagnostics';
 import { formatWithPrettier } from './lib/formatter';
-import { buildWebPreviewDoc, detectHtmlResponse, isPyodideReady, resolvePreviewTarget, runCode, runWorker } from './lib/runner';
+import { buildWebPreviewDoc, detectHtmlResponse, isPyodideReady, resolvePreviewTarget, runCode, runWorker, transpileWorkspaceFileToWeb } from './lib/runner';
+import { compileCssHmrAsync, compilePreviewDocAsync, transpileFileToWebAsync } from './lib/previewCompilerClient';
 import { classifyPreviewUpdate } from './lib/hmrEngine';
-import { isNonAppWorkspaceFile, isStyleFile, preprocessCss } from './lib/previewBundler';
 import { parseSimpleBrowserInput } from './lib/simpleBrowser';
 import { I18nProvider } from './lib/LocaleContext';
 import { createTranslator, getToggleLocale, normalizeLocale } from './lib/i18n';
@@ -185,6 +187,9 @@ export default function CodeLabIDE() {
   const [previewAddressInput, setPreviewAddressInput] = useState('/');
   const [previewExternalUrl, setPreviewExternalUrl] = useState('');
   const [hmrActive, setHmrActive] = useState(false);
+  const [previewPaneMode, setPreviewPaneMode] = useState('live'); // 'live' | 'webcode'
+  const [webCodeLangTab, setWebCodeLangTab] = useState('js'); // 'html' | 'css' | 'js'
+  const [compiledWebCode, setCompiledWebCode] = useState(null);
   const [lastExecResult, setLastExecResult] = useState(null);
   const [running, setRunning] = useState(false);
   const [notice, setNotice] = useState(null);
@@ -517,6 +522,12 @@ export default function CodeLabIDE() {
   const activeCode = typeof activeEntry === 'string' ? activeEntry : '';
   const activeLang = detectLang(activeFile);
   const activeMeta = getLangMeta(activeLang);
+
+  useEffect(() => {
+    if (activeLang === 'css' || activeLang === 'scss') setWebCodeLangTab('css');
+    else if (['html', 'markdown', 'svg', 'xml', 'latex', 'yaml', 'toml', 'sql'].includes(activeLang)) setWebCodeLangTab('html');
+    else setWebCodeLangTab('js');
+  }, [activeLang]);
 
   const showCodingBar = !activeIsMedia && (isMobile || prefs.showMobileBar);
 
@@ -873,27 +884,30 @@ export default function CodeLabIDE() {
     [activeFile, activeIsMedia, activeLang, activeCode, activeMeta.runnable, activeMeta.label, files, prefs.showPreview, dockTab, appendLog, appendTerminalLines, showNotice, locale, t, previewId, previewRoute, syncPreviewSnapshot]
   );
 
-  // Initial preview & true in-memory HMR debounce for web/React/Vue/Svelte/CSS/Markdown projects
+  // Initial preview & true in-memory HMR debounce for all web, framework, systems, backend, and markup languages
   useEffect(() => {
     if (!hydrated) return;
     if (!prefs.autoRun && previewRev > 0) return;
-    const isWebContext =
-      activeIsMedia ||
-      activeLang === 'html' ||
-      activeLang === 'css' ||
-      activeLang === 'scss' ||
-      activeLang === 'svg' ||
-      activeLang === 'markdown' ||
-      activeLang === 'js' ||
-      activeLang === 'ts' ||
-      activeLang === 'jsx' ||
-      activeLang === 'tsx' ||
-      activeLang === 'vue' ||
-      activeLang === 'svelte' ||
-      activeLang === 'json';
+    const isWebContext = activeIsMedia || activeLang !== 'text';
     if (!isWebContext) return;
 
-    const timer = setTimeout(() => {
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      if (!activeIsMedia && typeof activeCode === 'string') {
+        const webResult = await transpileFileToWebAsync({
+          lang: activeLang,
+          code: activeCode,
+          files,
+          activeFile,
+          locale,
+        });
+        if (!cancelled) {
+          setCompiledWebCode(webResult);
+        }
+      } else if (!cancelled) {
+        setCompiledWebCode(null);
+      }
+
       const iframeWin = previewIframeRef.current?.contentWindow || null;
       const plan = classifyPreviewUpdate({
         prevFiles: prevPreviewFilesRef.current,
@@ -914,15 +928,13 @@ export default function CodeLabIDE() {
       }
 
       if (plan.mode === 'css-hmr' && iframeWin) {
-        const stylesPayload = plan.changedStyleFiles.map((p) => ({
-          path: p,
-          css: preprocessCss(files[p], p),
-        }));
-        const mergedCss = Object.entries(files)
-          .filter(([p, v]) => isStyleFile(p) && typeof v === 'string' && !isNonAppWorkspaceFile(p))
-          .map(([p, v]) => `/* ${p} */\n${preprocessCss(v, p)}`)
-          .join('\n');
-        iframeWin.postMessage({ __codelabHmr: true, type: 'css-update', styles: stylesPayload, mergedCss }, '*');
+        const { stylesPayload, mergedCss } = await compileCssHmrAsync({
+          files,
+          changedStyleFiles: plan.changedStyleFiles,
+        });
+        if (cancelled) return;
+        const liveWin = previewIframeRef.current?.contentWindow || iframeWin;
+        liveWin.postMessage({ __codelabHmr: true, type: 'css-update', styles: stylesPayload, mergedCss }, '*');
         prevPreviewFilesRef.current = files;
         prevPreviewActiveRef.current = activeFile;
         prevPreviewTargetRef.current = previewTarget;
@@ -930,13 +942,21 @@ export default function CodeLabIDE() {
         return;
       }
 
-      const doc = buildWebPreviewDoc(files, activeFile, true, locale, {
-        baseHref: `/preview/${previewId}/`,
-        route: previewRoute,
+      const doc = await compilePreviewDocAsync({
+        files,
+        activeFile,
+        injectBridge: true,
+        locale,
+        options: {
+          baseHref: `/preview/${previewId}/`,
+          route: previewRoute,
+        },
       });
+      if (cancelled) return;
 
-      if (plan.mode === 'dom-hmr' && iframeWin && plan.changedFiles.length <= 3) {
-        iframeWin.postMessage({ __codelabHmr: true, type: 'dom-update', html: doc }, '*');
+      const liveWin = previewIframeRef.current?.contentWindow || iframeWin;
+      if (plan.mode === 'dom-hmr' && liveWin && plan.changedFiles.length <= 3) {
+        liveWin.postMessage({ __codelabHmr: true, type: 'dom-update', html: doc }, '*');
         prevPreviewFilesRef.current = files;
         prevPreviewActiveRef.current = activeFile;
         prevPreviewTargetRef.current = previewTarget;
@@ -952,9 +972,12 @@ export default function CodeLabIDE() {
       }
       setPreviewDoc(doc);
     }, 380);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [files, activeFile, activeLang, activeIsMedia, prefs.autoRun, hydrated, locale, previewId, previewRoute, previewTarget]);
+  }, [files, activeFile, activeCode, activeLang, activeIsMedia, prefs.autoRun, hydrated, locale, previewId, previewRoute, previewTarget]);
 
   const handleSplitGroup = useCallback(
     (sourceGroupId, explicitFile) => {
@@ -1526,9 +1549,8 @@ export default function CodeLabIDE() {
       setPreviewRev((n) => n + 1);
       clearGitHubLink();
       setGithubLink(null);
-      const isWeb = tpl.id === 'web-app' || tpl.id === 'typescript-lab';
       setFocusMode(false);
-      setPrefs((p) => ({ ...p, showPreview: isWeb && !isMobile, showDock: false }));
+      setPrefs((p) => ({ ...p, showPreview: !isMobile, showDock: false }));
       const localizedTplName = dict.templates?.[tpl.id]?.name || tpl.name;
       showNotice(t('templateLoadedNotice', localizedTplName));
     },
@@ -2992,6 +3014,49 @@ export default function CodeLabIDE() {
               </div>
 
               <div className="flex items-center gap-1 shrink-0">
+                {!activeIsMedia && (
+                  <div className="inline-flex items-center rounded border border-[#dcdcdc] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] p-0.5 me-1">
+                    <button
+                      type="button"
+                      data-testid="preview-mode-live"
+                      onClick={() => setPreviewPaneMode('live')}
+                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium transition-colors ${
+                        previewPaneMode === 'live'
+                          ? 'bg-sky-600 text-white'
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <Eye className="w-3 h-3" />
+                      <span>{t('previewOutputTab')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="preview-mode-webcode"
+                      onClick={() => {
+                        setPreviewPaneMode('webcode');
+                        if (!compiledWebCode && !activeIsMedia && activeLang !== 'text') {
+                          setCompiledWebCode(
+                            transpileWorkspaceFileToWeb({
+                              lang: activeLang,
+                              code: activeCode,
+                              files,
+                              activeFile,
+                              locale,
+                            })
+                          );
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium transition-colors ${
+                        previewPaneMode === 'webcode'
+                          ? 'bg-sky-600 text-white'
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <Code2 className="w-3 h-3" />
+                      <span>{t('previewWebCodeTab')}</span>
+                    </button>
+                  </div>
+                )}
                 <button
                   type="button"
                   title={t('desktopViewport')}
@@ -3150,23 +3215,86 @@ export default function CodeLabIDE() {
             </div>
 
             <div className="flex-1 min-h-0 p-2 sm:p-3 flex items-center justify-center overflow-auto bg-slate-200/70 dark:bg-[#090d16]">
-              <iframe
-                ref={previewIframeRef}
-                key={previewRev}
-                title={t('livePreview')}
-                sandbox="allow-scripts allow-modals allow-forms allow-popups"
-                {...(previewExternalUrl ? { src: previewExternalUrl } : { srcDoc: activePreviewHtml })}
-                className="h-full bg-white rounded-lg border border-slate-300 dark:border-slate-700 shadow-sm transition-all"
-                style={{
-                  width:
-                    previewViewport === 'mobile'
-                      ? '375px'
-                      : previewViewport === 'tablet'
-                        ? '768px'
-                        : '100%',
-                  maxWidth: '100%',
-                }}
-              />
+              {(() => {
+                const activeWebCode =
+                  previewPaneMode === 'webcode' && !activeIsMedia && activeLang !== 'text'
+                    ? compiledWebCode?.sourceFile === activeFile
+                      ? compiledWebCode
+                      : transpileWorkspaceFileToWeb({ lang: activeLang, code: activeCode, files, activeFile, locale })
+                    : compiledWebCode;
+                if (previewPaneMode === 'webcode' && activeWebCode && !activeIsMedia) {
+                  return (
+                    <div
+                      data-testid="compiled-webcode-panel"
+                      className="w-full h-full flex flex-col rounded-lg border border-slate-300 dark:border-slate-700 bg-[#0d1117] text-slate-100 overflow-hidden shadow-sm"
+                    >
+                      <div className="h-9 shrink-0 flex items-center justify-between gap-2 px-3 border-b border-slate-800 bg-[#161b22]">
+                        <div className="flex items-center gap-1" dir="ltr">
+                          {['html', 'css', 'js'].map((tabKey) => (
+                            <button
+                              key={tabKey}
+                              type="button"
+                              data-testid={`webcode-tab-${tabKey}`}
+                              onClick={() => setWebCodeLangTab(tabKey)}
+                              className={`px-2 py-0.5 rounded text-[11px] font-mono uppercase transition-colors ${
+                                webCodeLangTab === tabKey
+                                  ? 'bg-sky-600 text-white font-semibold'
+                                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+                              }`}
+                            >
+                              {tabKey}
+                            </button>
+                          ))}
+                          {activeWebCode.targetBadge && (
+                            <span className="ms-2 text-[10px] font-mono text-sky-400 truncate max-w-[160px]">
+                              {activeWebCode.targetBadge}
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          data-testid="copy-webcode-btn"
+                          onClick={async () => {
+                            const txt = activeWebCode[webCodeLangTab] || '';
+                            const ok = await copyTextSafely(txt);
+                            if (ok) showNotice(t('webCodeCopied'));
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 shrink-0"
+                        >
+                          <Copy className="w-3 h-3" />
+                          <span>{t('copyWebCode')}</span>
+                        </button>
+                      </div>
+                      <pre
+                        dir="ltr"
+                        data-testid="compiled-webcode-pre"
+                        className="flex-1 min-h-0 m-0 p-3 overflow-auto font-mono text-xs leading-relaxed text-slate-200 whitespace-pre-wrap"
+                      >
+                        {activeWebCode[webCodeLangTab]?.trim() || t('noCompiledCodeNotice')}
+                      </pre>
+                    </div>
+                  );
+                }
+                return null;
+              })() || (
+                <iframe
+                  ref={previewIframeRef}
+                  key={previewRev}
+                  title={t('livePreview')}
+                  sandbox="allow-scripts allow-modals allow-forms allow-popups"
+                  {...(previewExternalUrl ? { src: previewExternalUrl } : { srcDoc: activePreviewHtml })}
+                  className="h-full bg-white rounded-lg border border-slate-300 dark:border-slate-700 shadow-sm transition-all"
+                  style={{
+                    width:
+                      previewViewport === 'mobile'
+                        ? '375px'
+                        : previewViewport === 'tablet'
+                          ? '768px'
+                          : '100%',
+                    maxWidth: '100%',
+                  }}
+                />
+              )}
             </div>
           </section>
         )}

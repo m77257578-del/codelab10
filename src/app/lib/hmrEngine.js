@@ -62,7 +62,7 @@ export function classifyPreviewUpdate({
 }
 
 // Inline HMR client script embedded in Live Preview documents.
-// Listens for parent postMessage HMR patches so CSS & content update instantaneously in-memory without iframe teardown.
+// Listens for parent postMessage HMR patches so CSS & content update instantaneously in-memory via DOM-diffing without iframe teardown.
 export const HMR_CLIENT_SCRIPT = `<script data-codelab-hmr-client="true">(()=>{
   if (window.__codelabHmrInit) return;
   window.__codelabHmrInit = true;
@@ -71,6 +71,125 @@ export const HMR_CLIENT_SCRIPT = `<script data-codelab-hmr-client="true">(()=>{
     try {
       parent.postMessage({ cl: 'hmr-ack', mode: mode, detail: detail || '' }, '*');
     } catch {}
+  }
+
+  function syncAttributes(curEl, nextEl) {
+    const curAttrs = curEl.attributes;
+    for (let i = curAttrs.length - 1; i >= 0; i--) {
+      const name = curAttrs[i].name;
+      if (!nextEl.hasAttribute(name)) {
+        curEl.removeAttribute(name);
+      }
+    }
+    const nextAttrs = nextEl.attributes;
+    for (let i = 0; i < nextAttrs.length; i++) {
+      const attr = nextAttrs[i];
+      if (curEl.getAttribute(attr.name) !== attr.value) {
+        curEl.setAttribute(attr.name, attr.value);
+      }
+    }
+  }
+
+  function nodeKey(node) {
+    if (!node || node.nodeType !== 1) return '';
+    if (node.id) return '#' + node.id;
+    const dk = node.getAttribute('data-key') || node.getAttribute('key');
+    return dk ? 'k:' + dk : '';
+  }
+
+  function isSameNodeKind(a, b) {
+    if (!a || !b || a.nodeType !== b.nodeType) return false;
+    if (a.nodeType === 1) return a.tagName === b.tagName;
+    return true;
+  }
+
+  function morphElement(curEl, nextEl) {
+    syncAttributes(curEl, nextEl);
+    if (curEl.tagName === 'TEXTAREA') {
+      if (curEl.value !== nextEl.value && document.activeElement !== curEl) {
+        curEl.value = nextEl.value;
+      }
+      return;
+    }
+    morphChildren(curEl, nextEl);
+  }
+
+  function morphChildren(curParent, nextParent) {
+    const curChildren = Array.from(curParent.childNodes).filter(
+      (n) => !(n.nodeType === 1 && (n.id === 'codelab-empty-preview-fallback' || n.hasAttribute('data-codelab-hmr-client') || n.hasAttribute('data-codelab-tw-jit')))
+    );
+    const nextChildren = Array.from(nextParent.childNodes);
+
+    const keyedCur = new Map();
+    curChildren.forEach((n) => {
+      const k = nodeKey(n);
+      if (k) keyedCur.set(k, n);
+    });
+
+    let curIdx = 0;
+    for (let i = 0; i < nextChildren.length; i++) {
+      const nextChild = nextChildren[i];
+      const nextKey = nodeKey(nextChild);
+      let matched = null;
+
+      if (nextKey && keyedCur.has(nextKey)) {
+        const candidate = keyedCur.get(nextKey);
+        if (isSameNodeKind(candidate, nextChild)) {
+          matched = candidate;
+          keyedCur.delete(nextKey);
+        }
+      }
+
+      if (!matched) {
+        while (curIdx < curChildren.length) {
+          const candidate = curChildren[curIdx];
+          if (!candidate || !candidate.parentNode) {
+            curIdx++;
+            continue;
+          }
+          const candKey = nodeKey(candidate);
+          if (candKey && nextKey && candKey !== nextKey) {
+            curIdx++;
+            continue;
+          }
+          if (isSameNodeKind(candidate, nextChild)) {
+            matched = candidate;
+            curIdx++;
+          }
+          break;
+        }
+      }
+
+      if (matched) {
+        const refNode = curParent.childNodes[i] || null;
+        if (matched !== refNode) {
+          curParent.insertBefore(matched, refNode);
+        }
+        if (matched.nodeType === 3 || matched.nodeType === 8) {
+          if (matched.nodeValue !== nextChild.nodeValue) {
+            matched.nodeValue = nextChild.nodeValue;
+          }
+        } else if (matched.nodeType === 1) {
+          morphElement(matched, nextChild);
+        }
+      } else {
+        const imported = document.importNode(nextChild, true);
+        const refNode = curParent.childNodes[i] || null;
+        curParent.insertBefore(imported, refNode);
+      }
+    }
+
+    // Remove trailing obsolete nodes from curParent (preserving CodeLab infrastructure nodes)
+    const nextSet = new Set();
+    const finalChildren = Array.from(curParent.childNodes);
+    for (let i = finalChildren.length - 1; i >= nextChildren.length; i--) {
+      const n = finalChildren[i];
+      if (!n || nextSet.has(n)) continue;
+      if (n.nodeType === 1 && (n.id === 'codelab-empty-preview-fallback' || n.hasAttribute('data-codelab-hmr-client') || n.hasAttribute('data-codelab-tw-jit'))) {
+        continue;
+      }
+      curParent.removeChild(n);
+    }
   }
 
   function applyCssUpdate(styles, mergedCss) {
@@ -123,7 +242,24 @@ export const HMR_CLIENT_SCRIPT = `<script data-codelab-hmr-client="true">(()=>{
       const sx = window.scrollX || 0;
       const sy = window.scrollY || 0;
 
-      // Preserve inline input values keyed by id or name where possible
+      // Preserve scroll offsets of scrollable containers
+      const savedScrolls = new Map();
+      Array.from(document.body.querySelectorAll('*')).forEach((el, idx) => {
+        if (el.scrollTop > 0 || el.scrollLeft > 0) {
+          const skey = el.id ? '#' + el.id : 's:' + idx + ':' + el.tagName;
+          savedScrolls.set(skey, { top: el.scrollTop, left: el.scrollLeft });
+        }
+      });
+
+      // Preserve active focus & selection
+      const activeEl = document.activeElement;
+      const activeKey = activeEl && activeEl !== document.body
+        ? (activeEl.id ? '#' + activeEl.id : activeEl.name ? 'name:' + activeEl.name : null)
+        : null;
+      const selStart = activeEl && typeof activeEl.selectionStart === 'number' ? activeEl.selectionStart : null;
+      const selEnd = activeEl && typeof activeEl.selectionEnd === 'number' ? activeEl.selectionEnd : null;
+
+      // Preserve inline input values keyed by id, name, or tag+index
       const savedValues = new Map();
       Array.from(document.querySelectorAll('input, textarea, select')).forEach((el, idx) => {
         const key = el.id ? '#' + el.id : el.name ? 'name:' + el.name : 'idx:' + idx + ':' + el.tagName;
@@ -148,23 +284,15 @@ export const HMR_CLIENT_SCRIPT = `<script data-codelab-hmr-client="true">(()=>{
       }
       if (nextDoc.title) document.title = nextDoc.title;
 
-      // Reset mounted marker so newly re-evaluated framework/React/Vue/Svelte bundle mounts cleanly
-      window.__codelabMounted = false;
-
-      // Swap body markup without tearing down the iframe window
       const bodyClone = document.importNode(nextDoc.body, true);
-      const nextInlineScripts = Array.from(bodyClone.querySelectorAll('script'));
-      nextInlineScripts.forEach((s) => s.remove());
-
-      document.body.className = nextDoc.body.className || '';
-      const bodyStyle = nextDoc.body.getAttribute('style');
-      if (bodyStyle) document.body.setAttribute('style', bodyStyle);
-      else document.body.removeAttribute('style');
+      const nextInlineScripts = Array.from(bodyClone.querySelectorAll('script')).filter(
+        (s) => !s.hasAttribute('data-codelab-hmr-client') && !s.hasAttribute('data-codelab-tw-jit') && (s.textContent || '').trim()
+      );
+      Array.from(bodyClone.querySelectorAll('script')).forEach((s) => s.remove());
 
       // Detect classic non-IIFE scripts using top-level let/const/class which throw SyntaxError on in-place global re-exec
       const hasClassicGlobalDecl = nextInlineScripts.some((orig) => {
         const txt = orig.textContent || '';
-        if (!txt.trim() || orig.hasAttribute('data-codelab-hmr-client') || orig.hasAttribute('data-codelab-tw-jit')) return false;
         const isIife = /^\\s*(?:\\(\\(\\)\\s*=>|\\(function\\s*\\()/.test(txt);
         return !isIife && /\\b(?:let|const|class)\\s+[A-Za-z_$]/.test(txt);
       });
@@ -181,31 +309,56 @@ export const HMR_CLIENT_SCRIPT = `<script data-codelab-hmr-client="true">(()=>{
         return;
       }
 
-      document.body.innerHTML = bodyClone.innerHTML;
+      document.body.className = nextDoc.body.className || '';
+      const bodyStyle = nextDoc.body.getAttribute('style');
+      if (bodyStyle) document.body.setAttribute('style', bodyStyle);
+      else document.body.removeAttribute('style');
 
-      // Re-execute non-infrastructure scripts cleanly in the live document
-      nextInlineScripts.forEach((orig) => {
-        if (
-          orig.hasAttribute('data-codelab-hmr-client') ||
-          orig.hasAttribute('data-codelab-tw-jit') ||
-          !orig.textContent
-        ) {
-          return;
-        }
-        const s = document.createElement('script');
-        Array.from(orig.attributes).forEach((attr) => s.setAttribute(attr.name, attr.value));
-        s.text = orig.textContent;
-        document.body.appendChild(s);
-      });
+      // Smart DOM-diffing / morphing: update only changed elements instead of wiping document.body.innerHTML
+      morphChildren(document.body, bodyClone);
 
-      // Restore input state & scroll position
+      if (nextInlineScripts.length > 0) {
+        window.__codelabMounted = false;
+        nextInlineScripts.forEach((orig) => {
+          const s = document.createElement('script');
+          Array.from(orig.attributes).forEach((attr) => s.setAttribute(attr.name, attr.value));
+          s.text = orig.textContent;
+          document.body.appendChild(s);
+        });
+      }
+
+      // Restore input state, focus, scrollable container offsets, and window scroll position
       Array.from(document.querySelectorAll('input, textarea, select')).forEach((el, idx) => {
         const key = el.id ? '#' + el.id : el.name ? 'name:' + el.name : 'idx:' + idx + ':' + el.tagName;
         const saved = savedValues.get(key);
         if (!saved) return;
         if ('checked' in saved && (el.type === 'checkbox' || el.type === 'radio')) el.checked = saved.checked;
-        else if ('value' in saved) el.value = saved.value;
+        else if ('value' in saved && el.value !== saved.value) el.value = saved.value;
       });
+
+      if (savedScrolls.size > 0) {
+        Array.from(document.body.querySelectorAll('*')).forEach((el, idx) => {
+          const skey = el.id ? '#' + el.id : 's:' + idx + ':' + el.tagName;
+          const sc = savedScrolls.get(skey);
+          if (sc) {
+            el.scrollTop = sc.top;
+            el.scrollLeft = sc.left;
+          }
+        });
+      }
+
+      if (activeKey) {
+        const focusEl = activeKey.startsWith('#')
+          ? document.getElementById(activeKey.slice(1))
+          : document.querySelector('[name="' + activeKey.slice(5).replace(/"/g, '\\"') + '"]');
+        if (focusEl && typeof focusEl.focus === 'function' && document.activeElement !== focusEl) {
+          focusEl.focus();
+          if (selStart !== null && typeof focusEl.setSelectionRange === 'function') {
+            try { focusEl.setSelectionRange(selStart, selEnd ?? selStart); } catch {}
+          }
+        }
+      }
+
       window.scrollTo(sx, sy);
       ack('dom', document.title || '');
     } catch (err) {

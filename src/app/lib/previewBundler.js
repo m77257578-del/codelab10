@@ -12,6 +12,9 @@ import {
   MINI_FRAMEWORK_RUNTIME,
   preprocessAngularCode,
 } from './frameworkCompilers';
+import { compileScss } from './scssCompiler';
+import { injectInfiniteLoopGuards } from './loopGuard';
+import { buildCdnModuleUrl, extractExternalSpecifiersFromCode } from './cdnResolver';
 
 export { MINI_FRAMEWORK_RUNTIME };
 
@@ -326,23 +329,9 @@ export const TAILWIND_RUNTIME_SHIM = String.raw`<script data-codelab-tw-jit="tru
 })();<` + `/script>`;
 
 
-// Basic SCSS/Tailwind CSS preprocessing (strips @tailwind directives, // comments, resolves simple $variables)
+// Full SCSS/Sass & Tailwind CSS preprocessing (strips @tailwind directives, // comments, resolves $variables, @mixin/@include, and nested selectors)
 export function preprocessCss(code = '', path = '') {
-  let out = String(code || '')
-    .replace(/^\s*@tailwind\s+[^;]+;\s*$/gim, '')
-    .replace(/^\s*@import\s+["']tailwindcss(?:\/[^"']*)?["']\s*;?\s*$/gim, '');
-  if (!/\.(scss|sass)$/i.test(path)) return out;
-  const vars = {};
-  out = out.replace(/\/\/.*$/gm, '');
-  out = out.replace(/^\s*(\$[\w-]+)\s*:\s*([^;]+);/gm, (_, name, val) => {
-    vars[name] = val.trim();
-    return '';
-  });
-  for (const [k, v] of Object.entries(vars)) {
-    const re = new RegExp(k.replace('$', '\\$') + '\\b', 'g');
-    out = out.replace(re, v);
-  }
-  return out;
+  return compileScss(code, path);
 }
 
 export function detectJsxOrReact(code = '', path = '') {
@@ -511,13 +500,16 @@ export function resolveModulePath(specifier, fromPath, files = {}) {
   return null;
 }
 
-export function transpileModuleCode(code, filePath = 'index.js') {
+export function transpileModuleCode(code, filePath = 'index.js', options = {}) {
   try {
+    const guardLoops = options.loopGuard !== false;
     if (isVueFile(filePath)) {
-      return compileVueSfc(code, filePath).moduleCode;
+      const mod = compileVueSfc(code, filePath).moduleCode;
+      return guardLoops ? injectInfiniteLoopGuards(mod, options.loopGuardOptions) : mod;
     }
     if (isSvelteFile(filePath)) {
-      return compileSvelteComponent(code, filePath).moduleCode;
+      const mod = compileSvelteComponent(code, filePath).moduleCode;
+      return guardLoops ? injectInfiniteLoopGuards(mod, options.loopGuardOptions) : mod;
     }
     const preprocessed = isAngularComponent(code, filePath) ? preprocessAngularCode(code) : code;
     const ext = filePath.split('.').pop()?.toLowerCase() || 'js';
@@ -528,11 +520,12 @@ export function transpileModuleCode(code, filePath = 'index.js') {
         transforms.push('jsx');
       }
     }
-    return transform(preprocessed, {
+    const compiled = transform(preprocessed, {
       transforms,
       jsxPragma: 'React.createElement',
       jsxFragmentPragma: 'React.Fragment',
     }).code;
+    return guardLoops ? injectInfiniteLoopGuards(compiled, options.loopGuardOptions) : compiled;
   } catch (err) {
     const msg = err?.message || 'Syntax error';
     return `throw new SyntaxError(${JSON.stringify(`${filePath}: ${msg}`)});`;
@@ -1050,20 +1043,24 @@ export function buildEmptyBodyObserver(activeFile = '', locale = 'ar') {
 })();<\/script>`;
 }
 
-export function transpileClassicScript(code, filePath = 'script.js') {
+export function transpileClassicScript(code, filePath = 'script.js', options = {}) {
   try {
+    const guardLoops = options.loopGuard !== false;
     const ext = filePath.split('.').pop()?.toLowerCase() || 'js';
     const transforms = [];
     if (ext === 'ts' || ext === 'tsx') transforms.push('typescript');
     if (ext === 'jsx' || ext === 'tsx' || (/<[A-Za-z>]/.test(code) && detectJsxOrReact(code, filePath))) {
       transforms.push('jsx');
     }
-    if (transforms.length === 0) return code;
-    return transform(code, {
-      transforms,
-      jsxPragma: 'React.createElement',
-      jsxFragmentPragma: 'React.Fragment',
-    }).code;
+    const compiled =
+      transforms.length === 0
+        ? code
+        : transform(code, {
+            transforms,
+            jsxPragma: 'React.createElement',
+            jsxFragmentPragma: 'React.Fragment',
+          }).code;
+    return guardLoops ? injectInfiniteLoopGuards(compiled, options.loopGuardOptions) : compiled;
   } catch (err) {
     const msg = err?.message || 'Syntax error';
     return `console.error(${JSON.stringify(`${filePath}: ${msg}`)});`;
@@ -1170,6 +1167,7 @@ export function compileWorkspaceBundle(
   if (nextLayoutPath) visit(nextLayoutPath);
 
   const resolutionMap = {};
+  const externalSet = new Set();
   for (const fromPath of visited) {
     const src = files[fromPath];
     if (typeof src !== 'string') continue;
@@ -1181,6 +1179,14 @@ export function compileWorkspaceBundle(
         resolutionMap[`${fromPath}::${m[2]}`] = resolved;
       }
     }
+    for (const extPkg of extractExternalSpecifiersFromCode(src)) {
+      externalSet.add(extPkg);
+    }
+  }
+  const externalPackages = Array.from(externalSet);
+  const externalUrls = {};
+  for (const pkg of externalPackages) {
+    externalUrls[pkg] = buildCdnModuleUrl(pkg);
   }
 
   // Sibling global scripts (without import/export) when linking a multi-file workspace without HTML
@@ -1235,6 +1241,8 @@ ${Object.entries(modules)
   .join(',\n')}
   };
   const RES_MAP = ${escapeInlineScript(JSON.stringify(resolutionMap))};
+  const EXTERNAL_URLS = ${escapeInlineScript(JSON.stringify(externalUrls))};
+  const EXTERNAL_CACHE = {};
   const CACHE = {};
   const ENTRY = ${JSON.stringify(entryPath)};
   const LAYOUT_ENTRY = ${JSON.stringify(nextLayoutPath)};
@@ -1358,6 +1366,7 @@ ${Object.entries(modules)
 
       const target = RES_MAP[fromPath + '::' + spec] || (MODULES[spec] ? spec : null);
       if (!target || !MODULES[target]) {
+        if (EXTERNAL_CACHE[spec]) return EXTERNAL_CACHE[spec];
         console.warn('Module not bundled:', spec);
         return {};
       }
@@ -1369,56 +1378,94 @@ ${Object.entries(modules)
     };
   }
 
-  try {
-    const req = makeRequire(ENTRY);
-    const exp = req(ENTRY);
-    const rootEl = document.getElementById('root') || document.getElementById('app');
-    const namedPascal = exp && typeof exp === 'object'
-      ? Object.values(exp).find((v) => typeof v === 'function' && /^[A-Z]/.test(v.name || ''))
-      : null;
-    const candidate = exp && (exp.default || exp.App || exp.Page || exp.Home || exp.Main || (typeof exp === 'function' ? exp : namedPascal));
+  function renderRuntimeError(err) {
+    console.error(err);
+    const msg = String(err && err.message ? err.message : err);
+    const host = document.getElementById('root') || document.getElementById('app') || document.body;
+    if (host && host.childNodes.length === 0) {
+      const box = document.createElement('div');
+      box.setAttribute('data-codelab-runtime-error', 'true');
+      box.setAttribute('style', 'margin:16px;padding:14px 16px;border-radius:10px;background:#450a0a;color:#fecaca;border:1px solid #ef4444;font-family:ui-monospace,monospace;font-size:12.5px;line-height:1.55;white-space:pre-wrap;');
+      box.textContent = 'Runtime Error: ' + msg;
+      host.appendChild(box);
+    }
+  }
 
-    if (candidate && candidate.__codelabFramework === 'vue' && rootEl && window.__codelabFrameworkRuntime) {
-      window.__codelabFrameworkRuntime.mountVue(candidate, rootEl);
-    } else if (candidate && candidate.__codelabFramework === 'svelte' && rootEl && window.__codelabFrameworkRuntime) {
-      window.__codelabFrameworkRuntime.mountSvelte(candidate, rootEl);
-    } else if (candidate && candidate.__ngComponent && window.__codelabFrameworkRuntime) {
-      const meta = candidate.__ngComponent;
-      if (Array.isArray(meta.styles) && meta.styles.length) {
-        const st = document.createElement('style');
-        st.setAttribute('data-file', ENTRY);
-        st.textContent = meta.styles.join('\\n');
-        document.head.appendChild(st);
-      }
-      const targetEl = (meta.selector && document.querySelector(meta.selector)) || rootEl;
-      if (targetEl) window.__codelabFrameworkRuntime.mountAngular(candidate, targetEl);
-    } else {
-      const looksLikeComponent =
-        candidate &&
-        window.React &&
-        window.ReactDOM &&
-        (window.React.isValidElement(candidate) ||
-          (typeof candidate === 'function' &&
-            (candidate.prototype?.isReactComponent ||
-              ENTRY_HAS_JSX ||
-              /\\.(jsx|tsx)$/i.test(ENTRY) ||
-              /^[A-Z]/.test(candidate.name || ''))));
-      if (!window.__codelabMounted && rootEl && rootEl.childNodes.length === 0 && looksLikeComponent) {
-        let el = typeof candidate === 'function' ? window.React.createElement(candidate, null) : candidate;
-        if (LAYOUT_ENTRY && MODULES[LAYOUT_ENTRY]) {
-          const layoutMod = req(LAYOUT_ENTRY);
-          const LayoutComp = layoutMod && (layoutMod.default || layoutMod.RootLayout);
-          if (typeof LayoutComp === 'function') {
-            el = window.React.createElement(LayoutComp, null, el);
+  function runEntry() {
+    try {
+      const req = makeRequire(ENTRY);
+      const exp = req(ENTRY);
+      const rootEl = document.getElementById('root') || document.getElementById('app');
+      const namedPascal = exp && typeof exp === 'object'
+        ? Object.values(exp).find((v) => typeof v === 'function' && /^[A-Z]/.test(v.name || ''))
+        : null;
+      const candidate = exp && (exp.default || exp.App || exp.Page || exp.Home || exp.Main || (typeof exp === 'function' ? exp : namedPascal));
+
+      if (candidate && candidate.__codelabFramework === 'vue' && rootEl && window.__codelabFrameworkRuntime) {
+        window.__codelabFrameworkRuntime.mountVue(candidate, rootEl);
+      } else if (candidate && candidate.__codelabFramework === 'svelte' && rootEl && window.__codelabFrameworkRuntime) {
+        window.__codelabFrameworkRuntime.mountSvelte(candidate, rootEl);
+      } else if (candidate && candidate.__ngComponent && window.__codelabFrameworkRuntime) {
+        const meta = candidate.__ngComponent;
+        if (Array.isArray(meta.styles) && meta.styles.length) {
+          const st = document.createElement('style');
+          st.setAttribute('data-file', ENTRY);
+          st.textContent = meta.styles.join('\\n');
+          document.head.appendChild(st);
+        }
+        const targetEl = (meta.selector && document.querySelector(meta.selector)) || rootEl;
+        if (targetEl) window.__codelabFrameworkRuntime.mountAngular(candidate, targetEl);
+      } else {
+        const looksLikeComponent =
+          candidate &&
+          window.React &&
+          window.ReactDOM &&
+          (window.React.isValidElement(candidate) ||
+            (typeof candidate === 'function' &&
+              (candidate.prototype?.isReactComponent ||
+                ENTRY_HAS_JSX ||
+                /\\.(jsx|tsx)$/i.test(ENTRY) ||
+                /^[A-Z]/.test(candidate.name || ''))));
+        if (!window.__codelabMounted && rootEl && rootEl.childNodes.length === 0 && looksLikeComponent) {
+          let el = typeof candidate === 'function' ? window.React.createElement(candidate, null) : candidate;
+          if (LAYOUT_ENTRY && MODULES[LAYOUT_ENTRY]) {
+            const layoutMod = req(LAYOUT_ENTRY);
+            const LayoutComp = layoutMod && (layoutMod.default || layoutMod.RootLayout);
+            if (typeof LayoutComp === 'function') {
+              el = window.React.createElement(LayoutComp, null, el);
+            }
+          }
+          if (window.React.isValidElement(el)) {
+            window.ReactDOM.createRoot(rootEl).render(el);
           }
         }
-        if (window.React.isValidElement(el)) {
-          window.ReactDOM.createRoot(rootEl).render(el);
-        }
       }
+    } catch (err) {
+      renderRuntimeError(err);
     }
-  } catch (err) {
-    console.error(err);
+  }
+
+  const extEntries = Object.entries(EXTERNAL_URLS);
+  if (extEntries.length === 0) {
+    runEntry();
+  } else {
+    Promise.all(
+      extEntries.map(([spec, url]) => {
+        const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('CDN timeout: ' + spec)), 4000));
+        return Promise.race([import(url), timeout])
+          .then((mod) => {
+            const wrapped = { __esModule: true };
+            if (mod && typeof mod === 'object') {
+              Object.keys(mod).forEach((k) => { wrapped[k] = mod[k]; });
+              if ('default' in mod) wrapped.default = mod.default;
+            }
+            EXTERNAL_CACHE[spec] = wrapped;
+          })
+          .catch((err) => {
+            console.warn('CDN dependency unavailable (' + spec + '):', err && err.message ? err.message : err);
+          });
+      })
+    ).then(runEntry);
   }
 })();<\/script>`;
 
@@ -1433,5 +1480,6 @@ ${Object.entries(modules)
     extraCss: extraCss.join('\n'),
     bundledPaths: visited,
     usesFrameworkRuntime,
+    externalPackages,
   };
 }

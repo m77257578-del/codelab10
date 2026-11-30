@@ -253,6 +253,11 @@ export const TRANSLATIONS = {
 
     // Live Preview & Status Bar
     livePreview: 'المعاينة الحية',
+    previewOutputTab: 'المعاينة',
+    previewWebCodeTab: 'كود الويب',
+    copyWebCode: 'نسخ الكود',
+    webCodeCopied: 'تم نسخ كود الويب بنجاح',
+    noCompiledCodeNotice: 'لا يوجد كود مُترجَم لهذا القسم حالياً.',
     desktopViewport: 'سطح المكتب',
     tabletViewport: 'تابلت (768px)',
     mobileViewport: 'موبايل (375px)',
@@ -717,6 +722,11 @@ export const TRANSLATIONS = {
 
     // Live Preview & Status Bar
     livePreview: 'Live Preview',
+    previewOutputTab: 'Preview',
+    previewWebCodeTab: 'Web Code',
+    copyWebCode: 'Copy Code',
+    webCodeCopied: 'Compiled web code copied',
+    noCompiledCodeNotice: 'No generated code for this tab.',
     desktopViewport: 'Desktop',
     tabletViewport: 'Tablet (768px)',
     mobileViewport: 'Mobile (375px)',
