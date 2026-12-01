@@ -21,6 +21,27 @@ import {
   registerUserAccount,
 } from '../lib/firebaseService';
 
+function suggestEmailTypoFix(raw = '') {
+  const trimmed = String(raw || '').trim();
+  const lower = trimmed.toLowerCase();
+  const map = [
+    [/@gmai\.com$/i, '@gmail.com'],
+    [/@gmial\.com$/i, '@gmail.com'],
+    [/@gmal\.com$/i, '@gmail.com'],
+    [/@gmaill\.com$/i, '@gmail.com'],
+    [/@gmail\.co$/i, '@gmail.com'],
+    [/@hotmal\.com$/i, '@hotmail.com'],
+    [/@yaho\.com$/i, '@yahoo.com'],
+    [/@outlok\.com$/i, '@outlook.com'],
+  ];
+  for (const [re, replacement] of map) {
+    if (re.test(lower)) {
+      return trimmed.replace(re, replacement);
+    }
+  }
+  return '';
+}
+
 export default function AuthModal({ isOpen, onClose, onLoginSuccess, isEn }) {
   const [isSignUp, setIsSignUp] = useState(false);
   const [displayName, setDisplayName] = useState('');
@@ -118,7 +139,16 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess, isEn }) {
       } else if (msg === 'EMAIL_EXISTS') {
         setError(isEn ? 'This email is already registered' : 'هذا البريد الإلكتروني مسجل بالفعل');
       } else if (msg === 'INVALID_CREDENTIALS') {
-        setError(isEn ? 'Invalid email or password' : 'البريد الإلكتروني أو كلمة المرور غير صحيحة');
+        const typoFix = suggestEmailTypoFix(email);
+        if (typoFix) {
+          setError(
+            isEn
+              ? `Check your email spelling — did you mean ${typoFix}?`
+              : `تأكد من كتابة البريد الإلكتروني بشكل صحيح — هل تقصد ${typoFix}؟`
+          );
+        } else {
+          setError(isEn ? 'Invalid email or password' : 'البريد الإلكتروني أو كلمة المرور غير صحيحة');
+        }
       } else if (msg.includes('Invalid email')) {
         setError(isEn ? 'Please enter a valid email address' : 'يرجى إدخال بريد إلكتروني صحيح');
       } else if (msg.includes('at least 4')) {
@@ -250,8 +280,8 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess, isEn }) {
                   ? 'Email Address or Name'
                   : 'البريد الإلكتروني أو الاسم'}
             </label>
-            <div className="relative">
-              <Mail className="absolute end-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#858585]" />
+            <div className="relative" dir="ltr">
+              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#858585] pointer-events-none" />
               <input
                 type="text"
                 inputMode="email"
@@ -260,9 +290,23 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess, isEn }) {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder={isSignUp ? 'name@example.com' : 'name@example.com'}
-                className="w-full bg-[#2d2d2d] border border-[#3c3c3c] rounded-xl px-4 py-2.5 pe-10 text-sm text-white placeholder-[#656565] focus:outline-none focus:border-[#007acc]"
+                className="w-full bg-[#2d2d2d] border border-[#3c3c3c] rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-[#656565] focus:outline-none focus:border-[#007acc]"
               />
             </div>
+            {suggestEmailTypoFix(email) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEmail(suggestEmailTypoFix(email));
+                  setError('');
+                }}
+                className="w-full text-start px-3 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs hover:bg-amber-500/25 transition-colors"
+              >
+                {isEn
+                  ? `Did you mean ${suggestEmailTypoFix(email)}? Tap to fix`
+                  : `هل تقصد ${suggestEmailTypoFix(email)}؟ اضغط للتصحيح التلقائي`}
+              </button>
+            )}
           </div>
 
           {/* Password */}
@@ -270,8 +314,8 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess, isEn }) {
             <label className="text-xs font-medium text-[#cccccc]">
               {isEn ? 'Password' : 'كلمة المرور'}
             </label>
-            <div className="relative">
-              <Lock className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#858585] pointer-events-none" />
+            <div className="relative" dir="ltr">
+              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#858585] pointer-events-none" />
               <input
                 type={showPassword ? 'text' : 'password'}
                 dir="ltr"
@@ -280,7 +324,7 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess, isEn }) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full bg-[#2d2d2d] border border-[#3c3c3c] rounded-xl ps-9 pe-10 py-2.5 text-sm text-white placeholder-[#656565] focus:outline-none focus:border-[#007acc]"
+                className="w-full bg-[#2d2d2d] border border-[#3c3c3c] rounded-xl pl-10 pr-10 py-2.5 text-sm text-white placeholder-[#656565] focus:outline-none focus:border-[#007acc]"
               />
               <button
                 type="button"
@@ -288,7 +332,7 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess, isEn }) {
                 onClick={() => setShowPassword((v) => !v)}
                 aria-label={showPassword ? (isEn ? 'Hide password' : 'إخفاء كلمة المرور') : isEn ? 'Show password' : 'إظهار كلمة المرور'}
                 title={showPassword ? (isEn ? 'Hide password' : 'إخفاء كلمة المرور') : isEn ? 'Show password' : 'إظهار كلمة المرور'}
-                className="absolute end-3 top-1/2 -translate-y-1/2 text-[#9d9d9d] hover:text-white transition-colors"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#9d9d9d] hover:text-white transition-colors"
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
