@@ -234,10 +234,36 @@ export const HMR_CLIENT_SCRIPT = `<script data-codelab-hmr-client="true">(()=>{
 
   function applyDomUpdate(fullHtml) {
     if (typeof fullHtml !== 'string' || !fullHtml.trim()) return;
+    function requestFullReload() {
+      try {
+        parent.postMessage({ cl: 'hmr-reload', html: fullHtml }, '*');
+      } catch {}
+    }
+
+    if (fullHtml.length > 50000) {
+      requestFullReload();
+      return;
+    }
+
     try {
       const parser = new DOMParser();
       const nextDoc = parser.parseFromString(fullHtml, 'text/html');
       if (!nextDoc || !nextDoc.body) return;
+
+      const curHeadExtras = Array.from(
+        document.head.querySelectorAll(
+          'script:not([data-codelab-hmr-client]):not([data-codelab-tw-jit]):not([data-codelab-importmap]):not([data-codelab-route]), link'
+        )
+      ).map((el) => el.outerHTML).join('\\n');
+      const nextHeadExtras = Array.from(
+        nextDoc.head.querySelectorAll(
+          'script:not([data-codelab-hmr-client]):not([data-codelab-tw-jit]):not([data-codelab-importmap]):not([data-codelab-route]), link'
+        )
+      ).map((el) => el.outerHTML).join('\\n');
+      if (curHeadExtras !== nextHeadExtras) {
+        requestFullReload();
+        return;
+      }
 
       const sx = window.scrollX || 0;
       const sy = window.scrollY || 0;
@@ -290,6 +316,14 @@ export const HMR_CLIENT_SCRIPT = `<script data-codelab-hmr-client="true">(()=>{
       );
       Array.from(bodyClone.querySelectorAll('script')).forEach((s) => s.remove());
 
+      const needsDocumentLifecycleReload = nextInlineScripts.some((orig) =>
+        /(?:DOMContentLoaded|window\\.onload|window\\.addEventListener\\s*\\(\\s*['"]load['"])/.test(orig.textContent || '')
+      );
+      if (needsDocumentLifecycleReload) {
+        requestFullReload();
+        return;
+      }
+
       // Detect classic non-IIFE scripts using top-level let/const/class which throw SyntaxError on in-place global re-exec
       const hasClassicGlobalDecl = nextInlineScripts.some((orig) => {
         const txt = orig.textContent || '';
@@ -303,9 +337,7 @@ export const HMR_CLIENT_SCRIPT = `<script data-codelab-hmr-client="true">(()=>{
         return !isIife && /\\b(?:let|const|class)\\s+[A-Za-z_$]/.test(txt);
       });
       if (hasClassicGlobalDecl && prevHadClassicGlobal) {
-        try {
-          parent.postMessage({ cl: 'hmr-reload', html: fullHtml }, '*');
-        } catch {}
+        requestFullReload();
         return;
       }
 
@@ -350,7 +382,7 @@ export const HMR_CLIENT_SCRIPT = `<script data-codelab-hmr-client="true">(()=>{
       if (activeKey) {
         const focusEl = activeKey.startsWith('#')
           ? document.getElementById(activeKey.slice(1))
-          : document.querySelector('[name="' + activeKey.slice(5).replace(/"/g, '\\"') + '"]');
+          : document.querySelector('[name="' + activeKey.slice(5).replace(/"/g, '\\\\"') + '"]');
         if (focusEl && typeof focusEl.focus === 'function' && document.activeElement !== focusEl) {
           focusEl.focus();
           if (selStart !== null && typeof focusEl.setSelectionRange === 'function') {
@@ -363,6 +395,7 @@ export const HMR_CLIENT_SCRIPT = `<script data-codelab-hmr-client="true">(()=>{
       ack('dom', document.title || '');
     } catch (err) {
       console.error('HMR patch error:', err);
+      requestFullReload();
     }
   }
 

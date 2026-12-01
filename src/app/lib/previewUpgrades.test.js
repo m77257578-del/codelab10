@@ -7,6 +7,7 @@ import {
   normalizePreviewRoute,
   parseSimpleBrowserInput,
   resolveWorkspaceRouteTarget,
+  sanitizeEmbedUrl,
 } from './simpleBrowser';
 import {
   compileSvelteComponent,
@@ -251,6 +252,17 @@ test('simpleBrowser parses localhost/preview/external URLs and resolves workspac
     url: 'https://react.dev',
     route: '/',
   });
+  assert.deepEqual(parseSimpleBrowserInput('my-site.vercel.app/docs'), {
+    kind: 'external',
+    url: 'https://my-site.vercel.app/docs',
+    route: '/',
+  });
+  assert.deepEqual(parseSimpleBrowserInput('about.html'), {
+    kind: 'route',
+    route: '/about.html',
+  });
+  assert.equal(sanitizeEmbedUrl('javascript:alert(1)'), '');
+  assert.equal(sanitizeEmbedUrl('data:text/html,<h1>x</h1>'), '');
   assert.equal(normalizePreviewRoute('/docs/intro/'), '/docs/intro');
 
   const files = {

@@ -8,6 +8,7 @@ import {
   renameWorkspaceFile,
   renameWorkspaceFolder,
 } from './workspaceFiles';
+import { ALL_LANGUAGE_OPTIONS, detectLang } from './workspaces';
 
 test('normalizeWorkspacePath sanitizes slashes and blocks traversal', () => {
   assert.equal(normalizeWorkspacePath(' /src//utils/helper.js/ '), 'src/utils/helper.js');
@@ -66,4 +67,20 @@ test('deleteWorkspaceFolder and renameWorkspaceFolder update nested files safely
   assert.equal(deleted.ok, true);
   assert.deepEqual(deleted.removedPaths.sort(), ['lib/a.js', 'lib/sub/b.js']);
   assert.deepEqual(deleted.files, { 'index.html': 'html' });
+});
+
+test('ALL_LANGUAGE_OPTIONS provides 100 languages & detectLang resolves extensions and special files', () => {
+  assert.equal(ALL_LANGUAGE_OPTIONS.length, 100);
+  const uniqueIds = new Set(ALL_LANGUAGE_OPTIONS.map((l) => l.id));
+  assert.equal(uniqueIds.size, 100);
+
+  assert.equal(detectLang('Dockerfile'), 'dockerfile');
+  assert.equal(detectLang('Makefile'), 'makefile');
+  assert.equal(detectLang('.env'), 'dotenv');
+  assert.equal(detectLang('.env.local'), 'dotenv');
+  assert.equal(detectLang('CMakeLists.txt'), 'cmake');
+  assert.equal(detectLang('src/pages/index.astro'), 'astro');
+  assert.equal(detectLang('prisma/schema.prisma'), 'prisma');
+  assert.equal(detectLang('infra/main.tf'), 'terraform');
+  assert.equal(detectLang('data/report.csv'), 'csv');
 });

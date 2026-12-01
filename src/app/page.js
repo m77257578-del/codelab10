@@ -51,6 +51,10 @@ import {
   Zap,
   Code2,
   Eye,
+  Triangle,
+  Link2,
+  BookOpen,
+  FileCode2,
 } from 'lucide-react';
 import EditorGroupPane from './components/EditorGroupPane';
 import FileExplorer from './components/FileExplorer';
@@ -61,6 +65,11 @@ import QuickOpenModal from './components/QuickOpenModal';
 import IntegratedTerminal, { DEFAULT_TERMINAL_ENTRIES } from './components/IntegratedTerminal';
 import { formatExecutionTerminalEntries } from './lib/terminalEngine';
 import GitHubPushModal from './components/GitHubPushModal';
+import VercelDeployModal from './components/VercelDeployModal';
+import GuideModal from './components/GuideModal';
+import SourceCodeModal from './components/SourceCodeModal';
+import LanguageReferenceModal from './components/LanguageReferenceModal';
+import JsonBackupModal from './components/JsonBackupModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import {
   ExportProjectModal,
@@ -70,27 +79,30 @@ import {
   CodeReviewModal,
   DependencyGraphModal,
 } from './components/IdeModals';
-import { WORKSPACE_TEMPLATES, detectLang, getLangMeta } from './lib/workspaces';
+import { ALL_LANGUAGE_OPTIONS, WORKSPACE_TEMPLATES, detectLang, getLangMeta } from './lib/workspaces';
 import { diagnose, explainRuntimeError, formatCode } from './lib/diagnostics';
 import { formatWithPrettier } from './lib/formatter';
-import { buildWebPreviewDoc, detectHtmlResponse, isPyodideReady, resolvePreviewTarget, runCode, runWorker, transpileWorkspaceFileToWeb } from './lib/runner';
+import { detectHtmlResponse, isPyodideReady, resolvePreviewTarget, runCode, runWorker, transpileWorkspaceFileToWeb } from './lib/runner';
 import { compileCssHmrAsync, compilePreviewDocAsync, transpileFileToWebAsync } from './lib/previewCompilerClient';
 import { classifyPreviewUpdate } from './lib/hmrEngine';
-import { parseSimpleBrowserInput } from './lib/simpleBrowser';
+import { parseSimpleBrowserInput, sanitizeEmbedUrl } from './lib/simpleBrowser';
 import { I18nProvider } from './lib/LocaleContext';
 import { createTranslator, getToggleLocale, normalizeLocale } from './lib/i18n';
 import {
   buildProjectZip,
   clearGitHubLink,
+  clearVercelLink,
   extractZipArchive,
   importFolderFileList,
   isMediaEntry,
   loadGitHubLink,
   loadProjectName,
+  loadVercelLink,
   loadWorkspaceFiles,
   sanitizeProjectName,
   saveGitHubLink,
   saveProjectName,
+  saveVercelLink,
   saveWorkspaceFiles,
 } from './lib/storage';
 import {
@@ -186,8 +198,10 @@ export default function CodeLabIDE() {
   const [previewNav, setPreviewNav] = useState({ entries: ['/'], idx: 0 });
   const [previewAddressInput, setPreviewAddressInput] = useState('/');
   const [previewExternalUrl, setPreviewExternalUrl] = useState('');
+  const [embedUrlInput, setEmbedUrlInput] = useState('');
+  const [embedError, setEmbedError] = useState('');
   const [hmrActive, setHmrActive] = useState(false);
-  const [previewPaneMode, setPreviewPaneMode] = useState('live'); // 'live' | 'webcode'
+  const [previewPaneMode, setPreviewPaneMode] = useState('live'); // 'live' | 'webcode' | 'embed'
   const [webCodeLangTab, setWebCodeLangTab] = useState('js'); // 'html' | 'css' | 'js'
   const [compiledWebCode, setCompiledWebCode] = useState(null);
   const [lastExecResult, setLastExecResult] = useState(null);
@@ -202,16 +216,37 @@ export default function CodeLabIDE() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [graphOpen, setGraphOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [langRefOpen, setLangRefOpen] = useState(false);
+  const [jsonBackupOpen, setJsonBackupOpen] = useState(false);
+  const [sourceModalOpen, setSourceModalOpen] = useState(false);
+  const [sourcePrefillUrl, setSourcePrefillUrl] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [githubOpen, setGithubOpen] = useState(false);
   const [githubSessionToken, setGithubSessionToken] = useState(null);
   const [githubUser, setGithubUser] = useState(null);
   const [githubLink, setGithubLink] = useState(null);
+  const [vercelOpen, setVercelOpen] = useState(false);
+  const [vercelSessionToken, setVercelSessionToken] = useState(null);
+  const [vercelUser, setVercelUser] = useState(null);
+  const [vercelTeams, setVercelTeams] = useState([]);
+  const [vercelLink, setVercelLink] = useState(null);
 
-  const githubChanges = useMemo(
-    () => computeGitHubChanges(files, githubLink?.syncedSnapshot),
-    [files, githubLink]
-  );
+  const githubChanges = useMemo(() => {
+    if (!githubLink && !githubOpen) {
+      return {
+        hasBaseline: false,
+        added: [],
+        modified: [],
+        deleted: [],
+        unchanged: [],
+        changes: [],
+        statusMap: {},
+        totalChanges: 0,
+      };
+    }
+    return computeGitHubChanges(files, githubLink?.syncedSnapshot);
+  }, [files, githubLink, githubOpen]);
 
   const editorApisRef = useRef({});
   const activeGroupIdRef = useRef(activeGroupId);
@@ -240,6 +275,8 @@ export default function CodeLabIDE() {
   const prevPreviewActiveRef = useRef('');
   const prevPreviewTargetRef = useRef('');
   const hmrTimerRef = useRef(null);
+  const syncAbortRef = useRef(null);
+  const lastSyncedKeyRef = useRef('');
 
   const registerEditorApi = useCallback((groupId, ref) => {
     if (ref) {
@@ -323,11 +360,15 @@ export default function CodeLabIDE() {
         const savedPrefs = localStorage.getItem(STORAGE_PREFS);
         const savedProj = loadProjectName();
         const savedGitHubLink = loadGitHubLink();
+        const savedVercelLink = loadVercelLink();
 
         if (!active) return;
         setProjectName(savedProj);
         if (savedGitHubLink) {
           setGithubLink(savedGitHubLink);
+        }
+        if (savedVercelLink) {
+          setVercelLink(savedVercelLink);
         }
         if (savedSplitDir === 'horizontal' || savedSplitDir === 'vertical') {
           setSplitDirection(savedSplitDir);
@@ -489,10 +530,17 @@ export default function CodeLabIDE() {
     return () => window.removeEventListener('message', handleOAuthMessage);
   }, [showNotice, t]);
 
-  // Persist workspace locally in IndexedDB + lightweight metadata in localStorage
+  // Persist workspace locally in IndexedDB (debounced for large files) + lightweight metadata in localStorage
   useEffect(() => {
     if (!hydrated) return;
-    saveWorkspaceFiles(files);
+    const timer = setTimeout(() => {
+      saveWorkspaceFiles(files);
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [files, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated) return;
     try {
       localStorage.setItem(STORAGE_GROUPS, JSON.stringify(editorGroups));
       localStorage.setItem(STORAGE_ACTIVE_GROUP, activeGroupId);
@@ -502,7 +550,7 @@ export default function CodeLabIDE() {
       localStorage.setItem(STORAGE_PREFS, JSON.stringify(prefs));
       saveProjectName(projectName);
     } catch {}
-  }, [files, editorGroups, activeGroupId, splitDirection, activeGroup.tabs, activeFile, prefs, projectName, hydrated]);
+  }, [editorGroups, activeGroupId, splitDirection, activeGroup.tabs, activeFile, prefs, projectName, hydrated]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -576,20 +624,40 @@ export default function CodeLabIDE() {
   }, []);
 
   const syncPreviewSnapshot = useCallback(
-    async (overrideFiles, overrideActiveFile, overrideExecResult, overrideRoute) => {
+    async (overrideFiles, overrideActiveFile, overrideExecResult, overrideRoute, overrideHtml) => {
       try {
         const targetFiles = overrideFiles || files;
         const targetActive = overrideActiveFile !== undefined ? overrideActiveFile : activeFile;
         const targetExec = overrideExecResult !== undefined ? overrideExecResult : lastExecResult;
         const targetRoute = overrideRoute !== undefined ? overrideRoute : previewRoute;
-        const html = buildWebPreviewDoc(targetFiles, targetActive, false, locale, {
-          baseHref: `/preview/${previewId}/`,
-          execResult: targetExec,
-          route: targetRoute,
-        });
+        const html =
+          typeof overrideHtml === 'string' && overrideHtml.trim()
+            ? overrideHtml
+            : await compilePreviewDocAsync({
+                files: targetFiles,
+                activeFile: targetActive,
+                injectBridge: false,
+                locale,
+                options: {
+                  baseHref: `/preview/${previewId}/`,
+                  execResult: targetExec,
+                  route: targetRoute,
+                },
+              });
+        const syncSig = `${previewId}\0${targetActive}\0${targetRoute}\0${html.length}\0${html.slice(0, 128)}\0${html.slice(-128)}`;
+        if (lastSyncedKeyRef.current === syncSig) return;
+        lastSyncedKeyRef.current = syncSig;
+
+        if (syncAbortRef.current) {
+          syncAbortRef.current.abort();
+        }
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        syncAbortRef.current = controller;
+
         await fetch('/api/preview', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: controller?.signal,
           body: JSON.stringify({
             id: previewId,
             html,
@@ -609,12 +677,41 @@ export default function CodeLabIDE() {
     [files, activeFile, lastExecResult, locale, previewId, projectName, previewRoute]
   );
 
+  const embedUrlInPreview = useCallback(
+    (rawUrl) => {
+      const safeUrl = sanitizeEmbedUrl(rawUrl);
+      if (!safeUrl) {
+        setEmbedError(t('embedInvalidUrl'));
+        return false;
+      }
+      setEmbedError('');
+      setPreviewExternalUrl(safeUrl);
+      setEmbedUrlInput(safeUrl);
+      setPreviewAddressInput(safeUrl);
+      setPreviewPaneMode('embed');
+      setPreviewNav((prev) => {
+        const head = prev.entries.slice(0, prev.idx + 1);
+        if (head[head.length - 1] === safeUrl) return prev;
+        const entries = [...head, safeUrl];
+        return { entries, idx: entries.length - 1 };
+      });
+      setPreviewRev((n) => n + 1);
+      setPrefs((p) => (p.showPreview ? p : { ...p, showPreview: true }));
+      showNotice(t('embedUrlActivatedNotice', safeUrl));
+      return true;
+    },
+    [t, showNotice]
+  );
+
   const navigatePreviewRoute = useCallback(
-    (rawInput, { pushHistory = true } = {}) => {
+    async (rawInput, { pushHistory = true } = {}) => {
       const parsed = parseSimpleBrowserInput(rawInput, { previewId, previewOrigin });
       if (parsed.kind === 'external') {
+        setEmbedError('');
         setPreviewExternalUrl(parsed.url);
+        setEmbedUrlInput(parsed.url);
         setPreviewAddressInput(parsed.url);
+        setPreviewPaneMode('embed');
         if (pushHistory) {
           setPreviewNav((prev) => {
             const head = prev.entries.slice(0, prev.idx + 1);
@@ -623,11 +720,16 @@ export default function CodeLabIDE() {
             return { entries, idx: entries.length - 1 };
           });
         }
+        setPreviewRev((n) => n + 1);
         return;
       }
 
       const nextRoute = parsed.route || '/';
+      setEmbedError('');
       setPreviewExternalUrl('');
+      if (previewPaneMode === 'embed') {
+        setPreviewPaneMode('live');
+      }
       setPreviewRoute(nextRoute);
       setPreviewAddressInput(nextRoute);
       if (pushHistory) {
@@ -639,18 +741,24 @@ export default function CodeLabIDE() {
         });
       }
 
-      const doc = buildWebPreviewDoc(files, activeFile, true, locale, {
-        baseHref: `/preview/${previewId}/`,
-        route: nextRoute,
+      const doc = await compilePreviewDocAsync({
+        files,
+        activeFile,
+        injectBridge: true,
+        locale,
+        options: {
+          baseHref: `/preview/${previewId}/`,
+          route: nextRoute,
+        },
       });
       prevPreviewFilesRef.current = files;
       prevPreviewActiveRef.current = activeFile;
       prevPreviewTargetRef.current = resolvePreviewTarget(files, activeFile, nextRoute);
       setPreviewDoc(doc);
       setPreviewRev((n) => n + 1);
-      syncPreviewSnapshot(files, activeFile, null, nextRoute);
+      syncPreviewSnapshot(files, activeFile, null, nextRoute, doc);
     },
-    [files, activeFile, locale, previewId, previewOrigin, syncPreviewSnapshot]
+    [files, activeFile, locale, previewId, previewOrigin, previewPaneMode, syncPreviewSnapshot]
   );
 
   const handlePreviewBack = useCallback(() => {
@@ -756,6 +864,15 @@ export default function CodeLabIDE() {
         activeLang === 'html' ||
         activeLang === 'css' ||
         activeLang === 'scss' ||
+        activeLang === 'less' ||
+        activeLang === 'stylus' ||
+        activeLang === 'astro' ||
+        activeLang === 'pug' ||
+        activeLang === 'handlebars' ||
+        activeLang === 'ejs' ||
+        activeLang === 'jinja' ||
+        activeLang === 'twig' ||
+        activeLang === 'mdx' ||
         activeLang === 'svg' ||
         activeLang === 'markdown' ||
         activeLang === 'jsx' ||
@@ -766,19 +883,12 @@ export default function CodeLabIDE() {
           (hasHtmlWorkspace || hasMultiFileWeb || usesDomOrUi || prefs.showPreview));
 
       if (isWebEntry) {
-        if (!silent) setConsoleLogs([]);
+        if (!silent) {
+          setConsoleLogs([]);
+          setPreviewExternalUrl('');
+          if (previewPaneMode === 'embed') setPreviewPaneMode('live');
+        }
         setLastExecResult(null);
-        setPreviewExternalUrl('');
-        const doc = buildWebPreviewDoc(files, activeFile, true, locale, {
-          baseHref: `/preview/${previewId}/`,
-          route: previewRoute,
-        });
-        prevPreviewFilesRef.current = files;
-        prevPreviewActiveRef.current = activeFile;
-        prevPreviewTargetRef.current = resolvePreviewTarget(files, activeFile, previewRoute);
-        setPreviewDoc(doc);
-        setPreviewRev((n) => n + 1);
-        syncPreviewSnapshot(files, activeFile, null, previewRoute);
         if (!silent) {
           setFocusMode(false);
           editorApiRef.current?.blur();
@@ -793,6 +903,22 @@ export default function CodeLabIDE() {
             ...(isPhone ? { showDock: false } : {}),
           }));
         }
+        const doc = await compilePreviewDocAsync({
+          files,
+          activeFile,
+          injectBridge: true,
+          locale,
+          options: {
+            baseHref: `/preview/${previewId}/`,
+            route: previewRoute,
+          },
+        });
+        prevPreviewFilesRef.current = files;
+        prevPreviewActiveRef.current = activeFile;
+        prevPreviewTargetRef.current = resolvePreviewTarget(files, activeFile, previewRoute);
+        setPreviewDoc(doc);
+        setPreviewRev((n) => n + 1);
+        syncPreviewSnapshot(files, activeFile, null, previewRoute, doc);
         return;
       }
 
@@ -841,16 +967,22 @@ export default function CodeLabIDE() {
       setPreviewExternalUrl('');
       setPreviewRoute('/');
       setPreviewAddressInput('/');
-      const execDoc = buildWebPreviewDoc(files, activeFile, true, locale, {
-        baseHref: `/preview/${previewId}/`,
-        execResult: res,
+      const execDoc = await compilePreviewDocAsync({
+        files,
+        activeFile,
+        injectBridge: true,
+        locale,
+        options: {
+          baseHref: `/preview/${previewId}/`,
+          execResult: res,
+        },
       });
       prevPreviewFilesRef.current = files;
       prevPreviewActiveRef.current = activeFile;
       prevPreviewTargetRef.current = resolvePreviewTarget(files, activeFile, '/');
       setPreviewDoc(execDoc);
       setPreviewRev((n) => n + 1);
-      syncPreviewSnapshot(files, activeFile, res, '/');
+      syncPreviewSnapshot(files, activeFile, res, '/', execDoc);
       if (detectHtmlResponse(res.out || '') && !isPhone) {
         setPrefs((p) => (p.showPreview ? p : { ...p, showPreview: true }));
       }
@@ -884,30 +1016,43 @@ export default function CodeLabIDE() {
     [activeFile, activeIsMedia, activeLang, activeCode, activeMeta.runnable, activeMeta.label, files, prefs.showPreview, dockTab, appendLog, appendTerminalLines, showNotice, locale, t, previewId, previewRoute, syncPreviewSnapshot]
   );
 
+  // Compile "Compiled Web Code" view asynchronously only when that pane tab is active
+  useEffect(() => {
+    if (!hydrated || previewPaneMode !== 'webcode') return;
+    if (activeIsMedia || activeLang === 'text' || typeof activeCode !== 'string') {
+      setCompiledWebCode(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const webResult = await transpileFileToWebAsync({
+        lang: activeLang,
+        code: activeCode,
+        files,
+        activeFile,
+        locale,
+      });
+      if (!cancelled) {
+        setCompiledWebCode(webResult);
+      }
+    }, 120);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [hydrated, previewPaneMode, activeIsMedia, activeLang, activeCode, files, activeFile, locale]);
+
   // Initial preview & true in-memory HMR debounce for all web, framework, systems, backend, and markup languages
   useEffect(() => {
     if (!hydrated) return;
+    if (previewPaneMode === 'embed' || previewExternalUrl) return;
     if (!prefs.autoRun && previewRev > 0) return;
     const isWebContext = activeIsMedia || activeLang !== 'text';
     if (!isWebContext) return;
 
     let cancelled = false;
+    const delayMs = !previewDoc ? 16 : 320;
     const timer = setTimeout(async () => {
-      if (!activeIsMedia && typeof activeCode === 'string') {
-        const webResult = await transpileFileToWebAsync({
-          lang: activeLang,
-          code: activeCode,
-          files,
-          activeFile,
-          locale,
-        });
-        if (!cancelled) {
-          setCompiledWebCode(webResult);
-        }
-      } else if (!cancelled) {
-        setCompiledWebCode(null);
-      }
-
       const iframeWin = previewIframeRef.current?.contentWindow || null;
       const plan = classifyPreviewUpdate({
         prevFiles: prevPreviewFilesRef.current,
@@ -955,12 +1100,12 @@ export default function CodeLabIDE() {
       if (cancelled) return;
 
       const liveWin = previewIframeRef.current?.contentWindow || iframeWin;
-      if (plan.mode === 'dom-hmr' && liveWin && plan.changedFiles.length <= 3) {
+      if (plan.mode === 'dom-hmr' && liveWin && plan.changedFiles.length <= 3 && doc.length <= 50000) {
         liveWin.postMessage({ __codelabHmr: true, type: 'dom-update', html: doc }, '*');
         prevPreviewFilesRef.current = files;
         prevPreviewActiveRef.current = activeFile;
         prevPreviewTargetRef.current = previewTarget;
-        syncPreviewSnapshot(files, activeFile, null, previewRoute);
+        syncPreviewSnapshot(files, activeFile, null, previewRoute, doc);
         return;
       }
 
@@ -971,7 +1116,8 @@ export default function CodeLabIDE() {
         setPreviewRev((n) => n + 1);
       }
       setPreviewDoc(doc);
-    }, 380);
+      syncPreviewSnapshot(files, activeFile, null, previewRoute, doc);
+    }, delayMs);
     return () => {
       cancelled = true;
       clearTimeout(timer);
@@ -1069,13 +1215,12 @@ export default function CodeLabIDE() {
       const gid = targetGroupId || activeGroupId;
       setEditorGroups((prev) => openFileInGroup(prev, gid, path));
       if (targetGroupId) setActiveGroupId(targetGroupId);
-      if (previewRoute !== '/' || previewExternalUrl) {
+      if (previewRoute !== '/' && previewPaneMode !== 'embed' && !previewExternalUrl) {
         setPreviewRoute('/');
         setPreviewAddressInput('/');
-        setPreviewExternalUrl('');
       }
     },
-    [activeGroupId, previewRoute, previewExternalUrl]
+    [activeGroupId, previewRoute, previewExternalUrl, previewPaneMode]
   );
 
   const handleSelectTab = useCallback(
@@ -1083,13 +1228,12 @@ export default function CodeLabIDE() {
       if (!path) return;
       setActiveGroupId(groupId);
       setEditorGroups((prev) => openFileInGroup(prev, groupId, path));
-      if (previewRoute !== '/' || previewExternalUrl) {
+      if (previewRoute !== '/' && previewPaneMode !== 'embed' && !previewExternalUrl) {
         setPreviewRoute('/');
         setPreviewAddressInput('/');
-        setPreviewExternalUrl('');
       }
     },
-    [previewRoute, previewExternalUrl]
+    [previewRoute, previewExternalUrl, previewPaneMode]
   );
 
   const handleCloseTab = useCallback(
@@ -1128,27 +1272,56 @@ export default function CodeLabIDE() {
 
   const handleCreateLanguageFile = useCallback(
     (langMeta) => {
-      let baseName =
-        langMeta.id === 'dockerfile'
-          ? 'Dockerfile'
-          : langMeta.id === 'java'
-            ? 'Main.java'
-            : `main.${langMeta.ext}`;
+      const specialNames = {
+        dockerfile: ['Dockerfile', (n) => `Dockerfile.${n}`],
+        makefile: ['Makefile', (n) => `Makefile.${n}`],
+        dotenv: ['.env', (n) => `.env.${n}`],
+        cmake: ['CMakeLists.txt', (n) => `CMakeLists${n}.txt`],
+        java: ['Main.java', (n) => `Main${n}.java`],
+      };
+      const special = specialNames[langMeta.id];
+      let baseName = special ? special[0] : `main.${langMeta.ext}`;
       let idx = 2;
       while (files[baseName] !== undefined) {
-        baseName =
-          langMeta.id === 'dockerfile'
-            ? `Dockerfile.${idx}`
-            : langMeta.id === 'java'
-              ? `Main${idx}.java`
-              : `main-${idx}.${langMeta.ext}`;
+        baseName = special ? special[1](idx) : `main-${idx}.${langMeta.ext}`;
         idx += 1;
       }
-      setFiles((prev) => ({ ...prev, [baseName]: langMeta.starter || '' }));
+      setFiles((prev) => ({ ...prev, [baseName]: '' }));
       setEditorGroups((prev) => openFileInGroup(prev, activeGroupId, baseName));
       showNotice(t('fileCreatedNotice', baseName, langMeta.label));
     },
     [files, activeGroupId, showNotice, t]
+  );
+
+  const openSourceExtractor = useCallback((prefillUrl = '') => {
+    setSourcePrefillUrl(typeof prefillUrl === 'string' ? prefillUrl.trim() : '');
+    setSourceModalOpen(true);
+  }, []);
+
+  const handleImportExtractedSource = useCallback(
+    (bundleFiles, entryName) => {
+      if (!bundleFiles || typeof bundleFiles !== 'object') return;
+      const entries = Object.entries(bundleFiles).filter(
+        ([k, v]) => typeof k === 'string' && k.trim() && typeof v === 'string'
+      );
+      if (entries.length === 0) return;
+      const primary = entryName && bundleFiles[entryName] !== undefined ? entryName : entries[0][0];
+
+      setFiles((prev) => {
+        const next = { ...prev };
+        for (const [filePath, content] of entries) {
+          next[filePath] = content;
+        }
+        return next;
+      });
+      setEditorGroups((prev) => openFileInGroup(prev, activeGroupId, primary));
+      setPreviewExternalUrl('');
+      setPreviewPaneMode('live');
+      setPreviewRoute('/');
+      setPreviewAddressInput('/');
+      showNotice(t('sourceImportedNotice', entries.length, primary));
+    },
+    [activeGroupId, showNotice, t]
   );
 
   const handleRenameFile = useCallback(
@@ -1549,6 +1722,8 @@ export default function CodeLabIDE() {
       setPreviewRev((n) => n + 1);
       clearGitHubLink();
       setGithubLink(null);
+      clearVercelLink();
+      setVercelLink(null);
       setFocusMode(false);
       setPrefs((p) => ({ ...p, showPreview: !isMobile, showDock: false }));
       const localizedTplName = dict.templates?.[tpl.id]?.name || tpl.name;
@@ -1655,6 +1830,64 @@ export default function CodeLabIDE() {
     });
   }, []);
 
+  const handleDisconnectVercel = useCallback(() => {
+    setVercelSessionToken(null);
+    setVercelUser(null);
+    setVercelTeams([]);
+    showNotice(t('vercelDisconnectedNotice'));
+  }, [showNotice, t]);
+
+  const handleLinkVercelProject = useCallback(
+    (linkInfo) => {
+      if (!linkInfo?.projectName) return;
+      saveVercelLink(linkInfo);
+      setVercelLink(linkInfo);
+      showNotice(t('vercelLinkedNotice', linkInfo.projectName));
+    },
+    [showNotice, t]
+  );
+
+  const handleUnlinkVercelProject = useCallback(() => {
+    clearVercelLink();
+    setVercelLink(null);
+    showNotice(t('vercelUnlinkedNotice'));
+  }, [showNotice, t]);
+
+  const handleVercelDeploySuccess = useCallback(
+    (deployData) => {
+      setVercelLink((prev) => {
+        const nextLink = {
+          projectId: deployData?.projectId || prev?.projectId || '',
+          projectName: deployData?.projectName || prev?.projectName || '',
+          teamId: deployData?.teamId ?? prev?.teamId ?? '',
+          teamName: deployData?.teamName || prev?.teamName || '',
+          latestUrl: deployData?.url || prev?.latestUrl || '',
+          inspectorUrl: deployData?.inspectorUrl || prev?.inspectorUrl || '',
+          lastDeployedAt: new Date().toISOString(),
+        };
+        if (nextLink.projectName) saveVercelLink(nextLink);
+        return nextLink;
+      });
+      if (deployData?.url) {
+        showNotice(t('vercelDeploySuccessNotice', deployData.url));
+      }
+    },
+    [showNotice, t]
+  );
+
+  const handlePrepareStaticHtml = useCallback(async () => {
+    try {
+      return await compilePreviewDocAsync({
+        files,
+        activeFile,
+        injectBridge: false,
+        locale,
+      });
+    } catch {
+      return '';
+    }
+  }, [files, activeFile, locale]);
+
   const handleGitHubPushSuccess = useCallback(
     (data) => {
       const prevSnapshot = { ...(githubLink?.syncedSnapshot || {}) };
@@ -1720,18 +1953,8 @@ export default function CodeLabIDE() {
     [handleSelectFile]
   );
 
-  const handleRefreshPreviewFromTerminal = useCallback(() => {
+  const handleRefreshPreviewFromTerminal = useCallback(async () => {
     setPreviewExternalUrl('');
-    const doc = buildWebPreviewDoc(files, activeFile, true, locale, {
-      baseHref: `/preview/${previewId}/`,
-      route: previewRoute,
-    });
-    prevPreviewFilesRef.current = files;
-    prevPreviewActiveRef.current = activeFile;
-    prevPreviewTargetRef.current = resolvePreviewTarget(files, activeFile, previewRoute);
-    setPreviewDoc(doc);
-    setPreviewRev((n) => n + 1);
-    syncPreviewSnapshot(files, activeFile, null, previewRoute);
     const isTabletOrMobile = typeof window !== 'undefined' && window.innerWidth < 1024;
     const isPhone = typeof window !== 'undefined' && window.innerWidth < 768;
     setPrefs((p) => ({
@@ -1740,6 +1963,22 @@ export default function CodeLabIDE() {
       ...(isTabletOrMobile ? { showExplorer: false } : {}),
       ...(isPhone ? { showDock: false } : {}),
     }));
+    const doc = await compilePreviewDocAsync({
+      files,
+      activeFile,
+      injectBridge: true,
+      locale,
+      options: {
+        baseHref: `/preview/${previewId}/`,
+        route: previewRoute,
+      },
+    });
+    prevPreviewFilesRef.current = files;
+    prevPreviewActiveRef.current = activeFile;
+    prevPreviewTargetRef.current = resolvePreviewTarget(files, activeFile, previewRoute);
+    setPreviewDoc(doc);
+    setPreviewRev((n) => n + 1);
+    syncPreviewSnapshot(files, activeFile, null, previewRoute, doc);
   }, [files, activeFile, locale, previewId, previewRoute, syncPreviewSnapshot]);
 
   const handleEditorGroupFocusChange = useCallback((groupId, focused) => {
@@ -1864,11 +2103,12 @@ export default function CodeLabIDE() {
 
   useEffect(() => {
     if (!hydrated) return;
+    if (previewDoc && activeLang !== 'text') return;
     const timer = setTimeout(() => {
       syncPreviewSnapshot();
-    }, 180);
+    }, 550);
     return () => clearTimeout(timer);
-  }, [hydrated, syncPreviewSnapshot]);
+  }, [hydrated, previewDoc, activeLang, syncPreviewSnapshot]);
 
   useEffect(() => {
     if (!hydrated || typeof BroadcastChannel === 'undefined') return;
@@ -1889,6 +2129,17 @@ export default function CodeLabIDE() {
       { id: 'import-folder', label: t('cmdImportFolder'), shortcut: '', action: () => folderInputRef.current?.click() },
       { id: 'import-zip', label: t('cmdImportZip'), shortcut: '', action: () => zipInputRef.current?.click() },
       { id: 'github-push', label: t('cmdGithubPush'), shortcut: '', action: () => setGithubOpen(true) },
+      { id: 'vercel-deploy', label: t('cmdVercelDeploy'), shortcut: '', action: () => setVercelOpen(true) },
+      {
+        id: 'embed-preview-url',
+        label: t('cmdEmbedPreviewUrl'),
+        shortcut: '',
+        action: () => {
+          setPreviewPaneMode('embed');
+          setPrefs((p) => (p.showPreview ? p : { ...p, showPreview: true }));
+        },
+      },
+      { id: 'get-source', label: t('cmdGetSource'), shortcut: '', action: () => openSourceExtractor(previewExternalUrl || '') },
       { id: 'export-project', label: t('cmdExportProject'), shortcut: '', action: () => setExportOpen(true) },
       { id: 'format', label: t('cmdFormat'), shortcut: 'Toolbar', action: handleFormat },
       { id: 'find', label: t('cmdFind'), shortcut: 'Ctrl+F', action: () => editorApiRef.current?.openFind() },
@@ -1981,10 +2232,12 @@ export default function CodeLabIDE() {
           ]
         : []),
       { id: 'quick-open', label: t('cmdQuickOpen'), shortcut: 'Ctrl+P', action: () => setQuickOpenOpen(true) },
+      { id: 'open-guide', label: t('cmdOpenGuide'), shortcut: '', action: () => setGuideOpen(true) },
+      { id: 'open-langref', label: t('navLangRef'), shortcut: '', action: () => setLangRefOpen(true) },
       { id: 'shortcuts', label: t('cmdShortcuts'), shortcut: '', action: () => setShortcutsOpen(true) },
       { id: 'review', label: t('cmdReview'), shortcut: '', action: () => setReviewOpen(true) },
     ],
-    [t, doRun, focusMode, handleFormat, prefs.showExplorer, prefs.showDock, prefs.showPreview, prefs.showMobileBar, prefs.wordWrap, prefs.showMinimap, prefs.theme, toggleExplorer, toggleDock, togglePreview, handleToggleLocale, handleSplitGroup, handleToggleSplitDirection, handleCloseGroup, activeGroupId, editorGroups.length, splitDirection, setReviewOpen, setQuickOpenOpen]
+    [t, doRun, focusMode, handleFormat, prefs.showExplorer, prefs.showDock, prefs.showPreview, prefs.showMobileBar, prefs.wordWrap, prefs.showMinimap, prefs.theme, toggleExplorer, toggleDock, togglePreview, handleToggleLocale, handleSplitGroup, handleToggleSplitDirection, handleCloseGroup, activeGroupId, editorGroups.length, splitDirection, setReviewOpen, setQuickOpenOpen, openSourceExtractor, previewExternalUrl, setLangRefOpen]
   );
 
   const typingFullMobile = isMobile && editorFocused;
@@ -1997,10 +2250,9 @@ export default function CodeLabIDE() {
   const activePreviewHtml = useMemo(() => {
     if (previewDoc) return previewDoc;
     if (!showPreviewPane) return '';
-    return buildWebPreviewDoc(files, activeFile, true, locale, {
-      baseHref: `/preview/${previewId}/`,
-    });
-  }, [previewDoc, showPreviewPane, files, activeFile, locale, previewId]);
+    const loadingText = locale === 'en' ? 'Preparing live preview…' : 'جاري تجهيز المعاينة الحية…';
+    return `<!DOCTYPE html><html dir="${dir}"><head><meta charset="UTF-8"><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0f172a;color:#94a3b8;font-family:system-ui,sans-serif;font-size:13px}</style></head><body><div>${loadingText}</div></body></html>`;
+  }, [previewDoc, showPreviewPane, locale, dir]);
 
   return (
     <I18nProvider locale={locale}>
@@ -2095,6 +2347,24 @@ export default function CodeLabIDE() {
             className="hover:text-[#000000] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
           >
             {t('navTemplates')}
+          </button>
+          <button
+            type="button"
+            data-testid="header-guide-btn"
+            onClick={() => setGuideOpen(true)}
+            className="inline-flex items-center gap-1 hover:text-[#000000] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 text-sky-700 dark:text-sky-400 font-semibold"
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>{t('navGuide')}</span>
+          </button>
+          <button
+            type="button"
+            data-testid="header-langref-btn"
+            onClick={() => setLangRefOpen(true)}
+            className="inline-flex items-center gap-1 hover:text-[#000000] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 text-emerald-700 dark:text-emerald-400 font-semibold"
+          >
+            <Languages className="w-3.5 h-3.5" />
+            <span>{t('navLangRef')}</span>
           </button>
           <button
             type="button"
@@ -2257,6 +2527,39 @@ export default function CodeLabIDE() {
                   {githubChanges.totalChanges}
                 </span>
               )}
+            </button>
+
+            <button
+              type="button"
+              data-testid="toolbar-vercel-btn"
+              title={
+                vercelLink
+                  ? t('vercelLinkedTitle', vercelLink.projectName)
+                  : t('vercelBtnTitle')
+              }
+              onClick={() => setVercelOpen(true)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs whitespace-nowrap shrink-0 transition-colors ${
+                vercelLink
+                  ? 'bg-slate-900/10 dark:bg-white/15 text-slate-900 dark:text-white font-medium'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800/60'
+              }`}
+            >
+              <Triangle className="w-3 h-3 fill-current text-slate-900 dark:text-white" />
+              <span className="hidden md:inline">{t('vercelBtn')}</span>
+              {vercelLink && (
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              data-testid="toolbar-source-fetch-btn"
+              title={t('sourceBtnTitle')}
+              onClick={() => openSourceExtractor(previewExternalUrl || '')}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs text-slate-600 dark:text-slate-300 hover:bg-emerald-500/15 hover:text-emerald-700 dark:hover:text-emerald-300 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <FileCode2 className="w-3.5 h-3.5 text-emerald-500" />
+              <span className="hidden md:inline">{t('sourceBtn')}</span>
             </button>
 
           </div>
@@ -2519,8 +2822,8 @@ export default function CodeLabIDE() {
       </div>
       )}
 
-      {/* Main VS Code IDE Workspace */}
-      <div className="relative flex-1 min-h-0 flex overflow-hidden">
+      {/* Main VS Code IDE Workspace — fixed spatial layout: Activity Bar & Files on Left, Editor in Center, Preview on Right */}
+      <div dir="ltr" data-testid="ide-workspace" className="relative flex-1 min-h-0 flex overflow-hidden">
         {/* VS Code Activity Bar */}
         {!typingFullMobile && !focusMode && (
           <aside
@@ -2615,6 +2918,21 @@ export default function CodeLabIDE() {
 
               <button
                 type="button"
+                data-testid="activity-source-fetch-btn"
+                title={t('sourceBtnTitle')}
+                onClick={() => openSourceExtractor(previewExternalUrl || '')}
+                className={`relative w-full h-10 flex items-center justify-center transition-colors ${
+                  sourceModalOpen ? 'text-white' : 'hover:text-white'
+                }`}
+              >
+                {sourceModalOpen && (
+                  <span className="absolute start-0 inset-y-1.5 w-0.5 bg-white rounded-e" />
+                )}
+                <FileCode2 className="w-5 h-5" />
+              </button>
+
+              <button
+                type="button"
                 data-testid="activity-github-btn"
                 title={t('sourceControlTitle')}
                 onClick={() => setGithubOpen(true)}
@@ -2638,6 +2956,34 @@ export default function CodeLabIDE() {
             </div>
 
             <div className="flex flex-col items-center w-full gap-1">
+              <button
+                type="button"
+                data-testid="activity-guide-btn"
+                title={t('guideActivityTitle')}
+                onClick={() => setGuideOpen(true)}
+                className={`relative w-full h-10 flex items-center justify-center transition-colors ${
+                  guideOpen ? 'text-white' : 'hover:text-white'
+                }`}
+              >
+                {guideOpen && (
+                  <span className="absolute start-0 inset-y-1.5 w-0.5 bg-white rounded-e" />
+                )}
+                <BookOpen className="w-5 h-5" />
+              </button>
+              <button
+                type="button"
+                data-testid="activity-langref-btn"
+                title={t('langRefActivityTitle')}
+                onClick={() => setLangRefOpen(true)}
+                className={`relative w-full h-10 flex items-center justify-center transition-colors ${
+                  langRefOpen ? 'text-white' : 'hover:text-white'
+                }`}
+              >
+                {langRefOpen && (
+                  <span className="absolute start-0 inset-y-1.5 w-0.5 bg-white rounded-e" />
+                )}
+                <Languages className="w-5 h-5" />
+              </button>
               <button
                 type="button"
                 title={t('commandPaletteTitle')}
@@ -2667,7 +3013,7 @@ export default function CodeLabIDE() {
               onClick={() => setPrefs((p) => ({ ...p, showExplorer: false }))}
               className="fixed inset-0 z-20 bg-slate-950/50 md:hidden"
             />
-            <div className="absolute inset-y-0 start-0 z-30 flex md:static md:z-auto shadow-xl md:shadow-none max-w-[85vw]">
+            <div className="absolute inset-y-0 left-0 z-30 flex md:static md:z-auto shadow-xl md:shadow-none max-w-[85vw]">
               <FileExplorer
                 files={files}
                 activeFile={activeFile}
@@ -2792,6 +3138,7 @@ export default function CodeLabIDE() {
           {/* Bottom Terminal, Console & Problems Dock */}
           {showDockPane && (
             <div
+              dir={dir}
               data-testid="bottom-dock"
               className={`${
                 dockExpanded ? 'h-72 sm:h-96' : 'h-44 sm:h-48'
@@ -2984,6 +3331,8 @@ export default function CodeLabIDE() {
         {/* Live Browser Preview Pane */}
         {showPreviewPane && (
           <section
+            dir={dir}
+            data-testid="preview-pane"
             className={`${
               previewFullscreen
                 ? 'fixed inset-0 z-50 bg-[#f3f3f3] dark:bg-[#1e1e1e]'
@@ -2991,7 +3340,7 @@ export default function CodeLabIDE() {
                     editorGroups.length > 1 && splitDirection === 'horizontal'
                       ? 'lg:w-[32%] xl:w-[33%] lg:max-w-[460px]'
                       : 'lg:w-[38%] xl:w-[40%] lg:max-w-[560px]'
-                  } border-s border-[#e5e5e5] dark:border-[#2b2b2b] bg-[#f3f3f3] dark:bg-[#252526]`
+                  } border-l border-[#e5e5e5] dark:border-[#2b2b2b] bg-[#f3f3f3] dark:bg-[#252526]`
             } flex flex-col shrink-0`}
           >
             <div className="h-9 shrink-0 flex items-center justify-between gap-2 px-3 border-b border-[#e5e5e5] dark:border-[#2b2b2b] bg-[#ececec] dark:bg-[#252526]">
@@ -3014,26 +3363,33 @@ export default function CodeLabIDE() {
               </div>
 
               <div className="flex items-center gap-1 shrink-0">
-                {!activeIsMedia && (
-                  <div className="inline-flex items-center rounded border border-[#dcdcdc] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] p-0.5 me-1">
-                    <button
-                      type="button"
-                      data-testid="preview-mode-live"
-                      onClick={() => setPreviewPaneMode('live')}
-                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium transition-colors ${
-                        previewPaneMode === 'live'
-                          ? 'bg-sky-600 text-white'
-                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      <Eye className="w-3 h-3" />
-                      <span>{t('previewOutputTab')}</span>
-                    </button>
+                <div className="inline-flex items-center rounded border border-[#dcdcdc] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] p-0.5 me-1">
+                  <button
+                    type="button"
+                    data-testid="preview-mode-live"
+                    onClick={() => {
+                      setPreviewPaneMode('live');
+                      setPreviewExternalUrl('');
+                      setEmbedError('');
+                      setPreviewAddressInput(previewRoute || '/');
+                    }}
+                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium transition-colors ${
+                      previewPaneMode === 'live'
+                        ? 'bg-sky-600 text-white'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <Eye className="w-3 h-3" />
+                    <span>{t('previewOutputTab')}</span>
+                  </button>
+                  {!activeIsMedia && (
                     <button
                       type="button"
                       data-testid="preview-mode-webcode"
                       onClick={() => {
                         setPreviewPaneMode('webcode');
+                        setPreviewExternalUrl('');
+                        setEmbedError('');
                         if (!compiledWebCode && !activeIsMedia && activeLang !== 'text') {
                           setCompiledWebCode(
                             transpileWorkspaceFileToWeb({
@@ -3055,8 +3411,28 @@ export default function CodeLabIDE() {
                       <Code2 className="w-3 h-3" />
                       <span>{t('previewWebCodeTab')}</span>
                     </button>
-                  </div>
-                )}
+                  )}
+                  <button
+                    type="button"
+                    data-testid="preview-mode-embed"
+                    title={t('embedUrlTitle')}
+                    onClick={() => {
+                      setPreviewPaneMode('embed');
+                      setEmbedError('');
+                      if (!embedUrlInput && (previewExternalUrl || vercelLink?.latestUrl)) {
+                        setEmbedUrlInput(previewExternalUrl || vercelLink?.latestUrl || '');
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium transition-colors ${
+                      previewPaneMode === 'embed'
+                        ? 'bg-emerald-600 text-white'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <Link2 className="w-3 h-3" />
+                    <span>{t('previewEmbedTab')}</span>
+                  </button>
+                </div>
                 <button
                   type="button"
                   title={t('desktopViewport')}
@@ -3096,7 +3472,13 @@ export default function CodeLabIDE() {
                 <button
                   type="button"
                   title={t('refreshPreview')}
-                  onClick={() => doRun(false)}
+                  onClick={() => {
+                    if (previewPaneMode === 'embed' && previewExternalUrl) {
+                      setPreviewRev((n) => n + 1);
+                    } else {
+                      doRun(false);
+                    }
+                  }}
                   className="p-1.5 rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
@@ -3189,16 +3571,27 @@ export default function CodeLabIDE() {
 
               <button
                 type="button"
-                onPointerDown={() => syncPreviewSnapshot()}
+                onPointerDown={() => {
+                  if (!previewExternalUrl) syncPreviewSnapshot();
+                }}
                 onClick={async () => {
-                  syncPreviewSnapshot();
-                  const ok = await copyTextSafely(localPreviewUrl);
+                  if (!previewExternalUrl) syncPreviewSnapshot();
+                  const ok = await copyTextSafely(previewExternalUrl || localPreviewUrl);
                   if (ok) showNotice(t('previewUrlCopied'));
                 }}
                 title={t('copyPreviewLink')}
                 className="p-1 rounded text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800 shrink-0"
               >
                 <Copy className="w-3 h-3" />
+              </button>
+              <button
+                type="button"
+                data-testid="simple-browser-source-btn"
+                onClick={() => openSourceExtractor(previewExternalUrl || (/^https?:\/\//i.test(previewAddressInput) ? previewAddressInput : ''))}
+                title={t('sourceBtnTitle')}
+                className="p-1 rounded text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/15 shrink-0"
+              >
+                <FileCode2 className="w-3.5 h-3.5" />
               </button>
               <a
                 href={previewExternalUrl || localPreviewUrl}
@@ -3220,7 +3613,9 @@ export default function CodeLabIDE() {
                   previewPaneMode === 'webcode' && !activeIsMedia && activeLang !== 'text'
                     ? compiledWebCode?.sourceFile === activeFile
                       ? compiledWebCode
-                      : transpileWorkspaceFileToWeb({ lang: activeLang, code: activeCode, files, activeFile, locale })
+                      : activeCode.length <= 200_000
+                        ? transpileWorkspaceFileToWeb({ lang: activeLang, code: activeCode, files, activeFile, locale })
+                        : { html: '', css: '', js: '// Compiling large file…', sourceFile: activeFile, targetBadge: '' }
                     : compiledWebCode;
                 if (previewPaneMode === 'webcode' && activeWebCode && !activeIsMedia) {
                   return (
@@ -3277,23 +3672,166 @@ export default function CodeLabIDE() {
                 }
                 return null;
               })() || (
-                <iframe
-                  ref={previewIframeRef}
-                  key={previewRev}
-                  title={t('livePreview')}
-                  sandbox="allow-scripts allow-modals allow-forms allow-popups"
-                  {...(previewExternalUrl ? { src: previewExternalUrl } : { srcDoc: activePreviewHtml })}
-                  className="h-full bg-white rounded-lg border border-slate-300 dark:border-slate-700 shadow-sm transition-all"
-                  style={{
-                    width:
-                      previewViewport === 'mobile'
-                        ? '375px'
-                        : previewViewport === 'tablet'
-                          ? '768px'
-                          : '100%',
-                    maxWidth: '100%',
-                  }}
-                />
+                (() => {
+                  const safeExternalUrl = previewExternalUrl ? sanitizeEmbedUrl(previewExternalUrl) : '';
+                  const safeVercelUrl = vercelLink?.latestUrl ? sanitizeEmbedUrl(vercelLink.latestUrl) : '';
+                  let isSameOriginEmbed = true;
+                  if (safeExternalUrl && previewOrigin) {
+                    try {
+                      isSameOriginEmbed = new URL(safeExternalUrl).origin === previewOrigin;
+                    } catch {
+                      isSameOriginEmbed = true;
+                    }
+                  }
+                  const externalSandbox = isSameOriginEmbed
+                    ? 'allow-scripts allow-forms allow-popups'
+                    : 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation';
+
+                  if (previewPaneMode === 'embed') {
+                    return (
+                      <div className="w-full h-full flex flex-col gap-2 min-h-0">
+                        <div className="shrink-0 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#161b22] p-2 space-y-1.5 shadow-sm">
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              embedUrlInPreview(embedUrlInput);
+                            }}
+                            className="flex flex-wrap items-center gap-1.5"
+                          >
+                            <div className="flex-1 min-w-[180px] flex items-center gap-1.5 px-2.5 h-8 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0d1117] focus-within:border-emerald-500">
+                              <Link2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                              <input
+                                type="text"
+                                dir="ltr"
+                                value={embedUrlInput}
+                                onChange={(e) => {
+                                  setEmbedUrlInput(e.target.value);
+                                  if (embedError) setEmbedError('');
+                                }}
+                                placeholder={t('embedUrlPlaceholder')}
+                                data-testid="embed-url-input"
+                                className="w-full min-w-0 bg-transparent text-xs font-mono text-slate-900 dark:text-slate-100 focus:outline-none"
+                              />
+                            </div>
+                            <button
+                              type="submit"
+                              data-testid="embed-url-submit"
+                              className="px-3 h-8 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shrink-0 transition-colors"
+                            >
+                              {t('embedUrlBtn')}
+                            </button>
+                            <button
+                              type="button"
+                              data-testid="embed-get-source-btn"
+                              onClick={() => openSourceExtractor(embedUrlInput || safeExternalUrl || '')}
+                              title={t('sourceBtnTitle')}
+                              className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold shrink-0 transition-colors"
+                            >
+                              <FileCode2 className="w-3.5 h-3.5" />
+                              <span>{t('sourceGetFromEmbedBtn')}</span>
+                            </button>
+                            {safeVercelUrl && (
+                              <button
+                                type="button"
+                                onClick={() => embedUrlInPreview(safeVercelUrl)}
+                                className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-200 text-white dark:text-slate-900 text-[11px] font-semibold shrink-0"
+                              >
+                                <Triangle className="w-3 h-3 fill-current" />
+                                <span>{t('embedUseVercelUrl')}</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPreviewPaneMode('live');
+                                setPreviewExternalUrl('');
+                                setEmbedError('');
+                                setPreviewAddressInput(previewRoute || '/');
+                              }}
+                              className="px-2.5 h-8 rounded-md border border-slate-300 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+                            >
+                              {t('embedBackToCodeBtn')}
+                            </button>
+                          </form>
+                          {embedError ? (
+                            <p className="text-[11px] text-rose-600 dark:text-rose-400">{embedError}</p>
+                          ) : (
+                            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                              <span className="truncate">{t('embedOpenTabHint')}</span>
+                              {safeExternalUrl && (
+                                <a
+                                  href={safeExternalUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-sky-600 dark:text-sky-400 hover:underline shrink-0 font-medium"
+                                >
+                                  <ExternalLink className="w-3 h-3" />
+                                  <span>{t('vercelOpenLiveSite')}</span>
+                                </a>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex-1 min-h-0 flex items-center justify-center">
+                          {safeExternalUrl ? (
+                            <iframe
+                              ref={previewIframeRef}
+                              key={`embed-${previewRev}-${safeExternalUrl}`}
+                              title={t('previewEmbedTab')}
+                              referrerPolicy="no-referrer"
+                              sandbox={externalSandbox}
+                              src={safeExternalUrl}
+                              className="h-full bg-white rounded-lg border border-slate-300 dark:border-slate-700 shadow-sm transition-all"
+                              style={{
+                                width:
+                                  previewViewport === 'mobile'
+                                    ? '375px'
+                                    : previewViewport === 'tablet'
+                                      ? '768px'
+                                      : '100%',
+                                maxWidth: '100%',
+                              }}
+                            />
+                          ) : (
+                            <div className="w-full h-full rounded-lg border border-dashed border-slate-300 dark:border-slate-700 bg-white/70 dark:bg-[#0f172a]/70 flex flex-col items-center justify-center p-6 text-center gap-2.5">
+                              <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                                <Link2 className="w-5 h-5" />
+                              </div>
+                              <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                                {t('embedUrlTitle')}
+                              </p>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-sm">
+                                {t('embedUrlPlaceholder')}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <iframe
+                      ref={previewIframeRef}
+                      key={safeExternalUrl ? `ext-${previewRev}-${safeExternalUrl}` : previewRev}
+                      title={t('livePreview')}
+                      referrerPolicy="no-referrer"
+                      sandbox={safeExternalUrl ? externalSandbox : 'allow-scripts allow-modals allow-forms allow-popups'}
+                      {...(safeExternalUrl ? { src: safeExternalUrl } : { srcDoc: activePreviewHtml })}
+                      className="h-full bg-white rounded-lg border border-slate-300 dark:border-slate-700 shadow-sm transition-all"
+                      style={{
+                        width:
+                          previewViewport === 'mobile'
+                            ? '375px'
+                            : previewViewport === 'tablet'
+                              ? '768px'
+                              : '100%',
+                        maxWidth: '100%',
+                      }}
+                    />
+                  );
+                })()
               )}
             </div>
           </section>
@@ -3427,6 +3965,107 @@ export default function CodeLabIDE() {
         onSelectFile={handleSelectFile}
       />
       <QuickOpenModal open={quickOpenOpen} onClose={() => setQuickOpenOpen(false)} files={files} onSelectFile={handleSelectFile} />
+      <GuideModal
+        open={guideOpen}
+        onClose={() => setGuideOpen(false)}
+        langCount={ALL_LANGUAGE_OPTIONS.length}
+        onTriggerAction={(actionId) => {
+          switch (actionId) {
+            case 'toggle-explorer':
+              toggleExplorer();
+              break;
+            case 'toggle-preview':
+              togglePreview();
+              break;
+            case 'open-quick-open':
+              setQuickOpenOpen(true);
+              break;
+            case 'open-templates':
+              setTemplatesOpen(true);
+              break;
+            case 'split-editor':
+              handleSplitGroup(activeGroupId);
+              break;
+            case 'open-palette':
+              setPaletteOpen(true);
+              break;
+            case 'open-languages':
+              setLanguagesOpen(true);
+              break;
+            case 'open-embed':
+              setPreviewPaneMode('embed');
+              setPrefs((p) => (p.showPreview ? p : { ...p, showPreview: true }));
+              break;
+            case 'open-source-fetch':
+              openSourceExtractor(previewExternalUrl || '');
+              break;
+            case 'open-terminal':
+              setFocusMode(false);
+              setDockTab('terminal');
+              setPrefs((p) => ({ ...p, showDock: true }));
+              break;
+            case 'open-review':
+              setReviewOpen(true);
+              break;
+            case 'open-graph':
+              setGraphOpen(true);
+              break;
+            case 'open-github':
+              setGithubOpen(true);
+              break;
+            case 'open-vercel':
+              setVercelOpen(true);
+              break;
+            case 'open-shortcuts':
+              setShortcutsOpen(true);
+              break;
+            case 'open-export':
+              setExportOpen(true);
+              break;
+            default:
+              break;
+          }
+        }}
+      />
+      <LanguageReferenceModal
+        open={langRefOpen}
+        onClose={() => setLangRefOpen(false)}
+        initialLangId={activeLang}
+        onInsertCodeIntoEditor={(code, meta) => {
+          if (!activeFile) return;
+          setFiles((prev) => ({ ...prev, [activeFile]: code }));
+          showNotice(t('insertedIntoHtmlNotice', activeFile));
+        }}
+      />
+      <JsonBackupModal
+        open={jsonBackupOpen}
+        onClose={() => setJsonBackupOpen(false)}
+        projectName={projectName}
+        files={files}
+        onImportJsonProject={(importedFiles, importedName) => {
+          if (importedFiles && typeof importedFiles === 'object') {
+            setFiles(importedFiles);
+            if (importedName) {
+              setProjectName(importedName);
+              saveProjectName(importedName);
+            }
+            const firstKey = Object.keys(importedFiles)[0];
+            if (firstKey) {
+              setEditorGroups(createInitialGroups([firstKey], firstKey).groups);
+              setActiveGroupId('group-1');
+            }
+            showNotice(t('jsonImportedNotice'));
+          }
+        }}
+        onShowNotice={showNotice}
+      />
+      <SourceCodeModal
+        open={sourceModalOpen}
+        onClose={() => setSourceModalOpen(false)}
+        initialUrl={sourcePrefillUrl}
+        onImportFilesToEditor={handleImportExtractedSource}
+        onEmbedUrl={(url) => embedUrlInPreview(url)}
+      />
       <GitHubPushModal
         open={githubOpen}
         onClose={() => setGithubOpen(false)}
@@ -3452,6 +4091,37 @@ export default function CodeLabIDE() {
         onUnlinkRepository={handleUnlinkRepository}
         onChangeLinkedBranch={handleChangeLinkedBranch}
         onPushSuccess={handleGitHubPushSuccess}
+      />
+      <VercelDeployModal
+        open={vercelOpen}
+        onClose={() => setVercelOpen(false)}
+        projectName={projectName}
+        files={files}
+        vercelUser={vercelUser}
+        vercelTeams={vercelTeams}
+        vercelSessionToken={vercelSessionToken}
+        vercelLink={vercelLink}
+        onDisconnectVercel={handleDisconnectVercel}
+        onSessionExpired={() => {
+          setVercelSessionToken(null);
+          setVercelUser(null);
+          setVercelTeams([]);
+        }}
+        onConnectSuccess={(token, user, teams) => {
+          setVercelSessionToken(token);
+          setVercelUser(user);
+          setVercelTeams(Array.isArray(teams) ? teams : []);
+          showNotice(t('vercelConnectedNotice', user?.username || 'vercel'));
+        }}
+        onLinkProject={handleLinkVercelProject}
+        onUnlinkProject={handleUnlinkVercelProject}
+        onDeploySuccess={handleVercelDeploySuccess}
+        onPrepareStaticHtml={handlePrepareStaticHtml}
+        onEmbedUrl={(url) => {
+          if (embedUrlInPreview(url)) {
+            setVercelOpen(false);
+          }
+        }}
       />
       <input
         ref={(el) => {

@@ -189,3 +189,45 @@ test('injectInfiniteLoopGuards is idempotent and buildWebPreviewDoc avoids dupli
   assert.doesNotMatch(htmlDoc, /\blet __clS\d+=/);
 });
 
+test('large HTML/JS diagnostics complete quickly without hangs and runner preserves $ tokens and native CDN module scripts', async () => {
+  const { diagnose } = await import('./diagnostics');
+  const hugeHtml = `<!DOCTYPE html><html><head><title>Large</title></head><body>\n${'<div class="row"><span>Item</span></div>\n'.repeat(10000)}</body></html>`;
+  const t0 = Date.now();
+  const htmlDiags = diagnose(hugeHtml, 'html');
+  const htmlMs = Date.now() - t0;
+  assert.equal(Array.isArray(htmlDiags), true);
+  assert.ok(htmlMs < 1500, `Expected large HTML diagnose < 1500ms, got ${htmlMs}ms`);
+
+  const hugeJs = Array.from({ length: 10000 }, (_, i) => `const item_${i} = "val_${i}";`).join('\n');
+  const t1 = Date.now();
+  const jsDiags = diagnose(hugeJs, 'javascript');
+  const jsMs = Date.now() - t1;
+  assert.equal(Array.isArray(jsDiags), true);
+  assert.ok(jsMs < 1500, `Expected large JS diagnose < 1500ms, got ${jsMs}ms`);
+
+  // Ensure literal $&, $$, $' inside HTML strings are NOT corrupted during script/CSS/bridge injection
+  const dollarDoc = buildWebPreviewDoc(
+    {
+      'index.html': '<!DOCTYPE html><html><head></head><body><pre id="out">Cost: $$100 and $& and $\'</pre><script src="main.js"></script></body></html>',
+      'main.js': 'window.__dollar = "$& $$ $\'";',
+    },
+    'index.html',
+    true,
+    'en'
+  );
+  assert.match(dollarDoc, /Cost: \$\$100 and \$& and \$'/);
+  assert.match(dollarDoc, /window\.__dollar = "\$& \$\$ \$'"/);
+
+  // Ensure inline <script type="module"> with external CDN URL imports stays a native type="module"
+  const moduleHtmlDoc = buildWebPreviewDoc(
+    {
+      'index.html': '<!DOCTYPE html><html><head></head><body><canvas id="c"></canvas><script type="module">import * as THREE from "https://esm.sh/three"; console.log(Boolean(THREE));</script></body></html>',
+    },
+    'index.html',
+    false,
+    'en'
+  );
+  assert.match(moduleHtmlDoc, /<script type="module">\s*import \* as THREE from "https:\/\/esm\.sh\/three"/);
+});
+
+

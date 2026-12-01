@@ -325,50 +325,63 @@ function findSingleStatementEnd(src, startIdx) {
   return src.length;
 }
 
+function isMinifiedOrHugeScript(src) {
+  if (src.length > 350_000) return true;
+  if (src.length > 80_000) {
+    let lines = 1;
+    let idx = -1;
+    while ((idx = src.indexOf('\n', idx + 1)) !== -1) {
+      lines += 1;
+      if (lines > 80) break;
+    }
+    if (lines === 1 || src.length / lines > 2000) return true;
+  }
+  return false;
+}
+
 export function injectInfiniteLoopGuards(code = '', options = {}) {
   const src = String(code || '');
   if (!src.trim()) return src;
+  if (!options.forceLarge && isMinifiedOrHugeScript(src)) return src;
 
   const maxMs = Number.isFinite(options.maxMs) ? options.maxMs : 1200;
   const maxIterations = Number.isFinite(options.maxIterations) ? options.maxIterations : 2000000;
   const counterState = options._counterState || { nextId: 1 };
 
   function instrumentSegment(segment) {
-    let out = '';
+    const chunks = [];
+    let flushStart = 0;
     let i = 0;
     let expectRegex = true;
     let prevNonWsChar = '';
     let prevIdent = '';
 
+    const flushUpTo = (pos) => {
+      if (pos > flushStart) chunks.push(segment.slice(flushStart, pos));
+    };
+
     while (i < segment.length) {
       const ch = segment[i];
 
       if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r') {
-        out += ch;
         i += 1;
         continue;
       }
 
       if (ch === '/' && segment[i + 1] === '/') {
         const end = segment.indexOf('\n', i + 2);
-        const sliceEnd = end === -1 ? segment.length : end;
-        out += segment.slice(i, sliceEnd);
-        i = sliceEnd;
+        i = end === -1 ? segment.length : end;
         continue;
       }
 
       if (ch === '/' && segment[i + 1] === '*') {
         const end = segment.indexOf('*/', i + 2);
-        const sliceEnd = end === -1 ? segment.length : end + 2;
-        out += segment.slice(i, sliceEnd);
-        i = sliceEnd;
+        i = end === -1 ? segment.length : end + 2;
         continue;
       }
 
       if (ch === '\'' || ch === '"') {
-        const end = skipString(segment, i, ch);
-        out += segment.slice(i, end);
-        i = end;
+        i = skipString(segment, i, ch);
         expectRegex = false;
         prevNonWsChar = ch;
         prevIdent = '';
@@ -376,9 +389,7 @@ export function injectInfiniteLoopGuards(code = '', options = {}) {
       }
 
       if (ch === '`') {
-        const end = skipTemplateLiteral(segment, i);
-        out += segment.slice(i, end);
-        i = end;
+        i = skipTemplateLiteral(segment, i);
         expectRegex = false;
         prevNonWsChar = '`';
         prevIdent = '';
@@ -386,9 +397,7 @@ export function injectInfiniteLoopGuards(code = '', options = {}) {
       }
 
       if (ch === '/' && expectRegex) {
-        const end = skipRegex(segment, i);
-        out += segment.slice(i, end);
-        i = end;
+        i = skipRegex(segment, i);
         expectRegex = false;
         prevNonWsChar = '/';
         prevIdent = '';
@@ -420,7 +429,6 @@ export function injectInfiniteLoopGuards(code = '', options = {}) {
                 if (segment[bodyStart] === '{') {
                   const bodyEnd = findMatchingBrace(segment, bodyStart);
                   if (bodyEnd !== -1) {
-                    out += segment.slice(start, bodyEnd);
                     i = bodyEnd;
                     expectRegex = true;
                     prevNonWsChar = '}';
@@ -440,18 +448,20 @@ export function injectInfiniteLoopGuards(code = '', options = {}) {
               if (segment[bodyStart] === '{') {
                 const bodyEnd = findMatchingBrace(segment, bodyStart);
                 if (bodyEnd !== -1) {
+                  flushUpTo(start);
                   const inner = instrumentSegment(segment.slice(bodyStart + 1, bodyEnd - 1));
                   const header = segment.slice(start, bodyStart + 1);
                   const guardedLoop = `${header}${checkStmt}${inner}}`;
                   if (isLabeled) {
                     const safeCheck = `if(typeof __clS${id}==="undefined")var __clS${id}=Date.now(),__clC${id}=0;${checkStmt}`;
-                    out += `${header}${safeCheck}${inner}}`;
+                    chunks.push(`${header}${safeCheck}${inner}}`);
                   } else if (needsBlockWrap) {
-                    out += `{${initStmt}${guardedLoop}}`;
+                    chunks.push(`{${initStmt}${guardedLoop}}`);
                   } else {
-                    out += `${initStmt}${guardedLoop}`;
+                    chunks.push(`${initStmt}${guardedLoop}`);
                   }
                   i = bodyEnd;
+                  flushStart = bodyEnd;
                   expectRegex = true;
                   prevNonWsChar = '}';
                   prevIdent = '';
@@ -460,18 +470,20 @@ export function injectInfiniteLoopGuards(code = '', options = {}) {
               } else {
                 // Single-statement or empty-body loop: while (true); or for (let i=0;i<5;i++) x++;
                 const stmtEnd = findSingleStatementEnd(segment, bodyStart);
+                flushUpTo(start);
                 const rawStmt = segment.slice(bodyStart, stmtEnd);
                 const instrumentedStmt = rawStmt.trim() === ';' ? '' : instrumentSegment(rawStmt);
                 const header = segment.slice(start, bodyStart);
                 if (isLabeled) {
                   const safeCheck = `if(typeof __clS${id}==="undefined")var __clS${id}=Date.now(),__clC${id}=0;${checkStmt}`;
-                  out += `${header}{${safeCheck}${instrumentedStmt}}`;
+                  chunks.push(`${header}{${safeCheck}${instrumentedStmt}}`);
                 } else if (needsBlockWrap) {
-                  out += `{${initStmt}${header}{${checkStmt}${instrumentedStmt}}}`;
+                  chunks.push(`{${initStmt}${header}{${checkStmt}${instrumentedStmt}}}`);
                 } else {
-                  out += `${initStmt}${header}{${checkStmt}${instrumentedStmt}}`;
+                  chunks.push(`${initStmt}${header}{${checkStmt}${instrumentedStmt}}`);
                 }
                 i = stmtEnd;
+                flushStart = stmtEnd;
                 expectRegex = true;
                 prevNonWsChar = '}';
                 prevIdent = '';
@@ -496,13 +508,13 @@ export function injectInfiniteLoopGuards(code = '', options = {}) {
                       segment.slice(bodyStart, bodyStart + 180)
                     );
                     if (alreadyGuarded) {
-                      out += segment.slice(start, parenEnd);
                       i = parenEnd;
                       expectRegex = false;
                       prevNonWsChar = ')';
                       prevIdent = '';
                       continue;
                     }
+                    flushUpTo(start);
                     const id = counterState.nextId++;
                     const initStmt = `var __clS${id}=Date.now(),__clC${id}=0;`;
                     const checkStmt = `if(((++__clC${id}&1023)===0&&Date.now()-__clS${id}>${maxMs})||__clC${id}>${maxIterations})throw new RangeError("Infinite loop protection: execution aborted after exceeding time limit (${maxMs}ms)");`;
@@ -512,13 +524,14 @@ export function injectInfiniteLoopGuards(code = '', options = {}) {
                     const isLabeled = prevNonWsChar === ':';
                     if (isLabeled) {
                       const safeCheck = `if(typeof __clS${id}==="undefined")var __clS${id}=Date.now(),__clC${id}=0;${checkStmt}`;
-                      out += `do{${safeCheck}${inner}}${tail}`;
+                      chunks.push(`do{${safeCheck}${inner}}${tail}`);
                     } else if (needsBlockWrap) {
-                      out += `{${initStmt}do{${checkStmt}${inner}}${tail}}`;
+                      chunks.push(`{${initStmt}do{${checkStmt}${inner}}${tail}}`);
                     } else {
-                      out += `${initStmt}do{${checkStmt}${inner}}${tail}`;
+                      chunks.push(`${initStmt}do{${checkStmt}${inner}}${tail}`);
                     }
                     i = parenEnd;
+                    flushStart = parenEnd;
                     expectRegex = false;
                     prevNonWsChar = ')';
                     prevIdent = '';
@@ -530,21 +543,20 @@ export function injectInfiniteLoopGuards(code = '', options = {}) {
           }
         }
 
-        out += word;
         expectRegex = VALUE_PREV_WORDS.has(word);
         prevNonWsChar = word[word.length - 1];
         prevIdent = word;
         continue;
       }
 
-      out += ch;
       expectRegex = '([,;:=!&|?~^+-*%<>'.includes(ch);
       prevNonWsChar = ch;
       prevIdent = '';
       i += 1;
     }
 
-    return out;
+    flushUpTo(segment.length);
+    return chunks.length === 1 ? chunks[0] : chunks.join('');
   }
 
   return instrumentSegment(src);

@@ -1,5 +1,8 @@
+const { PHASE_DEVELOPMENT_SERVER } = require('next/constants');
+
 /** @type {import('next').NextConfig} */
-module.exports = {
+module.exports = (phase) => ({
+  distDir: phase === PHASE_DEVELOPMENT_SERVER ? '.next-dev' : '.next',
   output: 'standalone',
   reactStrictMode: true,
   eslint: { ignoreDuringBuilds: true },
@@ -8,4 +11,4 @@ module.exports = {
       bodySizeLimit: '100mb',
     },
   },
-};
+});

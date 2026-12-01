@@ -23,6 +23,7 @@ import {
   X,
   Columns2,
   Check,
+  FileJson,
 } from 'lucide-react';
 import { detectLang, detectMediaKind } from '../lib/workspaces';
 import { normalizeWorkspacePath } from '../lib/workspaceFiles';
@@ -106,9 +107,10 @@ export default function FileExplorer({
   onClearAllFiles,
   onOpenLocalFile,
   onSaveLocalFile,
+  onOpenJsonBackup,
   gitStatusMap,
 }) {
-  const { t } = useI18n();
+  const { t, dir } = useI18n();
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(null);
   const [draftName, setDraftName] = useState('');
@@ -542,6 +544,7 @@ export default function FileExplorer({
 
   return (
     <aside
+      dir={dir}
       onDragOver={(e) => {
         e.preventDefault();
         setDragOver(true);
@@ -552,7 +555,7 @@ export default function FileExplorer({
         setDragOver(false);
         handleDropData(e.dataTransfer);
       }}
-      className={`w-56 xl:w-64 shrink-0 flex flex-col border-e border-[#e5e5e5] dark:border-[#2b2b2b] bg-[#f3f3f3] dark:bg-[#252526] select-none overflow-hidden transition-colors ${
+      className={`w-56 xl:w-64 shrink-0 flex flex-col border-r border-[#e5e5e5] dark:border-[#2b2b2b] bg-[#f3f3f3] dark:bg-[#252526] select-none overflow-hidden transition-colors ${
         dragOver ? 'ring-2 ring-inset ring-[#007acc] bg-[#007acc]/10' : ''
       }`}
     >
@@ -602,15 +605,26 @@ export default function FileExplorer({
               <Pencil className="w-3 h-3 shrink-0 text-slate-400" />
             </button>
           )}
-          <button
-            type="button"
-            title={t('downloadTitle')}
-            onClick={onExportWorkspace}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium bg-sky-600 hover:bg-sky-500 text-white shrink-0 transition-colors"
-          >
-            <Download className="w-3 h-3" />
-            <span>{t('downloadBtn')}</span>
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              title={t('jsonBackupTitle')}
+              onClick={onOpenJsonBackup}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium bg-emerald-600 hover:bg-emerald-500 text-white shrink-0 transition-colors"
+            >
+              <FileJson className="w-3 h-3" />
+              <span>{t('jsonBackupBtn')}</span>
+            </button>
+            <button
+              type="button"
+              title={t('downloadTitle')}
+              onClick={onExportWorkspace}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium bg-sky-600 hover:bg-sky-500 text-white shrink-0 transition-colors"
+            >
+              <Download className="w-3 h-3" />
+              <span>{t('downloadBtn')}</span>
+            </button>
+          </div>
         </div>
 
         <div className="flex items-center justify-between gap-1">
@@ -851,7 +865,7 @@ export default function FileExplorer({
           </div>
         )}
         {visiblePaths.length ? (
-          renderNode(tree)
+          <div dir="ltr">{renderNode(tree)}</div>
         ) : Object.keys(files).length === 0 ? (
           <div className="text-center py-8 px-3 space-y-2">
             <p className="text-xs text-slate-500 dark:text-slate-400">{t('noFilesInProject')}</p>

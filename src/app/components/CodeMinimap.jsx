@@ -2,10 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  classifyLineTone,
-  computeLineSegments,
   computeMinimapLayout,
   getMinimapPalette,
+  tokenizeMinimapLine,
   yToScrollRatio,
 } from '../lib/minimap';
 import { useI18n } from '../lib/LocaleContext';
@@ -22,20 +21,17 @@ export default function CodeMinimap({
   const { t } = useI18n();
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
-  const [size, setSize] = useState({ width: 72, height: 320 });
+  const [size, setSize] = useState({ width: 90, height: 320 });
   const [hovered, setHovered] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [hoverInfo, setHoverInfo] = useState(null);
 
-  const parsedLines = useMemo(() => {
-    const rawLines = (typeof code === 'string' ? code : '').split('\n');
-    // Cap per-line segment parsing cost on massive files while keeping full line count
-    return rawLines.map((line) => ({
-      tone: classifyLineTone(line),
-      segments: computeLineSegments(line, 64),
-    }));
-  }, [code]);
+  const rawLines = useMemo(
+    () => (typeof code === 'string' ? code : '').split('\n'),
+    [code]
+  );
 
-  const totalLines = parsedLines.length;
+  const totalLines = rawLines.length;
   const palette = useMemo(() => getMinimapPalette(theme), [theme]);
 
   useEffect(() => {
@@ -43,7 +39,7 @@ export default function CodeMinimap({
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        const w = Math.max(48, Math.round(entry.contentRect.width));
+        const w = Math.max(56, Math.round(entry.contentRect.width));
         const h = Math.max(80, Math.round(entry.contentRect.height));
         setSize((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
       }
@@ -64,7 +60,7 @@ export default function CodeMinimap({
     [totalLines, viewport?.firstVisibleLine, viewport?.lastVisibleLine, size.height]
   );
 
-  // Render high-DPI minimap overview + diagnostics + viewport slider
+  // Render crisp high-DPI minimap with per-token syntax colors, indent guides, shadow & overview ruler
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -82,58 +78,99 @@ export default function CodeMinimap({
     ctx.save();
     ctx.scale(dpr, dpr);
 
-    // Clear canvas with theme background
+    // Base background
     ctx.fillStyle = palette.bg;
     ctx.fillRect(0, 0, size.width, size.height);
 
-    const drawPaddingLeft = 6;
-    const drawAreaWidth = Math.max(24, size.width - drawPaddingLeft - 6);
-    const colWidth = drawAreaWidth / 64;
-    const blockHeight = Math.max(1, Math.min(2, layout.scaleY * 0.66));
+    const drawPaddingLeft = 8;
+    const rulerWidth = 5;
+    const drawAreaWidth = Math.max(28, size.width - drawPaddingLeft - rulerWidth - 4);
+    const colWidth = drawAreaWidth / 72;
+    const blockHeight = Math.max(1.25, Math.min(2.2, layout.scaleY * 0.68));
 
-    // Active line indicator band
+    // Subtle indent columns (2, 4, 6 spaces)
+    ctx.fillStyle = palette.indentGuide;
+    for (const indentCol of [2, 4, 8]) {
+      const gx = Math.round(drawPaddingLeft + indentCol * colWidth);
+      ctx.fillRect(gx, 0, 1, Math.min(size.height, layout.contentHeight));
+    }
+
+    // Active cursor line highlight band + gutter accent
     if (activeLine >= 1 && activeLine <= totalLines) {
       const ay = (activeLine - 1) * layout.scaleY;
       ctx.fillStyle = palette.activeLine;
-      ctx.fillRect(0, ay, size.width, Math.max(2, layout.scaleY));
+      ctx.fillRect(0, ay, size.width, Math.max(2.5, layout.scaleY));
+      ctx.fillStyle = palette.activeAccent;
+      ctx.fillRect(0, ay, 2.5, Math.max(2.5, layout.scaleY));
+      ctx.fillRect(size.width - rulerWidth, ay, rulerWidth, Math.max(2.5, layout.scaleY));
     }
 
-    // Draw micro-glyphs for lines (sample stride on huge files for 60fps responsiveness)
+    // Per-token syntax-colored micro-glyphs
     const stride = totalLines > size.height * 2 ? Math.max(1, Math.floor(totalLines / (size.height * 1.5))) : 1;
     for (let i = 0; i < totalLines; i += stride) {
-      const item = parsedLines[i];
-      if (!item || item.tone === 'empty') continue;
+      const line = rawLines[i];
+      if (!line) continue;
       const y = i * layout.scaleY;
       if (y > size.height) break;
 
-      ctx.fillStyle = palette[item.tone] || palette.text;
-      for (const seg of item.segments) {
-        const x = drawPaddingLeft + seg.start * colWidth;
-        const w = Math.max(1.5, seg.length * colWidth);
+      const tokens = tokenizeMinimapLine(line, 72);
+      if (!tokens.length) continue;
+
+      for (const tok of tokens) {
+        const x = drawPaddingLeft + tok.start * colWidth;
+        const w = Math.max(1.4, tok.length * colWidth);
+        ctx.fillStyle = palette[tok.tone] || palette.text;
         ctx.fillRect(x, y, w, blockHeight);
       }
     }
 
-    // Draw diagnostics ticks on right edge (errors & warnings)
+    // Diagnostics overview ruler ticks on right edge
     if (Array.isArray(diagnostics) && diagnostics.length > 0) {
       for (const d of diagnostics) {
         const lineIdx = Math.min(Math.max(1, d.line || 1), totalLines) - 1;
         const dy = Math.round(lineIdx * layout.scaleY);
         ctx.fillStyle = d.severity === 'warning' ? palette.warning : palette.error;
-        ctx.fillRect(size.width - 4, dy, 4, Math.max(2, Math.round(layout.scaleY)));
+        ctx.fillRect(size.width - rulerWidth, dy, rulerWidth, Math.max(2.5, Math.round(layout.scaleY)));
       }
     }
 
-    // Draw VS Code viewport slider overlay
+    // Hover indicator line
+    if (hoverInfo && hoverInfo.y >= 0 && hoverInfo.y <= size.height) {
+      ctx.fillStyle = palette.activeLine;
+      ctx.fillRect(0, hoverInfo.y, size.width, 2);
+    }
+
+    // Smooth VS Code viewport slider overlay
     ctx.fillStyle = hovered || dragging ? palette.sliderHoverBg : palette.sliderBg;
     ctx.fillRect(0, layout.sliderTop, size.width, layout.sliderHeight);
 
     ctx.fillStyle = palette.sliderBorder;
     ctx.fillRect(0, layout.sliderTop, size.width, 1);
     ctx.fillRect(0, layout.sliderTop + layout.sliderHeight - 1, size.width, 1);
+    ctx.fillRect(0, layout.sliderTop, 2, layout.sliderHeight);
+
+    // Subtle left shadow depth gradient separating editor from minimap
+    const grad = ctx.createLinearGradient(0, 0, 8, 0);
+    grad.addColorStop(0, palette.shadowStart);
+    grad.addColorStop(1, palette.shadowEnd);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 8, size.height);
 
     ctx.restore();
-  }, [size, palette, parsedLines, totalLines, layout, activeLine, diagnostics, hovered, dragging]);
+  }, [size, palette, rawLines, totalLines, layout, activeLine, diagnostics, hovered, dragging, hoverInfo]);
+
+  const updateHoverAtClientY = (clientY) => {
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const y = Math.max(0, Math.min(rect.height, clientY - rect.top));
+    const lineNum = Math.min(
+      totalLines,
+      Math.max(1, Math.floor(y / Math.max(0.01, layout.scaleY)) + 1)
+    );
+    const preview = (rawLines[lineNum - 1] || '').trim().slice(0, 40);
+    setHoverInfo({ y, lineNum, preview });
+  };
 
   const scrubToClientY = (clientY) => {
     const el = containerRef.current;
@@ -162,15 +199,23 @@ export default function CodeMinimap({
       aria-valuemax={Math.max(1, totalLines)}
       aria-valuenow={viewport?.firstVisibleLine || 1}
       title={t('minimapTitle')}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      onMouseEnter={(e) => {
+        setHovered(true);
+        updateHoverAtClientY(e.clientY);
+      }}
+      onMouseLeave={() => {
+        setHovered(false);
+        setHoverInfo(null);
+      }}
       onPointerDown={(e) => {
         e.preventDefault();
         e.currentTarget.setPointerCapture?.(e.pointerId);
         setDragging(true);
+        updateHoverAtClientY(e.clientY);
         scrubToClientY(e.clientY);
       }}
       onPointerMove={(e) => {
+        updateHoverAtClientY(e.clientY);
         if (!dragging) return;
         scrubToClientY(e.clientY);
       }}
@@ -200,9 +245,23 @@ export default function CodeMinimap({
           onScrollToRatio(1);
         }
       }}
-      className="hidden sm:block w-[64px] md:w-[76px] xl:w-[84px] h-full shrink-0 border-l border-[#e5e5e5]/80 dark:border-[#2b2b2b] select-none cursor-pointer relative overflow-hidden"
+      className="hidden sm:block w-[74px] md:w-[88px] xl:w-[100px] h-full shrink-0 border-l border-[#e5e5e5]/80 dark:border-[#2b2b2b] select-none cursor-pointer relative overflow-visible"
     >
       <canvas ref={canvasRef} className="block w-full h-full pointer-events-none" />
+      {(hovered || dragging) && hoverInfo && (
+        <div
+          dir="ltr"
+          style={{ top: `${Math.max(6, Math.min(size.height - 28, hoverInfo.y - 12))}px` }}
+          className="pointer-events-none absolute right-full mr-2 z-30 flex items-center gap-1.5 px-2 py-1 rounded-md shadow-lg border border-slate-300 dark:border-slate-700 bg-white/95 dark:bg-[#1e293b]/95 text-[10px] font-mono whitespace-nowrap backdrop-blur-sm"
+        >
+          <span className="font-bold text-sky-600 dark:text-sky-400">Ln {hoverInfo.lineNum}</span>
+          {hoverInfo.preview && (
+            <span className="text-slate-600 dark:text-slate-300 max-w-[170px] truncate">
+              {hoverInfo.preview}
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

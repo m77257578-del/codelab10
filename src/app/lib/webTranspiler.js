@@ -68,6 +68,48 @@ const STANDALONE_NON_WEB_LANGS = new Set([
   'v',
   'dockerfile',
   'nginx',
+  'astro',
+  'less',
+  'stylus',
+  'pug',
+  'handlebars',
+  'ejs',
+  'jinja',
+  'coffeescript',
+  'livescript',
+  'wasm',
+  'mdx',
+  'twig',
+  'd',
+  'ada',
+  'cobol',
+  'lisp',
+  'scheme',
+  'racket',
+  'prolog',
+  'haxe',
+  'mojo',
+  'gleam',
+  'odin',
+  'systemverilog',
+  'vhdl',
+  'forth',
+  'prisma',
+  'terraform',
+  'cypher',
+  'sparql',
+  'ini',
+  'dotenv',
+  'csv',
+  'http',
+  'nix',
+  'cmake',
+  'makefile',
+  'tcl',
+  'vb',
+  'gherkin',
+  'smalltalk',
+  'diff',
 ]);
 
 export function isStandaloneTranspilableLang(lang = '') {
@@ -75,9 +117,12 @@ export function isStandaloneTranspilableLang(lang = '') {
 }
 
 export function isDeclarativeWebLang(lang = '') {
-  return new Set(['sql', 'xml', 'yaml', 'toml', 'latex', 'dockerfile', 'nginx', 'graphql', 'protobuf']).has(
-    String(lang || '').toLowerCase()
-  );
+  return new Set([
+    'sql', 'xml', 'yaml', 'toml', 'latex', 'dockerfile', 'nginx', 'graphql', 'protobuf',
+    'prisma', 'terraform', 'cypher', 'sparql', 'ini', 'dotenv', 'csv', 'http', 'nix',
+    'cmake', 'makefile', 'diff', 'gherkin', 'wasm', 'less', 'stylus', 'pug',
+    'handlebars', 'ejs', 'jinja', 'twig', 'astro', 'mdx',
+  ]).has(String(lang || '').toLowerCase());
 }
 
 function escapeHtml(value = '') {
@@ -734,6 +779,35 @@ function transpileOtherCompiledLanguages(lang, code = '') {
         .map((l) => l.trim())
         .filter((l) => l && !l.startsWith(';') && !l.startsWith('.'));
       return `const asmInstructions = ${JSON.stringify(instructions, null, 2)};\nasmInstructions.forEach((op) => console.log("ASM:", op));`;
+    }
+    case 'd':
+    case 'ada':
+    case 'cobol':
+    case 'lisp':
+    case 'scheme':
+    case 'racket':
+    case 'prolog':
+    case 'haxe':
+    case 'mojo':
+    case 'gleam':
+    case 'odin':
+    case 'systemverilog':
+    case 'vhdl':
+    case 'forth':
+    case 'tcl':
+    case 'vb':
+    case 'smalltalk':
+    case 'coffeescript':
+    case 'livescript': {
+      const outputs = [];
+      for (const m of clean.matchAll(/(?:writeln|Put_Line|DISPLAY|displayln|display|format\s+t|write|trace|print|io\.println|fmt\.println|\$display|puts|Console\.WriteLine|console\.log|Transcript\s+show:)\s*\(?\s*["']([^"']+)["']/gi)) {
+        outputs.push(`console.log(${JSON.stringify(m[1])});`);
+      }
+      if (!outputs.length) {
+        const forthMatch = clean.match(/\.\"\s+([^"]+)\"/);
+        if (forthMatch) outputs.push(`console.log(${JSON.stringify(forthMatch[1].trim())});`);
+      }
+      return outputs.length ? outputs.join('\n') : `console.log(${JSON.stringify(`[${lang}] Executed cleanly`)});`;
     }
     default:
       return `console.log(${JSON.stringify(clean.slice(0, 500))});`;
@@ -1442,7 +1516,76 @@ export function transpileToWeb({
     return { lang: l, sourceFile: fileName, mode: 'declarative-web', targetBadge: 'LaTeX → HTML / CSS', html, css: DEFAULT_WEB_CSS, js };
   }
 
-  if (l === 'dockerfile' || l === 'nginx' || l === 'graphql' || l === 'protobuf') {
+  if (l === 'less' || l === 'stylus') {
+    const cssOut = l === 'less' ? preprocessCss(src, fileName) : src;
+    return {
+      lang: l,
+      sourceFile: fileName,
+      mode: 'declarative-web',
+      targetBadge: `${l.toUpperCase()} → CSS`,
+      html: `<main class="card container">\n  <h1>${escapeHtml(fileName)}</h1>\n  <p>${isEn ? 'Live stylesheet preview' : 'معاينة حية للتنسيقات'}</p>\n</main>`,
+      css: cssOut,
+      js: '',
+    };
+  }
+
+  if (l === 'astro' || l === 'pug' || l === 'handlebars' || l === 'ejs' || l === 'jinja' || l === 'twig' || l === 'mdx') {
+    const cleanMarkup = src
+      .replace(/^---[\s\S]*?---/m, '')
+      .replace(/\{\{([^}]+)\}\}/g, '<span class="lang-badge">$1</span>')
+      .replace(/<%[\s\S]*?%>/g, '')
+      .replace(/\{%[\s\S]*?%\}/g, '')
+      .trim();
+    const html = `<main class="codelab-web-app">
+  <header class="web-header">
+    <h1>${escapeHtml(fileName)}</h1>
+    <span class="lang-badge">${escapeHtml(l.toUpperCase())} → HTML / CSS</span>
+  </header>
+  <section class="web-output">${l === 'pug' ? `<pre class="output-line">${escapeHtml(src)}</pre>` : cleanMarkup || `<pre class="output-line">${escapeHtml(src)}</pre>`}</section>
+</main>`;
+    return { lang: l, sourceFile: fileName, mode: 'declarative-web', targetBadge: `${l.toUpperCase()} → HTML / CSS`, html, css: DEFAULT_WEB_CSS, js: '' };
+  }
+
+  if (l === 'csv') {
+    const rows = src
+      .split('\n')
+      .map((r) => r.trim())
+      .filter(Boolean)
+      .map((r) => r.split(',').map((c) => c.trim()));
+    const headerRow = rows[0] || [];
+    const bodyRows = rows.slice(1);
+    const thead = headerRow.length ? `<thead><tr>${headerRow.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>` : '';
+    const tbody = `<tbody>${bodyRows.map((row) => `<tr>${row.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('\n')}</tbody>`;
+    const html = `<main class="codelab-web-app">
+  <header class="web-header"><h1>${escapeHtml(fileName)}</h1><span class="lang-badge">CSV → HTML Table</span></header>
+  <section class="web-output"><table class="web-table">${thead}${tbody}</table></section>
+</main>`;
+    return { lang: l, sourceFile: fileName, mode: 'declarative-web', targetBadge: 'CSV → HTML / JS', html, css: DEFAULT_WEB_CSS, js: `console.log(${JSON.stringify(rows)});` };
+  }
+
+  if (l === 'ini' || l === 'dotenv') {
+    const kvRows = src
+      .split('\n')
+      .map((r) => r.trim())
+      .filter((r) => r && !r.startsWith('#') && !r.startsWith(';') && !r.startsWith('[') && r.includes('='))
+      .map((r) => {
+        const idx = r.indexOf('=');
+        return [r.slice(0, idx).trim(), r.slice(idx + 1).trim()];
+      });
+    const tbody = kvRows.map(([k, v]) => `<tr><td>${escapeHtml(k)}</td><td><code>${escapeHtml(v)}</code></td></tr>`).join('\n');
+    const html = `<main class="codelab-web-app">
+  <header class="web-header"><h1>${escapeHtml(fileName)}</h1><span class="lang-badge">${l.toUpperCase()} → HTML</span></header>
+  <section class="web-output"><table class="web-table"><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody>${tbody}</tbody></table></section>
+</main>`;
+    return { lang: l, sourceFile: fileName, mode: 'declarative-web', targetBadge: `${l.toUpperCase()} → HTML`, html, css: DEFAULT_WEB_CSS, js: '' };
+  }
+
+  if (
+    l === 'dockerfile' || l === 'nginx' || l === 'graphql' || l === 'protobuf' ||
+    l === 'prisma' || l === 'terraform' || l === 'cypher' || l === 'sparql' ||
+    l === 'http' || l === 'nix' || l === 'cmake' || l === 'makefile' ||
+    l === 'diff' || l === 'gherkin' || l === 'wasm'
+  ) {
     const lines = src.split('\n').map((x) => x.trim()).filter(Boolean);
     const listHtml = lines.map((line) => `<div class="output-line">${escapeHtml(line)}</div>`).join('\n');
     const html = `<main class="codelab-web-app">

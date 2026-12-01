@@ -12,11 +12,64 @@ export function normalizePreviewRoute(raw = '/') {
   return clean || '/';
 }
 
+const KNOWN_WEB_TLDS = new Set([
+  'app', 'com', 'org', 'net', 'io', 'dev', 'ai', 'co', 'me', 'info', 'edu', 'gov',
+  'xyz', 'site', 'online', 'tech', 'cloud', 'eg', 'sa', 'ae', 'uk', 'de', 'fr',
+]);
+
+const WORKSPACE_FILE_EXT_RE = /\.(?:html?|css|scss|sass|less|jsx?|tsx?|mjs|cjs|vue|svelte|py|php|rb|go|rs|java|kt|swift|c|cpp|h|cs|sql|json|md|markdown|txt|xml|ya?ml|svg|png|jpe?g|gif|webp|ico|mp4|webm|mp3|wav)$/i;
+
+export function sanitizeEmbedUrl(rawInput = '') {
+  const raw = String(rawInput || '').trim();
+  if (!raw || /[\s<>"'`\0\r\n]/.test(raw)) return '';
+  if (/^(?:javascript|data|vbscript|file|blob|about):/i.test(raw)) return '';
+
+  const candidate = /^https?:\/\//i.test(raw)
+    ? raw
+    : raw.startsWith('//')
+      ? `https:${raw}`
+      : `https://${raw}`;
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    if (!parsed.hostname || !parsed.hostname.includes('.')) {
+      if (!/^(?:localhost|127\.0\.0\.1)$/i.test(parsed.hostname)) return '';
+    }
+    if (parsed.pathname === '/' && !parsed.search && !parsed.hash && !candidate.endsWith('/')) {
+      return parsed.origin;
+    }
+    return parsed.toString();
+  } catch {
+    return '';
+  }
+}
+
+export function looksLikeExternalDomain(input = '') {
+  const trimmed = String(input || '').trim();
+  if (!trimmed || trimmed.startsWith('/') || trimmed.startsWith('./') || trimmed.startsWith('../')) return false;
+  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('//')) return true;
+
+  const hostPart = trimmed.split('/')[0].split('?')[0].split('#')[0].split(':')[0].toLowerCase();
+  if (!hostPart || !hostPart.includes('.')) return false;
+  if (WORKSPACE_FILE_EXT_RE.test(hostPart)) return false;
+
+  const parts = hostPart.split('.').filter(Boolean);
+  if (parts.length < 2) return false;
+  const tld = parts[parts.length - 1];
+  return KNOWN_WEB_TLDS.has(tld) && /^[a-z0-9-]+$/i.test(parts[0]);
+}
+
 export function parseSimpleBrowserInput(rawInput = '', options = {}) {
   const input = String(rawInput || '').trim();
   const previewId = options.previewId || '';
 
   if (!input || input === '/') {
+    return { kind: 'route', route: '/' };
+  }
+
+  // Block dangerous schemes
+  if (/^(?:javascript|data|vbscript|file|blob|about):/i.test(input)) {
     return { kind: 'route', route: '/' };
   }
 
@@ -36,9 +89,12 @@ export function parseSimpleBrowserInput(rawInput = '', options = {}) {
     return { kind: 'route', route: normalizePreviewRoute(rest) };
   }
 
-  // Handle external HTTP(S) URLs cleanly
-  if (/^https?:\/\//i.test(input)) {
-    return { kind: 'external', url: input, route: '/' };
+  // Handle external HTTP(S) URLs and bare web domains (e.g. my-app.vercel.app or example.com/docs)
+  if (looksLikeExternalDomain(input)) {
+    const safeUrl = sanitizeEmbedUrl(input);
+    if (safeUrl) {
+      return { kind: 'external', url: safeUrl, route: '/' };
+    }
   }
 
   // Default: treat as workspace route (/about, about.html, README.md, /src/App.jsx, etc.)

@@ -324,7 +324,16 @@ export const TAILWIND_RUNTIME_SHIM = String.raw`<script data-codelab-tw-jit="tru
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scan);
   else scan();
   if (typeof MutationObserver !== 'undefined') {
-    new MutationObserver(scan).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+    let twRafPending = false;
+    const scheduleScan = () => {
+      if (twRafPending) return;
+      twRafPending = true;
+      requestAnimationFrame(() => {
+        twRafPending = false;
+        scan();
+      });
+    };
+    new MutationObserver(scheduleScan).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
   }
 })();<` + `/script>`;
 
@@ -336,9 +345,10 @@ export function preprocessCss(code = '', path = '') {
 
 export function detectJsxOrReact(code = '', path = '') {
   if (/\.(jsx|tsx)$/i.test(path)) return true;
-  if (/import\s+[^;]*\bfrom\s+['"]react(?:-dom(?:\/client)?)?['"]/i.test(code)) return true;
-  if (/React\.createElement|createRoot\s*\(|ReactDOM\.render\s*\(/.test(code)) return true;
-  if (/export\s+default\s+(?:function\s+[A-Z]\w*|\([^)]*\)\s*=>)|function\s+(?:App|Page|Home|Main|RootLayout)\s*\(/.test(code) && /return\s*\(?\s*</.test(code)) {
+  const sample = code.length > 120_000 ? code.slice(0, 120_000) : code;
+  if (/import\s+[^;]*\bfrom\s+['"]react(?:-dom(?:\/client)?)?['"]/i.test(sample)) return true;
+  if (/React\.createElement|createRoot\s*\(|ReactDOM\.render\s*\(/.test(sample)) return true;
+  if (/export\s+default\s+(?:function\s+[A-Z]\w*|\([^)]*\)\s*=>)|function\s+(?:App|Page|Home|Main|RootLayout)\s*\(/.test(sample) && /return\s*\(?\s*</.test(sample)) {
     return true;
   }
   return false;
@@ -347,10 +357,11 @@ export function detectJsxOrReact(code = '', path = '') {
 export function detectTailwindUsage(files = {}) {
   for (const [path, entry] of Object.entries(files)) {
     if (typeof entry !== 'string' || isNonAppWorkspaceFile(path)) continue;
-    if (isStyleFile(path) && /@tailwind\b|@import\s+["']tailwindcss["']/i.test(entry)) return true;
+    const sample = entry.length > 120_000 ? entry.slice(0, 120_000) : entry;
+    if (isStyleFile(path) && /@tailwind\b|@import\s+["']tailwindcss["']/i.test(sample)) return true;
     if (
       (isHtmlFile(path) || isScriptFile(path)) &&
-      /(?:class|className)\s*=\s*["'][^"']*\b(?:flex|grid|bg-|text-|p-|px-|py-|m-|mx-|my-|rounded|shadow|border|gap-|w-|h-)/i.test(entry)
+      /(?:class|className)\s*=\s*["'][^"']*\b(?:flex|grid|bg-|text-|p-|px-|py-|m-|mx-|my-|rounded|shadow|border|gap-|w-|h-)/i.test(sample)
     ) {
       return true;
     }
@@ -923,6 +934,7 @@ export function buildEmptyBodyObserver(activeFile = '', locale = 'ar') {
     const IGNORED = new Set(['SCRIPT','STYLE','LINK','META','TITLE','NOSCRIPT','TEMPLATE']);
     const walker = document.createTreeWalker(body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, null);
     let node;
+    let layoutProbes = 0;
     while ((node = walker.nextNode())) {
       if (node.nodeType === 3) {
         const parent = node.parentElement;
@@ -936,11 +948,14 @@ export function buildEmptyBodyObserver(activeFile = '', locale = 'ar') {
         if (['IMG','SVG','CANVAS','VIDEO','AUDIO','IFRAME','INPUT','BUTTON','TEXTAREA','SELECT','HR'].includes(node.tagName)) {
           return true;
         }
-        const rect = node.getBoundingClientRect ? node.getBoundingClientRect() : null;
-        if (rect && rect.width > 0 && rect.height > 0) {
-          const cs = window.getComputedStyle ? window.getComputedStyle(node) : null;
-          if (!cs || (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent') || parseFloat(cs.borderTopWidth) > 0 || parseFloat(cs.borderLeftWidth) > 0) {
-            return true;
+        if (layoutProbes < 250) {
+          layoutProbes += 1;
+          const rect = node.getBoundingClientRect ? node.getBoundingClientRect() : null;
+          if (rect && rect.width > 0 && rect.height > 0) {
+            const cs = window.getComputedStyle ? window.getComputedStyle(node) : null;
+            if (!cs || (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent') || parseFloat(cs.borderTopWidth) > 0 || parseFloat(cs.borderLeftWidth) > 0) {
+              return true;
+            }
           }
         }
       }
@@ -1018,6 +1033,7 @@ export function buildEmptyBodyObserver(activeFile = '', locale = 'ar') {
   }
 
   if (typeof MutationObserver !== 'undefined') {
+    let obsRafPending = false;
     const startObs = () => {
       if (!document.body) return;
       const obs = new MutationObserver((mutations) => {
@@ -1030,10 +1046,15 @@ export function buildEmptyBodyObserver(activeFile = '', locale = 'ar') {
           }
           return true;
         });
-        if (externalMutation && hasVisibleContent()) {
-          const existing = document.getElementById(FALLBACK_ID);
-          if (existing) existing.remove();
-        }
+        if (!externalMutation || obsRafPending) return;
+        obsRafPending = true;
+        requestAnimationFrame(() => {
+          obsRafPending = false;
+          if (hasVisibleContent()) {
+            const existing = document.getElementById(FALLBACK_ID);
+            if (existing) existing.remove();
+          }
+        });
       });
       obs.observe(document.body, { childList: true, subtree: true, characterData: true });
     };

@@ -1462,16 +1462,26 @@ hr{border:0;border-top:1px solid #e2e8f0;margin:1.5em 0}`;
       for (const extPkg of extractExternalSpecifiersFromCode(body)) {
         externalPkgSet.add(extPkg);
       }
-      const explicitType = /\btype=["']?(?:module|text\/babel|text\/jsx|text\/tsx|text\/typescript)["']?/i.test(attrs);
-      const hasJsxOrTs = explicitType || /^\s*(?:import|export)\s+/m.test(body);
-      if (!hasJsxOrTs) {
+      const isModuleTag = /\btype=["']?module["']?/i.test(attrs);
+      const explicitBabelOrTs = /\btype=["']?(?:text\/babel|text\/jsx|text\/tsx|text\/typescript)["']?/i.test(attrs);
+      const hasModuleImports = /^\s*(?:import|export)\s+/m.test(body);
+      const hasLocalImport = /(?:from\s+|import\s*\(?\s*)['"](?:\.\.?\/|@\/)/.test(body);
+      const hasJsxOrTsSyntax = explicitBabelOrTs || detectJsxOrReact(body, 'inline.js');
+
+      if (isModuleTag && !hasJsxOrTsSyntax && !hasLocalImport) {
         const guarded = injectInfiniteLoopGuards(body, { _counterState: loopGuardState });
         return `<script${attrs}>${escapeInlineScript(guarded)}<\/script>`;
       }
-      if (detectJsxOrReact(body, 'inline.tsx') || /text\/(?:babel|jsx|tsx)/i.test(attrs)) {
+
+      if (!explicitBabelOrTs && !isModuleTag && !hasModuleImports) {
+        const guarded = injectInfiniteLoopGuards(body, { _counterState: loopGuardState });
+        return `<script${attrs}>${escapeInlineScript(guarded)}<\/script>`;
+      }
+
+      if (detectJsxOrReact(body, 'inline.js') || /text\/(?:babel|jsx|tsx)/i.test(attrs)) {
         needsReactRuntime = true;
       }
-      const transpiled = transpileModuleCode(body, explicitType ? 'inline.tsx' : 'inline.js', {
+      const transpiled = transpileModuleCode(body, explicitBabelOrTs || isModuleTag ? 'inline.tsx' : 'inline.js', {
         loopGuardOptions: { _counterState: loopGuardState },
       });
       return `<script data-codelab-inlined="1">(()=>{const module={exports:{}};const exports=module.exports;const require=(s)=>s==='react'||s==='react/jsx-runtime'?window.React:s==='react-dom'||s==='react-dom/client'?window.ReactDOM:{};\n${escapeInlineScript(transpiled)}\n})();<\/script>`;
@@ -1547,19 +1557,29 @@ hr{border:0;border-top:1px solid #e2e8f0;margin:1.5em 0}`;
       else html = `<head>${headInjections}</head>${html}`;
     }
 
+    const lowerHtml = html.toLowerCase();
     if (!hasBodyTag) {
-      if (/<\/html>/i.test(html)) html = html.replace(/<\/html>/i, `<body>${bodyEndInjections}</body></html>`);
-      else html += `<body>${bodyEndInjections}</body>`;
+      const closeHtmlIdx = lowerHtml.lastIndexOf('</html>');
+      if (closeHtmlIdx !== -1) {
+        html = `${html.slice(0, closeHtmlIdx)}<body>${bodyEndInjections}</body>${html.slice(closeHtmlIdx)}`;
+      } else {
+        html += `<body>${bodyEndInjections}</body>`;
+      }
     } else if (bodyEndInjections) {
-      if (/<\/body>/i.test(html)) html = html.replace(/<\/body>/i, `${bodyEndInjections}\n</body>`);
-      else html += bodyEndInjections;
+      const closeBodyIdx = lowerHtml.lastIndexOf('</body>');
+      if (closeBodyIdx !== -1) {
+        html = `${html.slice(0, closeBodyIdx)}${bodyEndInjections}\n${html.slice(closeBodyIdx)}`;
+      } else {
+        html += bodyEndInjections;
+      }
     }
 
     return html;
   } catch (err) {
     const isEn = locale === 'en';
     const dir = isEn ? 'ltr' : 'rtl';
+    const errMsg = escapeHtml(String(err?.message || err || 'Unknown preview build error'));
     const fileList = Object.keys(files || {}).map((f) => `<li>${escapeHtml(f)}</li>`).join('');
-    return `<!DOCTYPE html><html dir="${dir}"><head><meta charset="UTF-8"><style>body{margin:0;padding:24px;font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0}.card{max-width:600px;margin:40px auto;background:#1e293b;border:1px solid #334155;border-radius:12px;padding:20px}h2{color:#38bdf8;margin-top:0}ul{max-height:200px;overflow:auto;background:#020617;padding:12px;border-radius:8px;border:1px solid #334155}</style></head><body><div class="card"><h2>${isEn ? 'Workspace Preview Ready' : 'معاينة مشروع GitHub جاهزة'}</h2><p>${isEn ? 'Project files loaded successfully. Select an entry file or click Run to execute.' : 'تم تحميل ملفات المستودع بنجاح. اختر ملف البداية أو اضغط تشغيل لعرض الناتج.'}</p><ul>${fileList}</ul></div></body></html>`;
+    return `<!DOCTYPE html><html dir="${dir}"><head><meta charset="UTF-8"><style>body{margin:0;padding:24px;font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0}.card{max-width:640px;margin:40px auto;background:#1e293b;border:1px solid #ef4444;border-radius:12px;padding:20px}h2{color:#f87171;margin-top:0}pre{background:#020617;padding:12px;border-radius:8px;border:1px solid #334155;overflow:auto;font-size:12px;color:#fca5a5}ul{max-height:160px;overflow:auto;background:#020617;padding:12px;border-radius:8px;border:1px solid #334155}</style></head><body><div class="card"><h2>${isEn ? 'Preview Build Error' : 'تعذر بناء المعاينة'}</h2><pre dir="ltr">${errMsg}</pre><ul>${fileList}</ul></div></body></html>`;
   }
 }

@@ -60,7 +60,7 @@ export default function EditorGroupPane({
   onOpenFolder,
   onSelectFirstFile,
 }) {
-  const { t } = useI18n();
+  const { t, dir } = useI18n();
   const localEditorRef = useRef(null);
 
   useEffect(() => {
@@ -288,7 +288,7 @@ export default function EditorGroupPane({
             />
           )
         ) : Object.keys(files).length > 0 ? (
-          <div className="h-full flex flex-col items-center justify-center gap-3 text-sm text-slate-500 dark:text-slate-400">
+          <div dir={dir} className="h-full flex flex-col items-center justify-center gap-3 text-sm text-slate-500 dark:text-slate-400">
             <p>{t('noOpenFileInGroup')}</p>
             <div className="flex items-center gap-2">
               <button
@@ -310,7 +310,7 @@ export default function EditorGroupPane({
             </div>
           </div>
         ) : (
-          <div className="h-full flex flex-col items-center justify-center gap-3 px-4 text-center text-sm text-slate-500 dark:text-slate-400">
+          <div dir={dir} className="h-full flex flex-col items-center justify-center gap-3 px-4 text-center text-sm text-slate-500 dark:text-slate-400">
             <p>{t('noFilesYet')}</p>
             <div className="flex flex-wrap items-center justify-center gap-2">
               <button

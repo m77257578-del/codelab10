@@ -5,6 +5,7 @@ import {
   computeLineSegments,
   computeMinimapLayout,
   getMinimapPalette,
+  tokenizeMinimapLine,
   yToScrollRatio,
 } from './minimap';
 
@@ -65,4 +66,20 @@ test('yToScrollRatio clamps between 0 and 1 across top, middle, and bottom', () 
 test('getMinimapPalette supports dark and light themes', () => {
   assert.equal(getMinimapPalette('dark').bg, '#1e1e1e');
   assert.equal(getMinimapPalette('light').bg, '#ffffff');
+});
+
+test('tokenizeMinimapLine assigns syntax tones per token', () => {
+  const commentTokens = tokenizeMinimapLine('  // hello world');
+  assert.equal(commentTokens.length, 1);
+  assert.equal(commentTokens[0].tone, 'comment');
+
+  const codeTokens = tokenizeMinimapLine('const x = greet("hi", 42);');
+  const tones = codeTokens.map((t) => t.tone);
+  assert.ok(tones.includes('keyword'));
+  assert.ok(tones.includes('func'));
+  assert.ok(tones.includes('string'));
+  assert.ok(tones.includes('number'));
+
+  const tagTokens = tokenizeMinimapLine('<div className="box">');
+  assert.equal(tagTokens[0].tone, 'tag');
 });

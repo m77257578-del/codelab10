@@ -47,7 +47,7 @@ import { yaml } from '@codemirror/lang-yaml';
 import { json } from '@codemirror/lang-json';
 import { markdown } from '@codemirror/lang-markdown';
 
-import { csharp, kotlin, scala, dart } from '@codemirror/legacy-modes/mode/clike';
+import { csharp, kotlin, scala, dart, objectiveC } from '@codemirror/legacy-modes/mode/clike';
 import { ruby } from '@codemirror/legacy-modes/mode/ruby';
 import { swift } from '@codemirror/legacy-modes/mode/swift';
 import { shell } from '@codemirror/legacy-modes/mode/shell';
@@ -67,6 +67,32 @@ import { toml } from '@codemirror/legacy-modes/mode/toml';
 import { dockerFile } from '@codemirror/legacy-modes/mode/dockerfile';
 import { nginx } from '@codemirror/legacy-modes/mode/nginx';
 import { stex } from '@codemirror/legacy-modes/mode/stex';
+import { stylus } from '@codemirror/legacy-modes/mode/stylus';
+import { pug } from '@codemirror/legacy-modes/mode/pug';
+import { jinja2 } from '@codemirror/legacy-modes/mode/jinja2';
+import { coffeeScript } from '@codemirror/legacy-modes/mode/coffeescript';
+import { liveScript } from '@codemirror/legacy-modes/mode/livescript';
+import { wast } from '@codemirror/legacy-modes/mode/wast';
+import { d as dLang } from '@codemirror/legacy-modes/mode/d';
+import { cobol } from '@codemirror/legacy-modes/mode/cobol';
+import { commonLisp } from '@codemirror/legacy-modes/mode/commonlisp';
+import { scheme } from '@codemirror/legacy-modes/mode/scheme';
+import { haxe } from '@codemirror/legacy-modes/mode/haxe';
+import { verilog } from '@codemirror/legacy-modes/mode/verilog';
+import { vhdl } from '@codemirror/legacy-modes/mode/vhdl';
+import { forth } from '@codemirror/legacy-modes/mode/forth';
+import { cypher } from '@codemirror/legacy-modes/mode/cypher';
+import { sparql } from '@codemirror/legacy-modes/mode/sparql';
+import { properties } from '@codemirror/legacy-modes/mode/properties';
+import { http } from '@codemirror/legacy-modes/mode/http';
+import { cmake } from '@codemirror/legacy-modes/mode/cmake';
+import { tcl } from '@codemirror/legacy-modes/mode/tcl';
+import { vb } from '@codemirror/legacy-modes/mode/vb';
+import { gherkin } from '@codemirror/legacy-modes/mode/gherkin';
+import { smalltalk } from '@codemirror/legacy-modes/mode/smalltalk';
+import { diff } from '@codemirror/legacy-modes/mode/diff';
+import { spreadsheet } from '@codemirror/legacy-modes/mode/spreadsheet';
+import { fSharp, oCaml } from '@codemirror/legacy-modes/mode/mllike';
 
 import { diagnose } from '../lib/diagnostics';
 import { createLanguageCompletionSource } from '../lib/completions';
@@ -77,11 +103,28 @@ function getLangExtension(lang) {
     case 'html':
     case 'vue':
     case 'svelte':
+    case 'astro':
+    case 'handlebars':
+    case 'ejs':
+    case 'twig':
       return html({ autoCloseTags: true, matchClosingTags: true });
     case 'css':
+    case 'less':
       return css();
     case 'scss':
       return sass();
+    case 'stylus':
+      return StreamLanguage.define(stylus);
+    case 'pug':
+      return StreamLanguage.define(pug);
+    case 'jinja':
+      return StreamLanguage.define(jinja2);
+    case 'coffeescript':
+      return StreamLanguage.define(coffeeScript);
+    case 'livescript':
+      return StreamLanguage.define(liveScript);
+    case 'wasm':
+      return StreamLanguage.define(wast);
     case 'js':
       return typeof window !== 'undefined'
         ? [javascript({ jsx: true }), javascriptLanguage.data.of({ autocomplete: scopeCompletionSource(window) })]
@@ -89,10 +132,14 @@ function getLangExtension(lang) {
     case 'jsx':
       return javascript({ jsx: true });
     case 'ts':
+    case 'prisma':
+    case 'graphql':
+    case 'protobuf':
       return javascript({ typescript: true });
     case 'tsx':
       return javascript({ jsx: true, typescript: true });
     case 'python':
+    case 'mojo':
       return python();
     case 'c':
     case 'cpp':
@@ -100,6 +147,11 @@ function getLangExtension(lang) {
     case 'java':
       return java();
     case 'rust':
+    case 'zig':
+    case 'v':
+    case 'odin':
+    case 'gleam':
+    case 'solidity':
       return rust();
     case 'go':
       return go();
@@ -115,9 +167,14 @@ function getLangExtension(lang) {
     case 'json':
       return json();
     case 'markdown':
+    case 'mdx':
       return markdown();
     case 'csharp':
+    case 'terraform':
+    case 'nix':
       return StreamLanguage.define(csharp);
+    case 'objc':
+      return StreamLanguage.define(objectiveC);
     case 'kotlin':
       return StreamLanguage.define(kotlin);
     case 'scala':
@@ -125,10 +182,14 @@ function getLangExtension(lang) {
     case 'dart':
       return StreamLanguage.define(dart);
     case 'ruby':
+    case 'elixir':
+    case 'crystal':
       return StreamLanguage.define(ruby);
     case 'swift':
       return StreamLanguage.define(swift);
     case 'bash':
+    case 'makefile':
+    case 'nim':
       return StreamLanguage.define(shell);
     case 'powershell':
       return StreamLanguage.define(powerShell);
@@ -139,8 +200,10 @@ function getLangExtension(lang) {
     case 'perl':
       return StreamLanguage.define(perl);
     case 'haskell':
+    case 'elm':
       return StreamLanguage.define(haskell);
     case 'erlang':
+    case 'prolog':
       return StreamLanguage.define(erlang);
     case 'julia':
       return StreamLanguage.define(julia);
@@ -151,6 +214,7 @@ function getLangExtension(lang) {
     case 'asm':
       return StreamLanguage.define(gas);
     case 'pascal':
+    case 'ada':
       return StreamLanguage.define(pascal);
     case 'fortran':
       return StreamLanguage.define(fortran);
@@ -162,6 +226,50 @@ function getLangExtension(lang) {
       return StreamLanguage.define(nginx);
     case 'latex':
       return StreamLanguage.define(stex);
+    case 'd':
+      return StreamLanguage.define(dLang);
+    case 'cobol':
+      return StreamLanguage.define(cobol);
+    case 'lisp':
+      return StreamLanguage.define(commonLisp);
+    case 'scheme':
+    case 'racket':
+      return StreamLanguage.define(scheme);
+    case 'haxe':
+      return StreamLanguage.define(haxe);
+    case 'systemverilog':
+      return StreamLanguage.define(verilog);
+    case 'vhdl':
+      return StreamLanguage.define(vhdl);
+    case 'forth':
+      return StreamLanguage.define(forth);
+    case 'cypher':
+      return StreamLanguage.define(cypher);
+    case 'sparql':
+      return StreamLanguage.define(sparql);
+    case 'ini':
+    case 'dotenv':
+      return StreamLanguage.define(properties);
+    case 'http':
+      return StreamLanguage.define(http);
+    case 'cmake':
+      return StreamLanguage.define(cmake);
+    case 'tcl':
+      return StreamLanguage.define(tcl);
+    case 'vb':
+      return StreamLanguage.define(vb);
+    case 'gherkin':
+      return StreamLanguage.define(gherkin);
+    case 'smalltalk':
+      return StreamLanguage.define(smalltalk);
+    case 'diff':
+      return StreamLanguage.define(diff);
+    case 'csv':
+      return StreamLanguage.define(spreadsheet);
+    case 'fsharp':
+      return StreamLanguage.define(fSharp);
+    case 'ocaml':
+      return StreamLanguage.define(oCaml);
     default:
       return [];
   }
