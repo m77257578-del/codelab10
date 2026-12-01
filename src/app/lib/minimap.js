@@ -17,27 +17,53 @@ const KEYWORD_SET = new Set([
   'JOIN', 'ORDER', 'GROUP', 'LIMIT', 'AS', 'IN', 'AND', 'OR', 'NOT',
 ]);
 
-export function getMinimapPalette(theme = 'dark') {
+export function getMinimapPalette(theme = 'dark', customTheme = null) {
+  if (customTheme && customTheme.id !== 'default' && customTheme.tokens) {
+    const t = customTheme.tokens;
+    return {
+      bg: customTheme.bg || '#1e1e1e',
+      border: customTheme.gutterFg || '#2b2b2b',
+      shadowStart: 'rgba(0, 0, 0, 0.42)',
+      shadowEnd: 'rgba(0, 0, 0, 0)',
+      sliderBg: 'rgba(255, 255, 255, 0.08)',
+      sliderHoverBg: 'rgba(255, 255, 255, 0.15)',
+      sliderBorder: customTheme.accent || '#38bdf8',
+      activeLine: customTheme.activeLine || 'rgba(255, 255, 255, 0.08)',
+      activeAccent: customTheme.accent || '#38bdf8',
+      indentGuide: 'rgba(148, 163, 184, 0.12)',
+      comment: t.comment || '#6b7280',
+      keyword: t.keyword || '#c084fc',
+      tag: t.tag || '#60a5fa',
+      string: t.string || '#f59e0b',
+      func: t.fn || '#fde047',
+      number: t.number || '#34d399',
+      operator: t.operator || '#94a3b8',
+      text: customTheme.fg || '#e2e8f0',
+      error: t.invalid || '#f44747',
+      warning: '#eab308',
+    };
+  }
+
   if (theme === 'light') {
     return {
-      bg: '#ffffff',
+      bg: '#f8fafc',
       border: '#e2e8f0',
       shadowStart: 'rgba(15, 23, 42, 0.08)',
       shadowEnd: 'rgba(15, 23, 42, 0)',
-      sliderBg: 'rgba(14, 165, 233, 0.12)',
-      sliderHoverBg: 'rgba(14, 165, 233, 0.22)',
-      sliderBorder: 'rgba(2, 132, 199, 0.35)',
-      activeLine: 'rgba(14, 165, 233, 0.12)',
+      sliderBg: 'rgba(14, 165, 233, 0.11)',
+      sliderHoverBg: 'rgba(14, 165, 233, 0.2)',
+      sliderBorder: 'rgba(2, 132, 199, 0.42)',
+      activeLine: 'rgba(14, 165, 233, 0.1)',
       activeAccent: '#0284c7',
       indentGuide: 'rgba(148, 163, 184, 0.18)',
-      comment: 'rgba(22, 163, 74, 0.65)',
-      keyword: 'rgba(147, 51, 234, 0.78)',
-      tag: 'rgba(185, 28, 28, 0.76)',
-      string: 'rgba(194, 65, 12, 0.74)',
-      func: 'rgba(161, 98, 7, 0.80)',
-      number: 'rgba(5, 150, 105, 0.78)',
-      operator: 'rgba(100, 116, 139, 0.58)',
-      text: 'rgba(30, 58, 138, 0.68)',
+      comment: '#16a34a',
+      keyword: '#9333ea',
+      tag: '#b91c1c',
+      string: '#c2410c',
+      func: '#a16207',
+      number: '#059669',
+      operator: '#475569',
+      text: '#1e293b',
       error: '#dc2626',
       warning: '#d97706',
     };
@@ -47,20 +73,20 @@ export function getMinimapPalette(theme = 'dark') {
     border: '#2b2b2b',
     shadowStart: 'rgba(0, 0, 0, 0.38)',
     shadowEnd: 'rgba(0, 0, 0, 0)',
-    sliderBg: 'rgba(56, 189, 248, 0.14)',
-    sliderHoverBg: 'rgba(56, 189, 248, 0.25)',
-    sliderBorder: 'rgba(56, 189, 248, 0.38)',
-    activeLine: 'rgba(56, 189, 248, 0.12)',
+    sliderBg: 'rgba(56, 189, 248, 0.12)',
+    sliderHoverBg: 'rgba(56, 189, 248, 0.22)',
+    sliderBorder: 'rgba(56, 189, 248, 0.42)',
+    activeLine: 'rgba(56, 189, 248, 0.1)',
     activeAccent: '#38bdf8',
     indentGuide: 'rgba(148, 163, 184, 0.10)',
-    comment: 'rgba(106, 153, 85, 0.78)',
-    keyword: 'rgba(197, 134, 192, 0.85)',
-    tag: 'rgba(86, 156, 214, 0.86)',
-    string: 'rgba(206, 145, 120, 0.84)',
-    func: 'rgba(220, 220, 170, 0.86)',
-    number: 'rgba(181, 206, 168, 0.84)',
-    operator: 'rgba(148, 163, 184, 0.55)',
-    text: 'rgba(156, 220, 254, 0.72)',
+    comment: '#6a9955',
+    keyword: '#c586c0',
+    tag: '#569cd6',
+    string: '#ce9178',
+    func: '#dcdcaa',
+    number: '#b5cea8',
+    operator: '#94a3b8',
+    text: '#d4d4d4',
     error: '#f44747',
     warning: '#cca700',
   };
@@ -98,13 +124,21 @@ export function computeLineSegments(lineText, maxCols = 64) {
   return segments;
 }
 
-export function tokenizeMinimapLine(lineText = '', maxCols = 72) {
+export function tokenizeMinimapLine(lineText = '', maxCols = 84) {
   if (!lineText || !lineText.trim()) return [];
   const expanded = String(lineText).replace(/\t/g, '  ').slice(0, maxCols);
   if (COMMENT_RE.test(expanded)) {
     const trimmedStart = expanded.search(/\S/);
+    const cleanText = expanded.trimEnd();
     return trimmedStart >= 0
-      ? [{ start: trimmedStart, length: expanded.trimEnd().length - trimmedStart, tone: 'comment' }]
+      ? [
+          {
+            start: trimmedStart,
+            length: cleanText.length - trimmedStart,
+            tone: 'comment',
+            text: cleanText.slice(trimmedStart),
+          },
+        ]
       : [];
   }
 
@@ -130,7 +164,7 @@ export function tokenizeMinimapLine(lineText = '', maxCols = 72) {
     } else {
       tone = 'operator';
     }
-    tokens.push({ start, length, tone });
+    tokens.push({ start, length, tone, text: raw });
   }
   return tokens;
 }
@@ -140,40 +174,69 @@ export function computeMinimapLayout({
   firstVisibleLine = 1,
   lastVisibleLine = 1,
   canvasHeight = 300,
-  lineStepPx = 3,
+  lineStepPx = 5.5,
 }) {
   const safeTotal = Math.max(1, totalLines);
   const safeHeight = Math.max(40, canvasHeight);
   const naturalHeight = safeTotal * lineStepPx;
   const fitsInViewport = naturalHeight <= safeHeight;
-  const contentHeight = fitsInViewport ? naturalHeight : safeHeight;
-  const scaleY = fitsInViewport ? lineStepPx : safeHeight / safeTotal;
 
   const clampedFirst = Math.min(Math.max(1, firstVisibleLine), safeTotal);
   const clampedLast = Math.min(Math.max(clampedFirst, lastVisibleLine), safeTotal);
   const visibleSpan = Math.max(1, clampedLast - clampedFirst + 1);
 
-  const rawTop = (clampedFirst - 1) * scaleY;
-  const rawSliderHeight = visibleSpan * scaleY;
+  if (fitsInViewport) {
+    const contentHeight = naturalHeight;
+    const scaleY = lineStepPx;
+    const rawTop = (clampedFirst - 1) * scaleY;
+    const rawSliderHeight = visibleSpan * scaleY;
+    const sliderHeight = Math.min(safeHeight, Math.max(20, Math.round(rawSliderHeight)));
+    const maxSliderTop = Math.max(0, contentHeight - sliderHeight);
+    const sliderTop = Math.min(maxSliderTop, Math.max(0, Math.round(rawTop)));
+    return {
+      totalLines: safeTotal,
+      contentHeight,
+      naturalHeight,
+      scrollOffsetPx: 0,
+      scaleY,
+      sliderTop,
+      sliderHeight,
+      fitsInViewport: true,
+    };
+  }
+
+  // Sliding real-text minimap for long files (matches VS Code behavior so code characters stay readable!)
+  const maxScrollLines = Math.max(1, safeTotal - visibleSpan);
+  const scrollRatio = Math.min(1, Math.max(0, (clampedFirst - 1) / maxScrollLines));
+  const maxMinimapScrollPx = Math.max(0, naturalHeight - safeHeight);
+  const scrollOffsetPx = scrollRatio * maxMinimapScrollPx;
+
   const sliderHeight = Math.min(
-    safeHeight,
-    Math.max(18, Math.round(rawSliderHeight))
+    Math.round(safeHeight * 0.55),
+    Math.max(22, Math.round(visibleSpan * lineStepPx))
   );
-  const maxSliderTop = Math.max(0, contentHeight - sliderHeight);
-  const sliderTop = Math.min(maxSliderTop, Math.max(0, Math.round(rawTop)));
+  const maxSliderTop = Math.max(0, safeHeight - sliderHeight);
+  const sliderTop = Math.round(scrollRatio * maxSliderTop);
 
   return {
     totalLines: safeTotal,
-    contentHeight,
-    scaleY,
+    contentHeight: safeHeight,
+    naturalHeight,
+    scrollOffsetPx,
+    scaleY: lineStepPx,
     sliderTop,
     sliderHeight,
-    fitsInViewport,
+    fitsInViewport: false,
   };
 }
 
-export function yToScrollRatio({ y, contentHeight, sliderHeight }) {
+export function yToScrollRatio({ y, contentHeight, sliderHeight, fitsInViewport = true }) {
   const safeContent = Math.max(1, contentHeight);
+  if (!fitsInViewport) {
+    const track = Math.max(1, safeContent - sliderHeight);
+    const centered = y - sliderHeight / 2;
+    return Math.min(1, Math.max(0, centered / track));
+  }
   const effectiveTrack = Math.max(1, safeContent - Math.min(sliderHeight, safeContent * 0.85));
   const centeredY = y - sliderHeight / 2;
   if (safeContent <= sliderHeight) {

@@ -866,7 +866,7 @@ export default function FileExplorer({
         </form>
       )}
 
-      <div className="flex-1 overflow-auto p-2 space-y-0.5">
+      <div className="flex-1 overflow-auto sidebar-scroll p-2 space-y-0.5">
         {extractingZip && (
           <div className="mb-2 px-2.5 py-2 rounded-md bg-sky-500/10 border border-sky-500/30 text-[11px] text-sky-600 dark:text-sky-300 text-center">
             {t('extractingZip')}

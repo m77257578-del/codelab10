@@ -1,17 +1,23 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Award,
   CheckCircle2,
-  Code2,
-  FileCode2,
+  Eye,
   FolderGit2,
+  MonitorPlay,
   Play,
+  RefreshCw,
   Send,
+  Sparkles,
   XCircle,
 } from 'lucide-react';
 import { getCapstoneProjects, gradeCapstoneSubmission } from '../lib/capstoneProjects';
+import {
+  buildCapstoneExpectedPreviewHtml,
+  buildCapstoneUserPreviewHtml,
+} from '../lib/capstonePreviewBuilder';
 
 export default function CapstoneProjectsView({
   langId,
@@ -25,14 +31,87 @@ export default function CapstoneProjectsView({
   const isEn = locale === 'en';
   const projects = useMemo(() => getCapstoneProjects(langId, locale), [langId, locale]);
   const [liveResults, setLiveResults] = useState({});
+  // Per-project preview mode: 'expected' (final target preview) | 'mine' (user's live rendered result)
+  const [previewTabByProj, setPreviewTabByProj] = useState({});
+  const [userPreviewHtmlByProj, setUserPreviewHtmlByProj] = useState({});
+  const [loadingUserPreview, setLoadingUserPreview] = useState({});
 
-  const handleFetchAndGrade = (project) => {
+  const refreshUserPreview = useCallback(
+    async (project, overrideFiles = null) => {
+      const pid = project.id;
+      setLoadingUserPreview((prev) => ({ ...prev, [pid]: true }));
+      try {
+        const savedSub = capstoneSubmissions?.[pid];
+        const sourceFiles =
+          overrideFiles ||
+          (Object.keys(workspaceFiles || {}).some((fn) =>
+            (project.starterFiles || []).includes(fn) &&
+            typeof workspaceFiles[fn] === 'string' &&
+            workspaceFiles[fn].trim().length > 0
+          )
+            ? workspaceFiles
+            : savedSub?.submittedFiles || workspaceFiles);
+        const html = await buildCapstoneUserPreviewHtml(project, sourceFiles, locale);
+        setUserPreviewHtmlByProj((prev) => ({ ...prev, [pid]: html }));
+      } finally {
+        setLoadingUserPreview((prev) => ({ ...prev, [pid]: false }));
+      }
+    },
+    [capstoneSubmissions, locale, workspaceFiles]
+  );
+
+  // Auto-generate user live result preview when opening or switching language if user has written code
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      for (const proj of projects) {
+        if (!active) break;
+        const savedSub = capstoneSubmissions?.[proj.id];
+        const hasLiveFiles = (proj.starterFiles || []).some(
+          (fn) => typeof workspaceFiles?.[fn] === 'string' && workspaceFiles[fn].trim().length > 0
+        );
+        if (hasLiveFiles || savedSub?.submittedFiles) {
+          await refreshUserPreview(proj);
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [projects, langId, locale, capstoneSubmissions, workspaceFiles, refreshUserPreview]);
+
+  const handleFetchAndGrade = async (project) => {
     const res = gradeCapstoneSubmission(project, workspaceFiles, locale);
     setLiveResults((prev) => ({ ...prev, [project.id]: res }));
     if (res.totalChars > 0 && onSaveCapstoneSubmission) {
       onSaveCapstoneSubmission(project, res);
     }
+    setPreviewTabByProj((prev) => ({ ...prev, [project.id]: 'mine' }));
+    await refreshUserPreview(project, workspaceFiles);
   };
+
+  const expectedHtmlByProj = useMemo(() => {
+    const map = {};
+    for (const proj of projects) {
+      map[proj.id] = buildCapstoneExpectedPreviewHtml(proj, locale);
+    }
+    return map;
+  }, [projects, locale]);
+
+  const loadingPreviewHtml = useMemo(() => {
+    const dir = isEn ? 'ltr' : 'rtl';
+    const msg = isEn ? 'Running your project to render final output…' : 'جاري تشغيل مشروعك وعرض النتيجة النهائية…';
+    return `<!DOCTYPE html><html dir="${dir}"><head><meta charset="UTF-8"><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1120;color:#94a3b8;font-family:system-ui,sans-serif;font-size:12.5px}</style></head><body><div>${msg}</div></body></html>`;
+  }, [isEn]);
+
+  const emptyMineHtml = useMemo(() => {
+    const dir = isEn ? 'ltr' : 'rtl';
+    const title = isEn ? 'No project output yet' : 'لا توجد نتيجة معاينة لمشروعك بعد';
+    const sub = isEn
+      ? 'Write your code in the Real IDE first, then return here to see your final rendered result.'
+      : 'اكتب مشروعك في المحرر الحقيقي أولاً، وستظهر هنا النتيجة النهائية لمعاينة عملك بدون عرض الأكواد.';
+    return `<!DOCTYPE html><html dir="${dir}"><head><meta charset="UTF-8"><style>body{margin:0;padding:20px;min-height:100vh;display:grid;place-items:center;background:#0b1120;color:#e2e8f0;font-family:system-ui,sans-serif}.empty{max-width:480px;padding:18px;border-radius:12px;background:#111827;border:1px dashed #334155;text-align:center}h3{margin:0 0 6px;font-size:13.5px;color:#f8fafc}p{margin:0;font-size:12px;color:#94a3b8;line-height:1.6}</style></head><body><div class="empty"><h3>${title}</h3><p>${sub}</p></div></body></html>`;
+  }, [isEn]);
 
   return (
     <div className="space-y-4">
@@ -48,23 +127,37 @@ export default function CapstoneProjectsView({
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
             {isEn
-              ? 'Click "Start in Real IDE" to open clean empty target files in the main CodeLab editor. When finished, return and click "Fetch & Grade Real IDE Files" to import and validate your live code.'
-              : 'اضغط «ابدأ في المحرر الحقيقي» لإنشاء ملفات المشروع فارغة داخل المحرر الرئيسي، وعندما تنتهي من برمجتها عد هنا واضغط «جلب وتسليم ملفات المحرر الحقيقي» لسحب ملفاتك وتقييمها وحفظها في قاعدة البيانات المحلية.'}
+              ? 'Preview the final expected visual/output result directly below without seeing any source code. Build your project in the Real IDE, then return to view your live output preview and submit.'
+              : 'شاهد النتيجة النهائية للمشروع عبر المعاينة الحية أدناه بدون إظهار أي أكواد، ثم نفّذ المشروع في المحرر الحقيقي وعد هنا لمعاينة نتيجتك النهائية وتسليم المشروع.'}
           </p>
         </div>
       </div>
 
-      <div className="space-y-4">
+      <div className="space-y-5">
         {projects.map((project) => {
           const savedSub = capstoneSubmissions?.[project.id] || null;
           const result = liveResults[project.id] || savedSub;
           const isPassed = Boolean(result?.passed);
 
+          const hasUserWork =
+            (project.starterFiles || []).some(
+              (fn) => typeof workspaceFiles?.[fn] === 'string' && workspaceFiles[fn].trim().length > 0
+            ) || Boolean(savedSub?.submittedFiles && Object.keys(savedSub.submittedFiles).length > 0);
+
+          const activePreviewTab =
+            previewTabByProj[project.id] || (hasUserWork ? 'mine' : 'expected');
+
+          const expectedHtml = expectedHtmlByProj[project.id] || '';
+          const userHtml = userPreviewHtmlByProj[project.id];
+          const resolvedMineHtml = loadingUserPreview[project.id] && !userHtml
+            ? loadingPreviewHtml
+            : userHtml || emptyMineHtml;
+
           return (
             <div
               key={project.id}
               data-testid={`capstone-card-${project.index}`}
-              className={`rounded-2xl border p-4 sm:p-5 space-y-3.5 transition-colors ${
+              className={`rounded-2xl border p-4 sm:p-5 space-y-4 transition-colors ${
                 isPassed
                   ? 'border-emerald-500/40 bg-emerald-500/5'
                   : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60'
@@ -110,37 +203,88 @@ export default function CapstoneProjectsView({
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm transition-colors"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>{isEn ? 'Fetch & Grade Real IDE Files' : 'جلب وتسليم ملفات المحرر الحقيقي'}</span>
+                    <span>{isEn ? 'Preview & Grade My Result' : 'معاينة وتقييم نتيجتي النهائية'}</span>
                   </button>
                 </div>
               </div>
 
-              {/* Target Real IDE Files */}
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="text-slate-500 dark:text-slate-400 font-semibold">
-                  {isEn ? 'Real IDE Files:' : 'ملفات المشروع في المحرر:'}
-                </span>
-                {project.starterFiles.map((fname) => {
-                  const hasContent = typeof workspaceFiles[fname] === 'string' && workspaceFiles[fname].trim().length > 0;
-                  return (
-                    <span
-                      key={fname}
-                      dir="ltr"
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border font-mono text-[11px] ${
-                        hasContent
-                          ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                          : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+              {/* Live Final Result Preview Panel (Zero Source Code Displayed) */}
+              <div
+                data-testid={`capstone-preview-panel-${project.index}`}
+                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0b1120] overflow-hidden shadow-sm"
+              >
+                <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900/90 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <MonitorPlay className="w-4 h-4 text-sky-500" />
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                      {isEn ? 'Final Result Preview' : 'معاينة النتيجة النهائية'}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      data-testid={`capstone-preview-expected-${project.index}`}
+                      onClick={() =>
+                        setPreviewTabByProj((prev) => ({ ...prev, [project.id]: 'expected' }))
+                      }
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                        activePreviewTab === 'expected'
+                          ? 'bg-violet-600 text-white shadow-sm'
+                          : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-violet-400'
                       }`}
                     >
-                      <FileCode2 className="w-3 h-3" />
-                      <span>{fname}</span>
-                      {hasContent && <span className="text-[10px]">({workspaceFiles[fname].trim().length}c)</span>}
-                    </span>
-                  );
-                })}
+                      <Sparkles className="w-3 h-3" />
+                      <span>{isEn ? 'Expected Final Result' : 'النتيجة النهائية المطلوبة'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-testid={`capstone-preview-mine-${project.index}`}
+                      onClick={async () => {
+                        setPreviewTabByProj((prev) => ({ ...prev, [project.id]: 'mine' }));
+                        await refreshUserPreview(project);
+                      }}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                        activePreviewTab === 'mine'
+                          ? 'bg-emerald-600 text-white shadow-sm'
+                          : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                      }`}
+                    >
+                      <Eye className="w-3 h-3" />
+                      <span>{isEn ? 'My Live Output' : 'معاينة ناتج مشروعي'}</span>
+                    </button>
+
+                    {activePreviewTab === 'mine' && (
+                      <button
+                        type="button"
+                        onClick={() => refreshUserPreview(project)}
+                        className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-sky-500"
+                        title={isEn ? 'Refresh live output' : 'تحديث المعاينة'}
+                      >
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 ${loadingUserPreview[project.id] ? 'animate-spin' : ''}`}
+                        />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="relative bg-slate-950">
+                  <iframe
+                    title={`${project.title} Preview`}
+                    sandbox="allow-scripts"
+                    srcDoc={
+                      activePreviewTab === 'mine'
+                        ? resolvedMineHtml
+                        : expectedHtml
+                    }
+                    className="w-full h-64 sm:h-72 border-0 bg-white dark:bg-[#0b1120]"
+                  />
+                </div>
               </div>
 
-              {/* Requirements Checklist */}
+              {/* Requirements Checklist (Pure functional goals without code spoilers) */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                 {project.requirements.map((req) => {
                   const reqRes = result?.requirementResults?.find((r) => r.id === req.id);
@@ -162,7 +306,7 @@ export default function CapstoneProjectsView({
                           <XCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
                         )
                       ) : (
-                        <Code2 className="w-4 h-4 text-sky-500 shrink-0 mt-0.5" />
+                        <CheckCircle2 className="w-4 h-4 text-sky-500/60 shrink-0 mt-0.5" />
                       )}
                       <span>{isEn ? req.en : req.ar}</span>
                     </div>
@@ -170,38 +314,19 @@ export default function CapstoneProjectsView({
                 })}
               </div>
 
-              {/* Feedback & Saved Snapshot */}
+              {/* Outcome Feedback */}
               {result && (
                 <div
-                  className={`rounded-xl border p-3 space-y-2 ${
+                  className={`rounded-xl border p-3 flex flex-wrap items-center justify-between gap-2 text-xs font-bold ${
                     result.passed
-                      ? 'border-emerald-500/40 bg-emerald-500/10'
-                      : 'border-amber-500/40 bg-amber-500/10'
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                      : 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300'
                   }`}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
-                    <span className={result.passed ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'}>
-                      {result.feedback}
-                    </span>
-                    <span className="font-mono px-2 py-0.5 rounded bg-white/80 dark:bg-slate-900/80 text-slate-800 dark:text-slate-100">
-                      {result.score}%
-                    </span>
-                  </div>
-
-                  {result.submittedFiles && Object.keys(result.submittedFiles).length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-slate-600 dark:text-slate-300">
-                      <span>{isEn ? 'Captured Files:' : 'الملفات المرفقة:'}</span>
-                      {Object.entries(result.submittedFiles).map(([fn, code]) => (
-                        <span
-                          key={fn}
-                          dir="ltr"
-                          className="px-2 py-0.5 rounded bg-white/70 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
-                        >
-                          {fn} ({String(code).length} chars)
-                        </span>
-                      ))}
-                    </div>
-                  )}
+                  <span>{result.feedback}</span>
+                  <span className="font-mono px-2 py-0.5 rounded bg-white/80 dark:bg-slate-900/80 text-slate-800 dark:text-slate-100">
+                    {result.score}%
+                  </span>
                 </div>
               )}
             </div>

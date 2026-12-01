@@ -119,6 +119,9 @@ export async function saveLanguageProgress(langId, langRecord, metaPatch = null)
   };
   const nextLangRecord = {
     completedLevels: Array.isArray(langRecord?.completedLevels) ? langRecord.completedLevels : [],
+    quickPassedLevels: Array.isArray(langRecord?.quickPassedLevels) ? langRecord.quickPassedLevels : [],
+    explanationViewedLevels: Array.isArray(langRecord?.explanationViewedLevels) ? langRecord.explanationViewedLevels : [],
+    quickTestFailedLevels: Array.isArray(langRecord?.quickTestFailedLevels) ? langRecord.quickTestFailedLevels : [],
     drafts: langRecord?.drafts && typeof langRecord.drafts === 'object' ? langRecord.drafts : {},
     scores: langRecord?.scores && typeof langRecord.scores === 'object' ? langRecord.scores : {},
     exerciseStates:

@@ -10,75 +10,10 @@ import {
   buildCumulativeExam,
   gradeSingleDrill,
   gradeFullLevelEngine,
+  gradeQuickBlindTestEngine,
 } from './curriculumEngine';
 
-// Explicit flagship counts (all strict multiples of 6: 5 unique lessons + 1 cumulative exam per unit)
-// 360 levels = 300 unique zero-repetition lessons + 60 cumulative exams
-const EXPLICIT_GENERAL_COUNTS = {
-  python: 360,
-  js: 360,
-  ts: 360,
-  cpp: 360,
-  java: 360,
-  rust: 360,
-  csharp: 360,
-  go: 360,
-  c: 360,
-  php: 360,
-  kotlin: 360,
-  swift: 360,
-  dart: 360,
-  ruby: 360,
-  scala: 360,
-  jsx: 360,
-  tsx: 360,
-  nextjs: 360,
-  pytorch: 360,
-  tensorflow: 360,
-  solidity: 360,
-  flutter: 360,
-  reactnative: 360,
-  nestjs: 360,
-  django: 360,
-  fastapi: 360,
-  haskell: 360,
-  elixir: 360,
-  bash: 300,
-  powershell: 300,
-  clojure: 300,
-  r: 300,
-  julia: 300,
-  zig: 300,
-  mojo: 300,
-  express: 300,
-  hono: 300,
-  deno: 300,
-  bun: 300,
-  trpc: 300,
-  prisma: 300,
-  drizzle: 300,
-  graphql: 300,
-  playwright: 300,
-  vitest: 300,
-  jest: 300,
-  qsharp: 240,
-  apex: 300,
-  abap: 240,
-  apl: 240,
-};
-
-const CATEGORY_GENERAL_LEVELS = {
-  systems: 300,
-  ai: 300,
-  web: 240,
-  scripting: 240,
-  mobile: 240,
-  web3: 240,
-  cloud: 180,
-  data: 180,
-};
-
-const DOMAIN_FAMILIES_100 = new Set(['sql', 'markup', 'style', 'yaml', 'json', 'dockerfile', 'hcl', 'doc']);
+const DOMAIN_FAMILIES_100 = new Set(['sql', 'style', 'yaml', 'json', 'dockerfile', 'hcl', 'doc']);
 
 // Determine the authentic syntax family for any of the 300 languages
 export function getLangSyntaxFamily(langId = 'js') {
@@ -113,21 +48,18 @@ export function getLanguageLevelCount(langId = 'js') {
   const id = String(langId || 'js').toLowerCase();
   const family = getLangSyntaxFamily(id);
 
-  // Domain-specific tracks have 100 unique domain lessons + 20 cumulative exams = 120 levels
+  // Domain-specific tracks: 100 unique domain lessons + 20 cumulative exams = 120 levels
   if (DOMAIN_FAMILIES_100.has(family)) {
     return 120;
   }
 
-  if (EXPLICIT_GENERAL_COUNTS[id]) return EXPLICIT_GENERAL_COUNTS[id];
+  // Markup family has 118 unique concepts -> 115 unique lessons + 23 cumulative exams = 138 levels
+  if (family === 'markup') {
+    return 138;
+  }
 
-  const meta = getLangMeta(id);
-  const base = CATEGORY_GENERAL_LEVELS[meta?.category] || 240;
-  // Deterministic 6-step spread (180..300 -> 150..250 unique lessons + exams)
-  let hash = 0;
-  for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) % 3;
-  const steps = [180, 240, 300];
-  if (base >= 300) return 300;
-  return steps[(hash + (base === 240 ? 1 : 0)) % steps.length];
+  // Every general-purpose language gets the complete 360-level track (300 unique lessons + 60 cumulative exams)
+  return 360;
 }
 
 // Strict sequential lock helpers
@@ -181,6 +113,53 @@ export function getCurriculumLevel(langId = 'js', levelNumber = 1, locale = 'ar'
   return buildConceptLessonForFamily(family, langId, lv, totalLevels, concept, locale);
 }
 
+export function getAllCurriculumLevelSummaries(langId = 'js', locale = 'ar') {
+  const isEn = locale === 'en';
+  const totalLevels = getLanguageLevelCount(langId);
+  const family = getLangSyntaxFamily(langId);
+  const conceptBank = getConceptBankForFamily(family);
+  const labels = TIER_LABELS[isEn ? 'en' : 'ar'];
+  const list = [];
+
+  for (let lv = 1; lv <= totalLevels; lv++) {
+    if (lv % 6 === 0) {
+      const examNumber = Math.floor(lv / 6);
+      const fromLv = lv - 5;
+      const toLv = lv - 1;
+      const lastLessonIdx = toLv - Math.floor((toLv - 1) / 6) - 1;
+      const lastConcept = conceptBank[Math.max(0, Math.min(conceptBank.length - 1, lastLessonIdx))];
+      const tier = lastConcept?.tier || 'intermediate';
+      list.push({
+        levelNumber: lv,
+        isExam: true,
+        examNumber,
+        tier,
+        tierLabel: labels[tier] || labels.intermediate,
+        syntaxTag: isEn ? `Unit ${examNumber} Checkpoint` : `اختبار الوحدة ${examNumber}`,
+        title: isEn
+          ? `Cumulative Exam #${examNumber} (Levels ${fromLv}–${toLv})`
+          : `الاختبار التراكمي #${examNumber} (المستويات ${fromLv}–${toLv})`,
+      });
+    } else {
+      const lessonIdx = lv - Math.floor((lv - 1) / 6) - 1;
+      const concept = conceptBank[Math.max(0, Math.min(conceptBank.length - 1, lessonIdx))];
+      const tier = concept?.tier || 'intermediate';
+      list.push({
+        levelNumber: lv,
+        isExam: false,
+        examNumber: null,
+        tier,
+        tierLabel: labels[tier] || labels.intermediate,
+        syntaxTag: concept?.syntaxTag || '',
+        title: isEn
+          ? `Level ${lv}: ${concept?.en || ''}`
+          : `المستوى ${lv}: ${concept?.ar || ''}`,
+      });
+    }
+  }
+  return list;
+}
+
 export function getCurriculumSummary(langId = 'js', locale = 'ar') {
   const totalLevels = getLanguageLevelCount(langId);
   const totalExams = Math.floor(totalLevels / 6);
@@ -213,4 +192,8 @@ export function gradeLevelAnswer(langId, level, userCode = '', locale = 'ar') {
 
 export function gradeFullLevel(langId, level, submission = {}, locale = 'ar') {
   return gradeFullLevelEngine(langId, level, submission, locale, diagnose);
+}
+
+export function gradeQuickBlindTest(langId, level, submission = {}, locale = 'ar') {
+  return gradeQuickBlindTestEngine(langId, level, submission, locale);
 }

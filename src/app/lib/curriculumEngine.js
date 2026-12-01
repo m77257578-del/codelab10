@@ -1142,3 +1142,79 @@ export function gradeFullLevelEngine(langId, level, submission = {}, locale = 'a
     feedback,
   };
 }
+
+export function gradeQuickBlindTestEngine(langId, level, submission = {}, locale = 'ar') {
+  const isEn = locale === 'en';
+  const mcqList = level?.mcq || [];
+  const tfList = level?.tf || [];
+  const mcqAnswers = submission?.mcqAnswers || {};
+  const tfAnswers = submission?.tfAnswers || {};
+
+  let mcqCorrect = 0;
+  let unanswered = 0;
+
+  const mcqDetails = mcqList.map((q) => {
+    const picked = mcqAnswers[q.id];
+    const answered = typeof picked === 'number';
+    if (!answered) unanswered += 1;
+    const ok = answered && picked === q.correctIndex;
+    if (ok) mcqCorrect += 1;
+    return {
+      id: q.id,
+      answered,
+      correct: ok,
+      correctIndex: q.correctIndex,
+      explanation: q.explanation,
+    };
+  });
+
+  let tfCorrect = 0;
+  const tfDetails = tfList.map((q) => {
+    const picked = tfAnswers[q.id];
+    const answered = typeof picked === 'boolean';
+    if (!answered) unanswered += 1;
+    const ok = answered && picked === q.correctAnswer;
+    if (ok) tfCorrect += 1;
+    return {
+      id: q.id,
+      answered,
+      correct: ok,
+      correctAnswer: q.correctAnswer,
+      explanation: q.explanation,
+    };
+  });
+
+  const totalQuestions = mcqList.length + tfList.length;
+  const totalCorrect = mcqCorrect + tfCorrect;
+  const score = totalQuestions ? Math.round((totalCorrect / totalQuestions) * 100) : 100;
+  const requiredCorrect =
+    totalQuestions <= 6
+      ? Math.max(1, totalQuestions - 1)
+      : Math.ceil(totalQuestions * 0.85);
+  const passed = unanswered === 0 && totalCorrect >= requiredCorrect;
+
+  const feedback = passed
+    ? (isEn
+      ? `Quick Blind Test Passed (${totalCorrect}/${totalQuestions} · ${score}%)! Next level is now unlocked.`
+      : `ممتاز! اجتزت الاختبار السريع بدون شرح (${totalCorrect} من ${totalQuestions} · ${score}%) وتم فتح المستوى التالي مباشرة.`)
+    : (isEn
+      ? `Quick Test Not Passed (${totalCorrect}/${totalQuestions} · ${score}%). Study the full explanation and complete all exercises to unlock the next level.`
+      : `لم تجتز الاختبار السريع (${totalCorrect} من ${totalQuestions} · ${score}%). اقرأ الشرح الآن وأكمل التدريبات الكاملة لفتح المستوى التالي.`);
+
+  return {
+    passed,
+    score,
+    totalCorrect,
+    totalQuestions,
+    requiredCorrect,
+    unanswered,
+    mcqCorrect,
+    mcqTotal: mcqList.length,
+    tfCorrect,
+    tfTotal: tfList.length,
+    mcqDetails,
+    tfDetails,
+    feedback,
+  };
+}
+

@@ -39,6 +39,10 @@ export default function EditorGroupPane({
   tabSize,
   wordWrap,
   showMinimap = true,
+  editorThemeId = 'default',
+  installedExtensions = {},
+  enableFlashcards = true,
+  onSaveFlashcard,
   typingFullMobile,
   onFocusGroup,
   onSelectTab,
@@ -281,6 +285,10 @@ export default function EditorGroupPane({
               tabSize={tabSize}
               wordWrap={wordWrap}
               showMinimap={showMinimap}
+              editorThemeId={editorThemeId}
+              installedExtensions={installedExtensions}
+              enableFlashcards={enableFlashcards}
+              onSaveFlashcard={onSaveFlashcard}
               onCursorChange={(c) => onCursorChange(group.id, c)}
               onFocusChange={(focused) => onEditorFocusChange(group.id, focused)}
               editorRefOut={localEditorRef}

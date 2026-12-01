@@ -7,11 +7,16 @@ import {
   tokenizeMinimapLine,
   yToScrollRatio,
 } from '../lib/minimap';
+import { EDITOR_THEMES } from '../lib/marketplaceCatalog';
 import { useI18n } from '../lib/LocaleContext';
+
+const LINE_STEP_PX = 5.5;
+const MAX_COLS = 72;
 
 export default function CodeMinimap({
   code,
   theme,
+  editorThemeId = 'default',
   viewport,
   activeLine = 1,
   diagnostics = [],
@@ -21,7 +26,7 @@ export default function CodeMinimap({
   const { t } = useI18n();
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
-  const [size, setSize] = useState({ width: 90, height: 320 });
+  const [size, setSize] = useState({ width: 112, height: 320 });
   const [hovered, setHovered] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [hoverInfo, setHoverInfo] = useState(null);
@@ -32,14 +37,18 @@ export default function CodeMinimap({
   );
 
   const totalLines = rawLines.length;
-  const palette = useMemo(() => getMinimapPalette(theme), [theme]);
+  const customTheme = EDITOR_THEMES[editorThemeId] || null;
+  const palette = useMemo(
+    () => getMinimapPalette(theme, customTheme),
+    [theme, customTheme]
+  );
 
   useEffect(() => {
     const el = containerRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        const w = Math.max(56, Math.round(entry.contentRect.width));
+        const w = Math.max(72, Math.round(entry.contentRect.width));
         const h = Math.max(80, Math.round(entry.contentRect.height));
         setSize((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
       }
@@ -55,12 +64,12 @@ export default function CodeMinimap({
         firstVisibleLine: viewport?.firstVisibleLine || 1,
         lastVisibleLine: viewport?.lastVisibleLine || Math.min(totalLines, 30),
         canvasHeight: size.height,
-        lineStepPx: 3,
+        lineStepPx: LINE_STEP_PX,
       }),
     [totalLines, viewport?.firstVisibleLine, viewport?.lastVisibleLine, size.height]
   );
 
-  // Render crisp high-DPI minimap with per-token syntax colors, indent guides, shadow & overview ruler
+  // Render authentic high-DPI scaled real source code characters on canvas
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -78,69 +87,80 @@ export default function CodeMinimap({
     ctx.save();
     ctx.scale(dpr, dpr);
 
-    // Base background
+    // Base canvas background
     ctx.fillStyle = palette.bg;
     ctx.fillRect(0, 0, size.width, size.height);
 
-    const drawPaddingLeft = 8;
+    const drawPaddingLeft = 7;
     const rulerWidth = 5;
-    const drawAreaWidth = Math.max(28, size.width - drawPaddingLeft - rulerWidth - 4);
-    const colWidth = drawAreaWidth / 72;
-    const blockHeight = Math.max(1.25, Math.min(2.2, layout.scaleY * 0.68));
+    const drawAreaWidth = Math.max(40, size.width - drawPaddingLeft - rulerWidth - 4);
+    const charWidth = drawAreaWidth / MAX_COLS;
+    const fontPx = Math.max(3.6, Math.min(5.0, charWidth * 2.15));
 
-    // Subtle indent columns (2, 4, 6 spaces)
+    ctx.font = `500 ${fontPx.toFixed(2)}px "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace`;
+    ctx.textBaseline = 'top';
+
+    const scrollOffset = layout.scrollOffsetPx || 0;
+    const startLineIdx = Math.max(0, Math.floor(scrollOffset / LINE_STEP_PX));
+    const endLineIdx = Math.min(
+      totalLines - 1,
+      Math.ceil((scrollOffset + size.height) / LINE_STEP_PX)
+    );
+
+    // Subtle indent columns (2, 4, 8 spaces)
     ctx.fillStyle = palette.indentGuide;
     for (const indentCol of [2, 4, 8]) {
-      const gx = Math.round(drawPaddingLeft + indentCol * colWidth);
-      ctx.fillRect(gx, 0, 1, Math.min(size.height, layout.contentHeight));
+      const gx = Math.round(drawPaddingLeft + indentCol * charWidth);
+      ctx.fillRect(gx, 0, 1, Math.min(size.height, layout.naturalHeight - scrollOffset));
     }
 
-    // Active cursor line highlight band + gutter accent
+    // Active cursor line highlight band + ruler mark
     if (activeLine >= 1 && activeLine <= totalLines) {
-      const ay = (activeLine - 1) * layout.scaleY;
-      ctx.fillStyle = palette.activeLine;
-      ctx.fillRect(0, ay, size.width, Math.max(2.5, layout.scaleY));
-      ctx.fillStyle = palette.activeAccent;
-      ctx.fillRect(0, ay, 2.5, Math.max(2.5, layout.scaleY));
-      ctx.fillRect(size.width - rulerWidth, ay, rulerWidth, Math.max(2.5, layout.scaleY));
+      const ay = (activeLine - 1) * LINE_STEP_PX - scrollOffset;
+      if (ay + LINE_STEP_PX >= 0 && ay <= size.height) {
+        ctx.fillStyle = palette.activeLine;
+        ctx.fillRect(0, ay, size.width, LINE_STEP_PX);
+        ctx.fillStyle = palette.activeAccent;
+        ctx.fillRect(0, ay, 2, LINE_STEP_PX);
+        ctx.fillRect(size.width - rulerWidth, ay, rulerWidth, LINE_STEP_PX);
+      }
     }
 
-    // Per-token syntax-colored micro-glyphs
-    const stride = totalLines > size.height * 2 ? Math.max(1, Math.floor(totalLines / (size.height * 1.5))) : 1;
-    for (let i = 0; i < totalLines; i += stride) {
+    // Render REAL scaled source text per syntax token
+    for (let i = startLineIdx; i <= endLineIdx; i++) {
       const line = rawLines[i];
-      if (!line) continue;
-      const y = i * layout.scaleY;
-      if (y > size.height) break;
-
-      const tokens = tokenizeMinimapLine(line, 72);
+      if (!line || !line.trim()) continue;
+      const y = i * LINE_STEP_PX - scrollOffset;
+      const tokens = tokenizeMinimapLine(line, MAX_COLS);
       if (!tokens.length) continue;
 
       for (const tok of tokens) {
-        const x = drawPaddingLeft + tok.start * colWidth;
-        const w = Math.max(1.4, tok.length * colWidth);
+        const x = drawPaddingLeft + tok.start * charWidth;
         ctx.fillStyle = palette[tok.tone] || palette.text;
-        ctx.fillRect(x, y, w, blockHeight);
+        // Scale horizontally slightly if charWidth is narrower than natural glyph advance
+        ctx.fillText(tok.text, x, y + 0.35, Math.max(4, drawAreaWidth - tok.start * charWidth));
       }
     }
 
-    // Diagnostics overview ruler ticks on right edge
+    // Overview ruler ticks (diagnostics across the full document mapped proportionally)
     if (Array.isArray(diagnostics) && diagnostics.length > 0) {
       for (const d of diagnostics) {
         const lineIdx = Math.min(Math.max(1, d.line || 1), totalLines) - 1;
-        const dy = Math.round(lineIdx * layout.scaleY);
+        const dy = layout.fitsInViewport
+          ? Math.round(lineIdx * LINE_STEP_PX)
+          : Math.round((lineIdx / Math.max(1, totalLines - 1)) * (size.height - 4));
         ctx.fillStyle = d.severity === 'warning' ? palette.warning : palette.error;
-        ctx.fillRect(size.width - rulerWidth, dy, rulerWidth, Math.max(2.5, Math.round(layout.scaleY)));
+        ctx.fillRect(size.width - rulerWidth, dy, rulerWidth, 3);
       }
     }
 
-    // Hover indicator line
+    // Hover line hairline
     if (hoverInfo && hoverInfo.y >= 0 && hoverInfo.y <= size.height) {
       ctx.fillStyle = palette.activeLine;
-      ctx.fillRect(0, hoverInfo.y, size.width, 2);
+      ctx.fillRect(0, hoverInfo.y - 1, size.width, 3);
     }
 
-    // Smooth VS Code viewport slider overlay
+    // Viewport slider frame
     ctx.fillStyle = hovered || dragging ? palette.sliderHoverBg : palette.sliderBg;
     ctx.fillRect(0, layout.sliderTop, size.width, layout.sliderHeight);
 
@@ -149,7 +169,7 @@ export default function CodeMinimap({
     ctx.fillRect(0, layout.sliderTop + layout.sliderHeight - 1, size.width, 1);
     ctx.fillRect(0, layout.sliderTop, 2, layout.sliderHeight);
 
-    // Subtle left shadow depth gradient separating editor from minimap
+    // Subtle left shadow depth separator
     const grad = ctx.createLinearGradient(0, 0, 8, 0);
     grad.addColorStop(0, palette.shadowStart);
     grad.addColorStop(1, palette.shadowEnd);
@@ -164,12 +184,18 @@ export default function CodeMinimap({
     if (!el) return;
     const rect = el.getBoundingClientRect();
     const y = Math.max(0, Math.min(rect.height, clientY - rect.top));
+    const docY = y + (layout.scrollOffsetPx || 0);
     const lineNum = Math.min(
       totalLines,
-      Math.max(1, Math.floor(y / Math.max(0.01, layout.scaleY)) + 1)
+      Math.max(1, Math.floor(docY / LINE_STEP_PX) + 1)
     );
-    const preview = (rawLines[lineNum - 1] || '').trim().slice(0, 40);
-    setHoverInfo({ y, lineNum, preview });
+    const snippetStart = Math.max(0, lineNum - 2);
+    const snippetEnd = Math.min(totalLines, lineNum + 2);
+    const snippetLines = rawLines.slice(snippetStart, snippetEnd).map((txt, idx) => ({
+      num: snippetStart + idx + 1,
+      text: txt,
+    }));
+    setHoverInfo({ y, lineNum, snippetLines });
   };
 
   const scrubToClientY = (clientY) => {
@@ -181,6 +207,7 @@ export default function CodeMinimap({
       y,
       contentHeight: layout.contentHeight,
       sliderHeight: layout.sliderHeight,
+      fitsInViewport: layout.fitsInViewport,
     });
     onScrollToRatio(ratio);
   };
@@ -245,21 +272,32 @@ export default function CodeMinimap({
           onScrollToRatio(1);
         }
       }}
-      className="hidden sm:block w-[74px] md:w-[88px] xl:w-[100px] h-full shrink-0 border-l border-[#e5e5e5]/80 dark:border-[#2b2b2b] select-none cursor-pointer relative overflow-visible"
+      className="hidden sm:block w-[94px] md:w-[116px] xl:w-[132px] h-full shrink-0 border-l border-[#e5e5e5]/80 dark:border-[#2b2b2b] select-none cursor-pointer relative overflow-visible"
     >
       <canvas ref={canvasRef} className="block w-full h-full pointer-events-none" />
       {(hovered || dragging) && hoverInfo && (
         <div
           dir="ltr"
-          style={{ top: `${Math.max(6, Math.min(size.height - 28, hoverInfo.y - 12))}px` }}
-          className="pointer-events-none absolute right-full mr-2 z-30 flex items-center gap-1.5 px-2 py-1 rounded-md shadow-lg border border-slate-300 dark:border-slate-700 bg-white/95 dark:bg-[#1e293b]/95 text-[10px] font-mono whitespace-nowrap backdrop-blur-sm"
+          style={{ top: `${Math.max(6, Math.min(size.height - 96, hoverInfo.y - 24))}px` }}
+          className="pointer-events-none absolute right-full mr-2 z-30 w-72 rounded-lg shadow-xl border border-slate-300 dark:border-slate-700 bg-white/95 dark:bg-[#0f172a]/95 p-2 font-mono text-[10px] backdrop-blur-sm space-y-0.5"
         >
-          <span className="font-bold text-sky-600 dark:text-sky-400">Ln {hoverInfo.lineNum}</span>
-          {hoverInfo.preview && (
-            <span className="text-slate-600 dark:text-slate-300 max-w-[170px] truncate">
-              {hoverInfo.preview}
-            </span>
-          )}
+          <div className="flex items-center justify-between pb-1 mb-1 border-b border-slate-200 dark:border-slate-800 text-[10px]">
+            <span className="font-bold text-sky-600 dark:text-sky-400">Ln {hoverInfo.lineNum}</span>
+            <span className="text-slate-400 tabular-nums">{totalLines} lines</span>
+          </div>
+          {hoverInfo.snippetLines?.map((s) => (
+            <div
+              key={s.num}
+              className={`flex items-start gap-2 px-1 rounded ${
+                s.num === hoverInfo.lineNum
+                  ? 'bg-sky-500/15 text-slate-900 dark:text-white font-semibold'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              <span className="w-5 text-right tabular-nums opacity-60 shrink-0">{s.num}</span>
+              <span className="truncate whitespace-pre">{s.text || ' '}</span>
+            </div>
+          ))}
         </div>
       )}
     </div>

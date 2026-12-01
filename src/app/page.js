@@ -57,6 +57,11 @@ import {
   FileCode2,
   FolderGit2,
   Send,
+  Puzzle,
+  PackagePlus,
+  Clock,
+  Blocks,
+  Palette,
 } from 'lucide-react';
 import EditorGroupPane from './components/EditorGroupPane';
 import FileExplorer from './components/FileExplorer';
@@ -72,6 +77,8 @@ import GuideModal from './components/GuideModal';
 import SourceCodeModal from './components/SourceCodeModal';
 import LanguageReferenceModal from './components/LanguageReferenceModal';
 import JsonBackupModal from './components/JsonBackupModal';
+import PluginsHubModal from './components/PluginsHubModal';
+import MarketplaceModal from './components/MarketplaceModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import {
   ExportProjectModal,
@@ -81,11 +88,38 @@ import {
   CodeReviewModal,
   DependencyGraphModal,
 } from './components/IdeModals';
+import {
+  getDefaultEnabledPlugins,
+  loadEnabledPlugins,
+  saveEnabledPlugins,
+} from './lib/pluginRegistry';
+import {
+  EDITOR_THEMES,
+  MARKETPLACE_EXTENSIONS,
+  getDefaultInstalledExtensions,
+  loadActiveEditorTheme,
+  loadInstalledExtensions,
+  saveActiveEditorTheme,
+  saveInstalledExtensions,
+} from './lib/marketplaceCatalog';
+import { CDN_CATALOG, injectCdnPackageIntoFiles } from './lib/cdnPackageCatalog';
+import {
+  loadSavedFlashcards,
+  removeFlashcardFromDeck,
+  saveFlashcardToDeck,
+} from './lib/flashcardsEngine';
+import {
+  createEmptyDayStats,
+  formatCountdownMmSs,
+  loadTodayCodingStats,
+  saveTodayCodingStats,
+} from './lib/pomodoroStats';
 import { ALL_LANGUAGE_OPTIONS, WORKSPACE_TEMPLATES, detectLang, getLangMeta } from './lib/workspaces';
 import { diagnose, explainRuntimeError, formatCode } from './lib/diagnostics';
 import { formatWithPrettier } from './lib/formatter';
 import { detectHtmlResponse, isPyodideReady, resolvePreviewTarget, runCode, runWorker, transpileWorkspaceFileToWeb } from './lib/runner';
 import { compileCssHmrAsync, compilePreviewDocAsync, transpileFileToWebAsync } from './lib/previewCompilerClient';
+import { buildCapstoneExpectedPreviewHtml, buildCapstoneUserPreviewHtml } from './lib/capstonePreviewBuilder';
 import { classifyPreviewUpdate } from './lib/hmrEngine';
 import { parseSimpleBrowserInput, sanitizeEmbedUrl } from './lib/simpleBrowser';
 import { I18nProvider } from './lib/LocaleContext';
@@ -149,6 +183,18 @@ const INITIAL_GROUP_STATE = createInitialGroups(
   [DEFAULT_TPL.entryFile, 'styles.css', 'app.js'],
   DEFAULT_TPL.entryFile
 );
+const SHARED_MARKETPLACE_PLUGIN_IDS = new Set([
+  'ai-autofixer',
+  'comment-to-code',
+  'code-reviewer',
+  'unit-test-gen',
+  'code-visualizer',
+  'smart-diff',
+  'flashcards',
+  'pomodoro-stats',
+  'cdn-manager',
+  'code-translator',
+]);
 
 export default function CodeLabIDE() {
   const [files, setFiles] = useState(DEFAULT_TPL.files);
@@ -225,6 +271,7 @@ export default function CodeLabIDE() {
   const [langRefOpen, setLangRefOpen] = useState(false);
   const [langRefRequestedTab, setLangRefRequestedTab] = useState(null);
   const [activeCapstone, setActiveCapstone] = useState(null);
+  const [capstonePreviewMode, setCapstonePreviewMode] = useState('auto');
   const [jsonBackupOpen, setJsonBackupOpen] = useState(false);
   const [savedProjects, setSavedProjects] = useState([]);
   const [sourceModalOpen, setSourceModalOpen] = useState(false);
@@ -239,6 +286,23 @@ export default function CodeLabIDE() {
   const [vercelUser, setVercelUser] = useState(null);
   const [vercelTeams, setVercelTeams] = useState([]);
   const [vercelLink, setVercelLink] = useState(null);
+
+  // Plugin System, Marketplace Extensions/Themes, Flashcards & Pomodoro/Coding Stats
+  const [pluginsOpen, setPluginsOpen] = useState(false);
+  const [activePluginTab, setActivePluginTab] = useState('ai-autofixer');
+  const [pluginErrorCtx, setPluginErrorCtx] = useState(null);
+  const [enabledPlugins, setEnabledPlugins] = useState(() => getDefaultEnabledPlugins());
+  const [marketplaceOpen, setMarketplaceOpen] = useState(false);
+  const [marketplaceTab, setMarketplaceTab] = useState('extensions');
+  const [installedExtensions, setInstalledExtensions] = useState(() => getDefaultInstalledExtensions());
+  const [editorThemeId, setEditorThemeId] = useState('default');
+  const [savedFlashcards, setSavedFlashcards] = useState([]);
+  const [codingStats, setCodingStats] = useState(() => createEmptyDayStats());
+  const [pomodoroState, setPomodoroState] = useState({
+    mode: 'focus',
+    secondsLeft: 25 * 60,
+    running: false,
+  });
 
   const githubChanges = useMemo(() => {
     if (!githubLink && !githubOpen) {
@@ -273,7 +337,10 @@ export default function CodeLabIDE() {
     moveCursor: (delta) => editorApisRef.current[activeGroupIdRef.current]?.current?.moveCursor?.(delta),
     insertSymbol: (sym) => editorApisRef.current[activeGroupIdRef.current]?.current?.insertSymbol?.(sym),
     insertSnippet: (tpl) => editorApisRef.current[activeGroupIdRef.current]?.current?.insertSnippet?.(tpl),
+    getCursorLineInfo: () => editorApisRef.current[activeGroupIdRef.current]?.current?.getCursorLineInfo?.(),
+    insertBelowLine: (ln, txt) => editorApisRef.current[activeGroupIdRef.current]?.current?.insertBelowLine?.(ln, txt),
   });
+  const lastCodingTickRef = useRef(0);
   const noticeTimerRef = useRef(null);
   const settingsRef = useRef(null);
   const zipInputRef = useRef(null);
@@ -452,7 +519,14 @@ export default function CodeLabIDE() {
       if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
         navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
       }
-      if (active) setHydrated(true);
+      if (active) {
+        setEnabledPlugins(loadEnabledPlugins());
+        setInstalledExtensions(loadInstalledExtensions());
+        setEditorThemeId(loadActiveEditorTheme());
+        setSavedFlashcards(loadSavedFlashcards());
+        setCodingStats(loadTodayCodingStats());
+        setHydrated(true);
+      }
     })();
     return () => {
       active = false;
@@ -567,6 +641,40 @@ export default function CodeLabIDE() {
     if (prefs.theme === 'dark') root.classList.add('dark');
     else root.classList.remove('dark');
   }, [prefs.theme]);
+
+  // Pomodoro Timer Countdown Effect
+  useEffect(() => {
+    if (!pomodoroState.running) return;
+    const timer = setInterval(() => {
+      setPomodoroState((prev) => {
+        if (!prev.running) return prev;
+        if (prev.secondsLeft <= 1) {
+          const isFocus = prev.mode === 'focus';
+          if (isFocus) {
+            setCodingStats((st) => {
+              const nextSt = { ...st, pomodorosCompleted: (st.pomodorosCompleted || 0) + 1 };
+              saveTodayCodingStats(nextSt);
+              return nextSt;
+            });
+          }
+          showNotice(
+            locale === 'en'
+              ? isFocus
+                ? 'Pomodoro focus session completed! Take a quick break.'
+                : 'Break finished! Ready for your next focus session.'
+              : isFocus
+                ? 'أحسنت! انتهت جلسة التركيز — خذ استراحة قصيرة الآن.'
+                : 'انتهت الاستراحة — مستعد لجلسة برمجة جديدة!'
+          );
+          const nextMode = isFocus ? 'short' : 'focus';
+          const nextSecs = nextMode === 'short' ? 5 * 60 : 25 * 60;
+          return { mode: nextMode, secondsLeft: nextSecs, running: false };
+        }
+        return { ...prev, secondsLeft: prev.secondsLeft - 1 };
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [pomodoroState.running, locale, showNotice]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -977,23 +1085,30 @@ export default function CodeLabIDE() {
       setPreviewExternalUrl('');
       setPreviewRoute('/');
       setPreviewAddressInput('/');
-      const execDoc = await compilePreviewDocAsync({
-        files,
-        activeFile,
-        injectBridge: true,
-        locale,
-        options: {
-          baseHref: `/preview/${previewId}/`,
-          execResult: res,
-        },
-      });
+      if (activeCapstone) {
+        setPreviewPaneMode('live');
+        setCapstonePreviewMode('mine');
+      }
+      const execDoc =
+        activeCapstone && res?.noRun
+          ? await buildCapstoneUserPreviewHtml(activeCapstone, files, locale)
+          : await compilePreviewDocAsync({
+              files,
+              activeFile,
+              injectBridge: true,
+              locale,
+              options: {
+                baseHref: `/preview/${previewId}/`,
+                execResult: res,
+              },
+            });
       prevPreviewFilesRef.current = files;
       prevPreviewActiveRef.current = activeFile;
       prevPreviewTargetRef.current = resolvePreviewTarget(files, activeFile, '/');
       setPreviewDoc(execDoc);
       setPreviewRev((n) => n + 1);
       syncPreviewSnapshot(files, activeFile, res, '/', execDoc);
-      if (detectHtmlResponse(res.out || '') && !isPhone) {
+      if ((detectHtmlResponse(res.out || '') || activeCapstone) && !isPhone) {
         setPrefs((p) => (p.showPreview ? p : { ...p, showPreview: true }));
       }
 
@@ -1023,7 +1138,7 @@ export default function CodeLabIDE() {
         appendLog('warn', res.stderr);
       }
     },
-    [activeFile, activeIsMedia, activeLang, activeCode, activeMeta.runnable, activeMeta.label, files, prefs.showPreview, dockTab, appendLog, appendTerminalLines, showNotice, locale, t, previewId, previewRoute, syncPreviewSnapshot]
+    [activeFile, activeIsMedia, activeLang, activeCode, activeMeta.runnable, activeMeta.label, files, prefs.showPreview, dockTab, appendLog, appendTerminalLines, showNotice, locale, t, previewId, previewRoute, syncPreviewSnapshot, activeCapstone]
   );
 
   // Compile "Compiled Web Code" view asynchronously only when that pane tab is active
@@ -1057,6 +1172,45 @@ export default function CodeLabIDE() {
     if (!hydrated) return;
     if (previewPaneMode === 'embed' || previewExternalUrl) return;
     if (!prefs.autoRun && previewRev > 0) return;
+
+    // When a Real Capstone Project is active, preview shows ONLY the final rendered result — NEVER raw source code
+    if (activeCapstone) {
+      const capstoneHasCode = (activeCapstone.starterFiles || []).some(
+        (fn) => typeof files[fn] === 'string' && files[fn].trim().length > 0
+      );
+      if (capstonePreviewMode === 'expected' || !capstoneHasCode) {
+        const expectedDoc = buildCapstoneExpectedPreviewHtml(activeCapstone, locale);
+        prevPreviewFilesRef.current = files;
+        prevPreviewActiveRef.current = activeFile;
+        prevPreviewTargetRef.current = previewTarget;
+        setPreviewDoc(expectedDoc);
+        syncPreviewSnapshot(files, activeFile, null, previewRoute, expectedDoc);
+        return;
+      }
+
+      const isUiCapstone =
+        activeCapstone.family === 'markup' ||
+        activeCapstone.family === 'style' ||
+        /\.(html?|jsx|tsx|vue|svelte|svg)$/i.test(activeFile);
+
+      if (!isUiCapstone) {
+        let cancelledCapstone = false;
+        const capTimer = setTimeout(async () => {
+          const capDoc = await buildCapstoneUserPreviewHtml(activeCapstone, files, locale);
+          if (cancelledCapstone) return;
+          prevPreviewFilesRef.current = files;
+          prevPreviewActiveRef.current = activeFile;
+          prevPreviewTargetRef.current = previewTarget;
+          setPreviewDoc(capDoc);
+          syncPreviewSnapshot(files, activeFile, null, previewRoute, capDoc);
+        }, 420);
+        return () => {
+          cancelledCapstone = true;
+          clearTimeout(capTimer);
+        };
+      }
+    }
+
     const isWebContext = activeIsMedia || activeLang !== 'text';
     if (!isWebContext) return;
 
@@ -1133,7 +1287,7 @@ export default function CodeLabIDE() {
       clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [files, activeFile, activeCode, activeLang, activeIsMedia, prefs.autoRun, hydrated, locale, previewId, previewRoute, previewTarget]);
+  }, [files, activeFile, activeCode, activeLang, activeIsMedia, prefs.autoRun, hydrated, locale, previewId, previewRoute, previewTarget, activeCapstone, capstonePreviewMode]);
 
   const handleSplitGroup = useCallback(
     (sourceGroupId, explicitFile) => {
@@ -1319,9 +1473,15 @@ export default function CodeLabIDE() {
   );
 
   const handleStartCapstoneProject = useCallback(
-    (project) => {
+    async (project) => {
       const targetFiles = project?.starterFiles || [];
+      const nextFilesSnapshot = { ...files };
       if (targetFiles.length > 0) {
+        targetFiles.forEach((fname) => {
+          if (nextFilesSnapshot[fname] === undefined) {
+            nextFilesSnapshot[fname] = '';
+          }
+        });
         setFiles((prev) => {
           const next = { ...prev };
           targetFiles.forEach((fname) => {
@@ -1334,15 +1494,43 @@ export default function CodeLabIDE() {
         setEditorGroups((prev) => openFileInGroup(prev, activeGroupId, targetFiles[0]));
       }
       setActiveCapstone(project || null);
+      setCapstonePreviewMode('auto');
       setLangRefOpen(false);
       setLangRefRequestedTab(null);
+      setPreviewPaneMode('live');
+      setPreviewExternalUrl('');
+      setEmbedError('');
+      setPreviewRoute('/');
+      setPreviewAddressInput('/');
+
+      const isPhone = typeof window !== 'undefined' && window.innerWidth < 768;
+      const isTabletOrMobile = typeof window !== 'undefined' && window.innerWidth < 1024;
+      if (!isPhone) {
+        setPrefs((p) => ({
+          ...p,
+          showPreview: true,
+          ...(isTabletOrMobile ? { showExplorer: false } : {}),
+        }));
+      }
+
+      if (project) {
+        const hasAnyCode = targetFiles.some(
+          (fn) => typeof nextFilesSnapshot[fn] === 'string' && nextFilesSnapshot[fn].trim().length > 0
+        );
+        const initialDoc = hasAnyCode
+          ? await buildCapstoneUserPreviewHtml(project, nextFilesSnapshot, locale)
+          : buildCapstoneExpectedPreviewHtml(project, locale);
+        setPreviewDoc(initialDoc);
+        setPreviewRev((n) => n + 1);
+      }
+
       showNotice(
         locale === 'en'
-          ? `Capstone "${project?.title}" initialized with empty files in the real IDE!`
-          : `تم إنشاء ملفات المشروع «${project?.title}» فارغة في المحرر الحقيقي!`
+          ? `Capstone "${project?.title}" initialized — Live Final Result Preview is ready!`
+          : `تم تجهيز المشروع «${project?.title}» وفتح معاينة النتيجة النهائية!`
       );
     },
-    [activeGroupId, locale, showNotice]
+    [activeGroupId, files, locale, showNotice]
   );
 
   const openSourceExtractor = useCallback((prefillUrl = '') => {
@@ -2090,9 +2278,255 @@ export default function CodeLabIDE() {
     }
   }, []);
 
-  const handleFileContentChange = useCallback((path, val) => {
-    setFiles((prev) => ({ ...prev, [path]: val }));
+  const handleFileContentChange = useCallback(
+    (path, val) => {
+      setFiles((prev) => {
+        const oldVal = typeof prev[path] === 'string' ? prev[path] : '';
+        const nextVal = typeof val === 'string' ? val : '';
+        if (enabledPlugins['pomodoro-stats'] !== false) {
+          const oldLines = oldVal ? oldVal.split('\n').length : 0;
+          const newLines = nextVal ? nextVal.split('\n').length : 0;
+          const addedLines = Math.max(0, newLines - oldLines);
+          const addedChars = Math.max(0, nextVal.length - oldVal.length);
+          const now = Date.now();
+          const elapsedSec =
+            lastCodingTickRef.current && now - lastCodingTickRef.current < 15000
+              ? Math.max(1, Math.round((now - lastCodingTickRef.current) / 1000))
+              : 1;
+          lastCodingTickRef.current = now;
+          if (addedLines > 0 || addedChars > 0 || elapsedSec > 0) {
+            setCodingStats((st) => {
+              const filesSet = new Set(Array.isArray(st.filesTouched) ? st.filesTouched : []);
+              if (path) filesSet.add(path);
+              const nextSt = {
+                ...st,
+                linesWritten: (st.linesWritten || 0) + addedLines,
+                charsTyped: (st.charsTyped || 0) + addedChars,
+                activeSeconds: (st.activeSeconds || 0) + Math.min(elapsedSec, 15),
+                filesTouched: Array.from(filesSet).slice(-50),
+              };
+              saveTodayCodingStats(nextSt);
+              return nextSt;
+            });
+          }
+        }
+        return { ...prev, [path]: val };
+      });
+    },
+    [enabledPlugins]
+  );
+
+  const openPluginModal = useCallback((pluginId = 'ai-autofixer', errorCtx = null) => {
+    setActivePluginTab(pluginId);
+    setPluginErrorCtx(errorCtx);
+    setPluginsOpen(true);
   }, []);
+
+  const openMarketplaceModal = useCallback((tab = 'extensions') => {
+    setMarketplaceTab(tab || 'extensions');
+    setMarketplaceOpen(true);
+  }, []);
+
+  const handleTogglePlugin = useCallback((pluginId) => {
+    setEnabledPlugins((prev) => {
+      const nextVal = prev[pluginId] === false;
+      const next = { ...prev, [pluginId]: nextVal };
+      saveEnabledPlugins(next);
+      if (SHARED_MARKETPLACE_PLUGIN_IDS.has(pluginId)) {
+        setInstalledExtensions((prevExt) => {
+          const nextExt = { ...prevExt, [pluginId]: nextVal };
+          saveInstalledExtensions(nextExt);
+          return nextExt;
+        });
+      }
+      return next;
+    });
+  }, []);
+
+  const handleToggleExtension = useCallback(
+    (extId) => {
+      const meta = MARKETPLACE_EXTENSIONS.find((x) => x.id === extId);
+      setInstalledExtensions((prev) => {
+        const nextVal = !prev[extId];
+        const next = { ...prev, [extId]: nextVal };
+        saveInstalledExtensions(next);
+        if (SHARED_MARKETPLACE_PLUGIN_IDS.has(extId)) {
+          setEnabledPlugins((prevPlug) => {
+            const nextPlug = { ...prevPlug, [extId]: nextVal };
+            saveEnabledPlugins(nextPlug);
+            return nextPlug;
+          });
+        }
+        showNotice(
+          nextVal
+            ? locale === 'en'
+              ? `Installed ${meta?.name || extId}`
+              : `تم تثبيت ${meta?.name || extId}`
+            : locale === 'en'
+              ? `Uninstalled ${meta?.name || extId}`
+              : `تم إلغاء تثبيت ${meta?.name || extId}`
+        );
+        return next;
+      });
+    },
+    [locale, showNotice]
+  );
+
+  const handleSelectEditorTheme = useCallback(
+    (nextThemeId) => {
+      const valid = EDITOR_THEMES[nextThemeId] ? nextThemeId : 'default';
+      setEditorThemeId(valid);
+      saveActiveEditorTheme(valid);
+      showNotice(
+        locale === 'en'
+          ? `Editor theme: ${EDITOR_THEMES[valid]?.name || valid}`
+          : `تم تفعيل ثيم المحرر: ${EDITOR_THEMES[valid]?.name || valid}`
+      );
+    },
+    [locale, showNotice]
+  );
+
+  const handleSaveFlashcard = useCallback(
+    (card) => {
+      const next = saveFlashcardToDeck(card);
+      setSavedFlashcards(next);
+      showNotice(locale === 'en' ? `Saved flashcard: ${card.title}` : `تم حفظ البطاقة للمراجعة: ${card.title}`);
+    },
+    [locale, showNotice]
+  );
+
+  const handleRemoveFlashcard = useCallback((cardId) => {
+    const next = removeFlashcardFromDeck(cardId);
+    setSavedFlashcards(next);
+  }, []);
+
+  const handlePomodoroAction = useCallback((action, payload) => {
+    const modeSecs = { focus: 25 * 60, short: 5 * 60, long: 15 * 60 };
+    if (action === 'toggle') {
+      setPomodoroState((prev) => ({ ...prev, running: !prev.running }));
+    } else if (action === 'reset') {
+      setPomodoroState((prev) => ({ ...prev, running: false, secondsLeft: modeSecs[prev.mode] || 1500 }));
+    } else if (action === 'setMode' && modeSecs[payload]) {
+      setPomodoroState({ mode: payload, secondsLeft: modeSecs[payload], running: false });
+    }
+  }, []);
+
+  const handleApplyPluginFileCode = useCallback(
+    (filePath, newCode) => {
+      const target = filePath || activeFile;
+      if (!target) return;
+      setFiles((prev) => ({ ...prev, [target]: newCode }));
+      setEditorGroups((prev) => openFileInGroup(prev, activeGroupId, target));
+      setPluginsOpen(false);
+      showNotice(locale === 'en' ? `Applied AI fix to ${target}` : `تم تطبيق الإصلاح على ${target} بنجاح`);
+    },
+    [activeFile, activeGroupId, locale, showNotice]
+  );
+
+  const handleInsertBelowLineFromPlugin = useCallback(
+    (lineNum, codeText) => {
+      const api = editorApiRef.current;
+      if (api?.insertBelowLine) {
+        api.insertBelowLine(lineNum, codeText);
+        setPluginsOpen(false);
+        showNotice(locale === 'en' ? `Code inserted below line ${lineNum}` : `تم إدراج الكود أسفل السطر ${lineNum}`);
+        return;
+      }
+      if (activeFile) {
+        const lines = String(activeCode || '').split('\n');
+        const idx = Math.min(lines.length, Math.max(1, Number(lineNum) || lines.length));
+        lines.splice(idx, 0, codeText);
+        setFiles((prev) => ({ ...prev, [activeFile]: lines.join('\n') }));
+        setPluginsOpen(false);
+      }
+    },
+    [activeFile, activeCode, locale, showNotice]
+  );
+
+  const handleCreateOrOpenFileFromPlugin = useCallback(
+    (filePath, content) => {
+      if (!filePath) return;
+      setFiles((prev) => ({ ...prev, [filePath]: content }));
+      setEditorGroups((prev) => openFileInGroup(prev, activeGroupId, filePath));
+      setPluginsOpen(false);
+      showNotice(locale === 'en' ? `Opened ${filePath}` : `تم فتح ${filePath} في المحرر`);
+    },
+    [activeGroupId, locale, showNotice]
+  );
+
+  const handleInjectCdnResult = useCallback(
+    (res, pkg) => {
+      if (!res?.files) return;
+      setFiles(res.files);
+      if (res.targetFile) {
+        setEditorGroups((prev) => openFileInGroup(prev, activeGroupId, res.targetFile));
+      }
+      showNotice(
+        res.alreadyPresent
+          ? locale === 'en'
+            ? `${pkg?.name || 'Package'} is already in ${res.targetFile}`
+            : `${pkg?.name || 'المكتبة'} مضافة بالفعل في ${res.targetFile}`
+          : locale === 'en'
+            ? `Injected ${pkg?.name || 'CDN'} into ${res.targetFile}`
+            : `تمت إضافة ${pkg?.name || 'الحزمة'} في ${res.targetFile}`
+      );
+    },
+    [activeGroupId, locale, showNotice]
+  );
+
+  const handleUninstallCdnPackage = useCallback(
+    (res, pkg) => {
+      if (!res?.files) return;
+      setFiles(res.files);
+      showNotice(
+        locale === 'en'
+          ? `Removed ${pkg?.name || 'package'} from project`
+          : `تمت إزالة ${pkg?.name || 'الحزمة'} من المشروع`
+      );
+    },
+    [locale, showNotice]
+  );
+
+  const handleRunExtensionAction = useCallback(
+    (actionType) => {
+      if (actionType === 'format') {
+        handleFormat();
+      } else if (actionType === 'toggle-autorun') {
+        setPrefs((p) => {
+          const next = !p.autoRun;
+          showNotice(
+            next
+              ? locale === 'en'
+                ? 'Live Server Auto-Run enabled'
+                : 'تم تفعيل التشغيل التلقائي (Live Server)'
+              : locale === 'en'
+                ? 'Live Server Auto-Run paused'
+                : 'تم إيقاف التشغيل التلقائي مؤقتاً'
+          );
+          return { ...p, autoRun: next };
+        });
+      } else if (actionType === 'open-github') {
+        setMarketplaceOpen(false);
+        setGithubOpen(true);
+      } else if (actionType === 'open-vercel') {
+        setMarketplaceOpen(false);
+        setVercelOpen(true);
+      } else if (actionType === 'open-graph') {
+        setMarketplaceOpen(false);
+        setGraphOpen(true);
+      } else if (actionType === 'open-export') {
+        setMarketplaceOpen(false);
+        setExportOpen(true);
+      } else if (actionType === 'inject-tailwind') {
+        const twPkg = CDN_CATALOG.find((p) => p.id === 'tailwindcss' || p.id === 'tailwind-cdn');
+        if (twPkg) {
+          const res = injectCdnPackageIntoFiles(files, activeFile, twPkg, { syncPackageJson: true });
+          handleInjectCdnResult(res, twPkg);
+        }
+      }
+    },
+    [activeFile, files, handleFormat, handleInjectCdnResult, locale, showNotice]
+  );
 
   const startSplitResize = useCallback(
     (dividerIdx, e) => {
@@ -2322,12 +2756,21 @@ export default function CodeLabIDE() {
           ]
         : []),
       { id: 'quick-open', label: t('cmdQuickOpen'), shortcut: 'Ctrl+P', action: () => setQuickOpenOpen(true) },
+      { id: 'open-marketplace', label: locale === 'en' ? 'Marketplace: Extensions & Color Themes' : 'متجر الإضافات والثيمات (VS Code)', shortcut: 'Ctrl+Shift+X', action: () => openMarketplaceModal('extensions') },
+      { id: 'marketplace-packages', label: locale === 'en' ? 'Marketplace: Install npm / CDN Packages' : 'متجر الحزم: تثبيت مكتبات npm و CDN', shortcut: '', action: () => openMarketplaceModal('packages') },
+      { id: 'marketplace-ai', label: locale === 'en' ? 'Marketplace: Configure 8 AI Provider Keys' : 'متجر الإضافات: مفاتيح الذكاء الاصطناعي (8 أدوات)', shortcut: '', action: () => openMarketplaceModal('ai-keys') },
+      { id: 'open-plugins', label: locale === 'en' ? 'Open Plugins & AI Center' : 'فتح مركز الإضافات والذكاء الاصطناعي', shortcut: '', action: () => openPluginModal('ai-autofixer') },
+      { id: 'plugin-autofix', label: locale === 'en' ? 'Plugin: AI Auto-Fixer (BYOK)' : 'إضافة: مُصلح الأخطاء بالذكاء الاصطناعي', shortcut: '', action: () => openPluginModal('ai-autofixer') },
+      { id: 'plugin-cdn', label: locale === 'en' ? 'Plugin: Quick CDN Package Manager' : 'إضافة: مدير الحزم السريع (CDN)', shortcut: '', action: () => openPluginModal('cdn-manager') },
+      { id: 'plugin-visualizer', label: locale === 'en' ? 'Plugin: Code Visualizer & Stepper' : 'إضافة: متتبع تنفيذ الكود خطوة بخطوة', shortcut: '', action: () => openPluginModal('code-visualizer') },
+      { id: 'plugin-translator', label: locale === 'en' ? 'Plugin: Cross-Language Code Translator' : 'إضافة: مُحول الأكواد بين اللغات', shortcut: '', action: () => openPluginModal('code-translator') },
+      { id: 'plugin-pomodoro', label: locale === 'en' ? 'Plugin: Pomodoro & Coding Stats' : 'إضافة: مؤقت التركيز وإحصائياتك', shortcut: '', action: () => openPluginModal('pomodoro-stats') },
       { id: 'open-guide', label: t('cmdOpenGuide'), shortcut: '', action: () => setGuideOpen(true) },
       { id: 'open-langref', label: t('navLangRef'), shortcut: '', action: () => setLangRefOpen(true) },
       { id: 'shortcuts', label: t('cmdShortcuts'), shortcut: '', action: () => setShortcutsOpen(true) },
       { id: 'review', label: t('cmdReview'), shortcut: '', action: () => setReviewOpen(true) },
     ],
-    [t, doRun, focusMode, handleFormat, prefs.showExplorer, prefs.showDock, prefs.showPreview, prefs.showMobileBar, prefs.wordWrap, prefs.showMinimap, prefs.theme, toggleExplorer, toggleDock, togglePreview, handleToggleLocale, handleSplitGroup, handleToggleSplitDirection, handleCloseGroup, activeGroupId, editorGroups.length, splitDirection, setReviewOpen, setQuickOpenOpen, openSourceExtractor, previewExternalUrl, setLangRefOpen]
+    [t, locale, openPluginModal, openMarketplaceModal, doRun, focusMode, handleFormat, prefs.showExplorer, prefs.showDock, prefs.showPreview, prefs.showMobileBar, prefs.wordWrap, prefs.showMinimap, prefs.theme, toggleExplorer, toggleDock, togglePreview, handleToggleLocale, handleSplitGroup, handleToggleSplitDirection, handleCloseGroup, activeGroupId, editorGroups.length, splitDirection, setReviewOpen, setQuickOpenOpen, openSourceExtractor, previewExternalUrl, setLangRefOpen]
   );
 
   const typingFullMobile = isMobile && editorFocused;
@@ -2697,6 +3140,51 @@ export default function CodeLabIDE() {
               )}
               <span className="hidden lg:inline">{t('splitScreenBtn')}</span>
             </button>
+
+            <button
+              type="button"
+              data-testid="toolbar-marketplace-btn"
+              title={locale === 'en' ? 'VS Code Extensions & npm/CDN Marketplace' : 'متجر الإضافات والحزم والسمات (VS Code Marketplace)'}
+              onClick={() => openMarketplaceModal('extensions')}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium text-violet-700 dark:text-violet-300 hover:bg-violet-500/15 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <Blocks className="w-3.5 h-3.5 text-violet-500" />
+              <span className="hidden md:inline">{locale === 'en' ? 'Marketplace' : 'المتجر'}</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="toolbar-plugins-btn"
+              title={locale === 'en' ? 'Plugins & AI Assistants (BYOK)' : 'الإضافات والذكاء الاصطناعي'}
+              onClick={() => openPluginModal('ai-autofixer')}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium text-sky-700 dark:text-sky-300 hover:bg-sky-500/15 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <Puzzle className="w-3.5 h-3.5 text-sky-500" />
+              <span className="hidden md:inline">{locale === 'en' ? 'Plugins' : 'الإضافات'}</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="toolbar-cdn-btn"
+              title={locale === 'en' ? 'npm & CDN Package Store' : 'متجر حزم npm و CDN'}
+              onClick={() => openMarketplaceModal('packages')}
+              className="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-md text-xs text-slate-600 dark:text-slate-300 hover:bg-emerald-500/15 hover:text-emerald-700 dark:hover:text-emerald-300 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <PackagePlus className="w-3.5 h-3.5 text-emerald-500" />
+              <span className="hidden xl:inline">npm / CDN</span>
+            </button>
+
+            {pomodoroState.running && (
+              <button
+                type="button"
+                onClick={() => openPluginModal('pomodoro-stats')}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 font-mono text-[11px] tabular-nums whitespace-nowrap shrink-0"
+                title={locale === 'en' ? 'Pomodoro Timer' : 'مؤقت التركيز'}
+              >
+                <Clock className="w-3 h-3" />
+                <span>{formatCountdownMmSs(pomodoroState.secondsLeft)}</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -2918,7 +3406,7 @@ export default function CodeLabIDE() {
         {!typingFullMobile && !focusMode && (
           <aside
             aria-label={t('activityBarAria')}
-            className="hidden md:flex w-11 shrink-0 flex-col items-center justify-between py-1.5 bg-[#2c2c2c] dark:bg-[#333333] text-[#858585] select-none border-e border-[#e5e5e5] dark:border-[#252526]"
+            className="hidden md:flex w-11 shrink-0 flex-col items-center justify-between py-1.5 overflow-y-auto sidebar-scroll bg-[#2c2c2c] dark:bg-[#333333] text-[#858585] select-none border-e border-[#e5e5e5] dark:border-[#252526]"
           >
             <div className="flex flex-col items-center w-full gap-1">
               <button
@@ -3042,6 +3530,36 @@ export default function CodeLabIDE() {
                     {githubChanges.totalChanges}
                   </span>
                 )}
+              </button>
+
+              <button
+                type="button"
+                data-testid="activity-marketplace-btn"
+                title={locale === 'en' ? 'Extensions & Packages Marketplace' : 'متجر الإضافات والحزم والسمات'}
+                onClick={() => openMarketplaceModal('extensions')}
+                className={`relative w-full h-10 flex items-center justify-center transition-colors ${
+                  marketplaceOpen ? 'text-white' : 'hover:text-white'
+                }`}
+              >
+                {marketplaceOpen && (
+                  <span className="absolute start-0 inset-y-1.5 w-0.5 bg-white rounded-e" />
+                )}
+                <Blocks className="w-5 h-5" />
+              </button>
+
+              <button
+                type="button"
+                data-testid="activity-plugins-btn"
+                title={locale === 'en' ? 'Plugins & AI Coach' : 'مركز الإضافات والذكاء الاصطناعي'}
+                onClick={() => openPluginModal('ai-autofixer')}
+                className={`relative w-full h-10 flex items-center justify-center transition-colors ${
+                  pluginsOpen ? 'text-white' : 'hover:text-white'
+                }`}
+              >
+                {pluginsOpen && (
+                  <span className="absolute start-0 inset-y-1.5 w-0.5 bg-white rounded-e" />
+                )}
+                <Puzzle className="w-5 h-5" />
               </button>
             </div>
 
@@ -3172,7 +3690,58 @@ export default function CodeLabIDE() {
                   ))}
                 </div>
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  data-testid="capstone-ide-preview-expected"
+                  onClick={() => {
+                    setCapstonePreviewMode('expected');
+                    setPreviewPaneMode('live');
+                    setPreviewExternalUrl('');
+                    setEmbedError('');
+                    setPreviewDoc(buildCapstoneExpectedPreviewHtml(activeCapstone, locale));
+                    setPreviewRev((n) => n + 1);
+                    setPrefs((p) => ({ ...p, showPreview: true }));
+                  }}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
+                    capstonePreviewMode === 'expected'
+                      ? 'bg-violet-600 text-white border-violet-500'
+                      : 'bg-white/80 dark:bg-slate-900/80 text-violet-700 dark:text-violet-300 border-violet-400/50 hover:border-violet-500'
+                  }`}
+                >
+                  <Eye className="w-3 h-3" />
+                  <span>{locale === 'en' ? 'Expected Result' : 'النتيجة المطلوبة'}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="capstone-ide-preview-mine"
+                  onClick={async () => {
+                    setCapstonePreviewMode('mine');
+                    setPreviewPaneMode('live');
+                    setPreviewExternalUrl('');
+                    setEmbedError('');
+                    setPrefs((p) => ({ ...p, showPreview: true }));
+                    const isUiCapstone =
+                      activeCapstone.family === 'markup' ||
+                      activeCapstone.family === 'style' ||
+                      /\.(html?|jsx|tsx|vue|svelte|svg)$/i.test(activeFile);
+                    if (isUiCapstone) {
+                      doRun(false);
+                    } else {
+                      const doc = await buildCapstoneUserPreviewHtml(activeCapstone, files, locale);
+                      setPreviewDoc(doc);
+                      setPreviewRev((n) => n + 1);
+                    }
+                  }}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
+                    capstonePreviewMode === 'mine'
+                      ? 'bg-sky-600 text-white border-sky-500'
+                      : 'bg-white/80 dark:bg-slate-900/80 text-sky-700 dark:text-sky-300 border-sky-400/50 hover:border-sky-500'
+                  }`}
+                >
+                  <Play className="w-3 h-3" />
+                  <span>{locale === 'en' ? 'My Output Preview' : 'معاينة نتيجتي'}</span>
+                </button>
                 <button
                   type="button"
                   data-testid="submit-active-capstone-btn"
@@ -3187,7 +3756,10 @@ export default function CodeLabIDE() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveCapstone(null)}
+                  onClick={() => {
+                    setActiveCapstone(null);
+                    setCapstonePreviewMode('auto');
+                  }}
                   className="p-1 rounded text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
                   title={locale === 'en' ? 'Dismiss' : 'إغلاق الشريط'}
                 >
@@ -3232,11 +3804,15 @@ export default function CodeLabIDE() {
                       files={files}
                       projectName={projectName}
                       theme={prefs.theme}
+                      editorThemeId={editorThemeId}
+                      installedExtensions={installedExtensions}
                       fontSize={prefs.fontSize}
                       tabSize={prefs.tabSize}
                       wordWrap={prefs.wordWrap}
                       showMinimap={prefs.showMinimap !== false}
                       typingFullMobile={typingFullMobile}
+                      enableFlashcards={enabledPlugins['flashcards'] !== false}
+                      onSaveFlashcard={handleSaveFlashcard}
                       onFocusGroup={setActiveGroupId}
                       onSelectTab={handleSelectTab}
                       onCloseTab={handleCloseTab}
@@ -3438,23 +4014,52 @@ export default function CodeLabIDE() {
                     <div className="text-xs text-slate-500 dark:text-slate-400 p-4">{t('noProblemsFound')}</div>
                   ) : (
                     problems.map((p, idx) => (
-                      <button
+                      <div
                         key={`${p.file}-${p.line}-${idx}`}
-                        type="button"
+                        role="button"
+                        tabIndex={0}
                         onClick={() => {
                           handleSelectFile(p.file);
                           setTimeout(() => editorApiRef.current?.jumpToLine(p.line), 60);
                         }}
-                        className="w-full text-start px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800/70 flex items-start justify-between gap-3 text-xs transition-colors"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleSelectFile(p.file);
+                            setTimeout(() => editorApiRef.current?.jumpToLine(p.line), 60);
+                          }
+                        }}
+                        className="w-full text-start px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800/70 flex items-start justify-between gap-3 text-xs transition-colors cursor-pointer"
                       >
-                        <div className="space-y-0.5">
+                        <div className="space-y-0.5 min-w-0 flex-1">
                           <div className="text-rose-600 dark:text-rose-400 font-medium">{p.why}</div>
                           <div className="text-slate-500 dark:text-slate-400">{p.fix}</div>
                         </div>
-                        <span className="font-mono tabular-nums text-[11px] text-slate-500 shrink-0" dir="ltr">
-                          {p.file}:{p.line}
-                        </span>
-                      </button>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {enabledPlugins['ai-autofixer'] !== false && (
+                            <button
+                              type="button"
+                              data-testid="problem-ai-fix-btn"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleSelectFile(p.file);
+                                openPluginModal('ai-autofixer', {
+                                  file: p.file,
+                                  line: p.line,
+                                  message: `${p.why}${p.fix ? ` — ${p.fix}` : ''}`,
+                                });
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-semibold whitespace-nowrap shrink-0"
+                            >
+                              <Wand2 className="w-3 h-3" />
+                              <span>{locale === 'en' ? 'AI Fix' : 'إصلاح بالذكاء الاصطناعي'}</span>
+                            </button>
+                          )}
+                          <span className="font-mono tabular-nums text-[11px] text-slate-500 shrink-0" dir="ltr">
+                            {p.file}:{p.line}
+                          </span>
+                        </div>
+                      </div>
                     ))
                   )}
                 </div>
@@ -3526,7 +4131,7 @@ export default function CodeLabIDE() {
                     <Eye className="w-3 h-3" />
                     <span>{t('previewOutputTab')}</span>
                   </button>
-                  {!activeIsMedia && (
+                  {!activeIsMedia && !activeCapstone && (
                     <button
                       type="button"
                       data-testid="preview-mode-webcode"
@@ -3751,17 +4356,17 @@ export default function CodeLabIDE() {
               </a>
             </div>
 
-            <div className="flex-1 min-h-0 p-2 sm:p-3 flex items-center justify-center overflow-auto bg-slate-200/70 dark:bg-[#090d16]">
+            <div className="flex-1 min-h-0 p-2 sm:p-3 flex items-center justify-center overflow-auto sidebar-scroll bg-slate-200/70 dark:bg-[#090d16]">
               {(() => {
                 const activeWebCode =
-                  previewPaneMode === 'webcode' && !activeIsMedia && activeLang !== 'text'
+                  previewPaneMode === 'webcode' && !activeIsMedia && !activeCapstone && activeLang !== 'text'
                     ? compiledWebCode?.sourceFile === activeFile
                       ? compiledWebCode
                       : activeCode.length <= 200_000
                         ? transpileWorkspaceFileToWeb({ lang: activeLang, code: activeCode, files, activeFile, locale })
                         : { html: '', css: '', js: '// Compiling large file…', sourceFile: activeFile, targetBadge: '' }
                     : compiledWebCode;
-                if (previewPaneMode === 'webcode' && activeWebCode && !activeIsMedia) {
+                if (previewPaneMode === 'webcode' && activeWebCode && !activeIsMedia && !activeCapstone) {
                   return (
                     <div
                       data-testid="compiled-webcode-panel"
@@ -4036,6 +4641,16 @@ export default function CodeLabIDE() {
               </a>
             </span>
             <span className="hidden sm:inline opacity-60">|</span>
+            <button
+              type="button"
+              onClick={() => openMarketplaceModal('extensions')}
+              title={locale === 'en' ? 'Change Editor Color Theme' : 'تغيير ثيم ألوان المحرر'}
+              className="hidden md:inline-flex items-center gap-1 hover:bg-white/15 px-1.5 py-0.5 rounded-sm transition-colors"
+            >
+              <Palette className="w-3 h-3" />
+              <span>{EDITOR_THEMES[editorThemeId]?.name || 'Default+'}</span>
+            </button>
+            <span className="hidden md:inline opacity-60">|</span>
             <span className="hidden sm:inline opacity-90">IndexedDB</span>
             <span className="hidden sm:inline opacity-60">|</span>
             <button
@@ -4173,6 +4788,30 @@ export default function CodeLabIDE() {
             case 'open-export':
               setExportOpen(true);
               break;
+            case 'open-marketplace':
+              openMarketplaceModal('extensions');
+              break;
+            case 'open-marketplace-packages':
+              openMarketplaceModal('packages');
+              break;
+            case 'open-marketplace-ai':
+              openMarketplaceModal('ai-keys');
+              break;
+            case 'open-plugins':
+              openPluginModal('ai-autofixer');
+              break;
+            case 'open-levels':
+              setLangRefRequestedTab('levels');
+              setLangRefOpen(true);
+              break;
+            case 'open-projects':
+              setLangRefRequestedTab('capstones');
+              setLangRefOpen(true);
+              break;
+            case 'open-w3book':
+              setLangRefRequestedTab('book');
+              setLangRefOpen(true);
+              break;
             default:
               break;
           }
@@ -4279,6 +4918,50 @@ export default function CodeLabIDE() {
             setVercelOpen(false);
           }
         }}
+      />
+      <PluginsHubModal
+        open={pluginsOpen}
+        onClose={() => setPluginsOpen(false)}
+        initialPluginId={activePluginTab}
+        initialErrorContext={pluginErrorCtx}
+        locale={locale}
+        files={files}
+        activeFile={activeFile}
+        activeLang={activeLang}
+        activeCode={activeCode}
+        problems={problems}
+        enabledPlugins={enabledPlugins}
+        onTogglePlugin={handleTogglePlugin}
+        onApplyFileCode={handleApplyPluginFileCode}
+        onInsertBelowLine={handleInsertBelowLineFromPlugin}
+        onCreateOrOpenFile={handleCreateOrOpenFileFromPlugin}
+        onInjectCdnResult={handleInjectCdnResult}
+        onUninstallCdnPackage={handleUninstallCdnPackage}
+        savedFlashcards={savedFlashcards}
+        onSaveFlashcard={handleSaveFlashcard}
+        onRemoveFlashcard={handleRemoveFlashcard}
+        codingStats={codingStats}
+        pomodoroState={pomodoroState}
+        onPomodoroAction={handlePomodoroAction}
+      />
+      <MarketplaceModal
+        open={marketplaceOpen}
+        onClose={() => setMarketplaceOpen(false)}
+        initialTab={marketplaceTab}
+        locale={locale}
+        files={files}
+        activeFile={activeFile}
+        installedExtensions={installedExtensions}
+        onToggleExtension={handleToggleExtension}
+        editorThemeId={editorThemeId}
+        onSelectEditorTheme={handleSelectEditorTheme}
+        onRunExtensionAction={handleRunExtensionAction}
+        onOpenToolPlugin={(pluginId) => {
+          setMarketplaceOpen(false);
+          openPluginModal(pluginId);
+        }}
+        onInjectCdnResult={handleInjectCdnResult}
+        onUninstallCdnPackage={handleUninstallCdnPackage}
       />
       <input
         ref={(el) => {

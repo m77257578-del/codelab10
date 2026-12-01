@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -32,11 +32,12 @@ import { useI18n } from '../lib/LocaleContext';
 import { ALL_LANGUAGE_OPTIONS } from '../lib/workspaces';
 import { getLanguageReference } from '../lib/languageReferences';
 import {
+  getAllCurriculumLevelSummaries,
   getCurriculumLevel,
   getCurriculumSummary,
   getMaxUnlockedLevel,
   gradeFullLevel,
-  isLevelUnlocked,
+  gradeQuickBlindTest,
 } from '../lib/languageCurriculum';
 import {
   loadDictionaryProgress,
@@ -134,6 +135,9 @@ export default function LanguageReferenceModal({
   const langProgress = useMemo(() => {
     return progressData?.byLang?.[selectedId] || {
       completedLevels: [],
+      quickPassedLevels: [],
+      explanationViewedLevels: [],
+      quickTestFailedLevels: [],
       drafts: {},
       scores: {},
       exerciseStates: {},
@@ -146,16 +150,29 @@ export default function LanguageReferenceModal({
     [langProgress.completedLevels, curriculumSummary.totalLevels]
   );
 
-  // Sync currentLevelNum when switching language — strictly clamped to maxUnlockedLevel
+  const allLevelSummaries = useMemo(
+    () => getAllCurriculumLevelSummaries(selectedId, locale),
+    [selectedId, locale]
+  );
+
+  const syncedLangRef = useRef('');
+
+  // Sync currentLevelNum when opening modal or switching language (never snap back when previewing locked levels)
   useEffect(() => {
+    if (!open) {
+      syncedLangRef.current = '';
+      return;
+    }
     setDetailQuery('');
     setLockNotice('');
     if (!progressLoaded) return;
+    if (syncedLangRef.current === selectedId) return;
+    syncedLangRef.current = selectedId;
     const savedLast = progressData?.meta?.lastLevelByLang?.[selectedId] || 1;
     const clamped = Math.max(1, Math.min(maxUnlockedLevel, savedLast));
     setCurrentLevelNum(clamped);
     setGradeResult(null);
-  }, [selectedId, progressLoaded, maxUnlockedLevel, progressData?.meta?.lastLevelByLang]);
+  }, [open, selectedId, progressLoaded, maxUnlockedLevel, progressData?.meta?.lastLevelByLang]);
 
   const activeLevel = useMemo(
     () => getCurriculumLevel(selectedId, currentLevelNum, locale),
@@ -204,11 +221,16 @@ export default function LanguageReferenceModal({
 
   const handleUpdateExerciseState = useCallback(
     (nextExState) => {
+      if (currentLevelNum > maxUnlockedLevel) return;
       setGradeResult(null);
       const firstId = activeLevel?.drills?.[0]?.id;
       const firstCode = nextExState?.drillCodes?.[firstId];
       const nextRecord = {
+        ...langProgress,
         completedLevels: langProgress.completedLevels || [],
+        quickPassedLevels: langProgress.quickPassedLevels || [],
+        explanationViewedLevels: langProgress.explanationViewedLevels || [],
+        quickTestFailedLevels: langProgress.quickTestFailedLevels || [],
         scores: langProgress.scores || {},
         drafts: typeof firstCode === 'string'
           ? { ...(langProgress.drafts || {}), [String(currentLevelNum)]: firstCode }
@@ -221,10 +243,87 @@ export default function LanguageReferenceModal({
       };
       persistLangState(nextRecord);
     },
-    [activeLevel, currentLevelNum, langProgress, persistLangState]
+    [activeLevel, currentLevelNum, maxUnlockedLevel, langProgress, persistLangState]
+  );
+
+  const handleRevealExplanation = useCallback(
+    (levelNum = currentLevelNum) => {
+      if (levelNum > maxUnlockedLevel) return;
+      const viewed = new Set(langProgress.explanationViewedLevels || []);
+      if (viewed.has(levelNum)) return;
+      viewed.add(levelNum);
+      const nextRecord = {
+        ...langProgress,
+        completedLevels: langProgress.completedLevels || [],
+        quickPassedLevels: langProgress.quickPassedLevels || [],
+        explanationViewedLevels: Array.from(viewed).sort((a, b) => a - b),
+        quickTestFailedLevels: langProgress.quickTestFailedLevels || [],
+        scores: langProgress.scores || {},
+        drafts: langProgress.drafts || {},
+        exerciseStates: langProgress.exerciseStates || {},
+        capstoneSubmissions: langProgress.capstoneSubmissions || {},
+      };
+      persistLangState(nextRecord);
+    },
+    [currentLevelNum, maxUnlockedLevel, langProgress, persistLangState]
+  );
+
+  const handleSubmitQuickBlindTest = useCallback(
+    (submission) => {
+      if (currentLevelNum > maxUnlockedLevel) return null;
+      const prevCompleted = new Set(langProgress.completedLevels || []);
+      const prevViewed = new Set(langProgress.explanationViewedLevels || []);
+      const prevFailed = new Set(langProgress.quickTestFailedLevels || []);
+      if (prevCompleted.has(currentLevelNum) || prevViewed.has(currentLevelNum) || prevFailed.has(currentLevelNum)) {
+        return null;
+      }
+
+      const res = gradeQuickBlindTest(selectedId, activeLevel, submission, locale);
+      const prevQuickPassed = new Set(langProgress.quickPassedLevels || []);
+
+      if (res.passed) {
+        prevCompleted.add(currentLevelNum);
+        prevQuickPassed.add(currentLevelNum);
+        setLockNotice('');
+      } else {
+        prevFailed.add(currentLevelNum);
+        prevViewed.add(currentLevelNum);
+      }
+
+      const nextXp = (progressData?.meta?.xp || 0) + (res.passed ? (activeLevel.isExam ? 60 : 25) : 0);
+
+      const nextRecord = {
+        ...langProgress,
+        completedLevels: Array.from(prevCompleted).sort((a, b) => a - b),
+        quickPassedLevels: Array.from(prevQuickPassed).sort((a, b) => a - b),
+        explanationViewedLevels: Array.from(prevViewed).sort((a, b) => a - b),
+        quickTestFailedLevels: Array.from(prevFailed).sort((a, b) => a - b),
+        scores: {
+          ...(langProgress.scores || {}),
+          [String(currentLevelNum)]: Math.max(
+            langProgress.scores?.[String(currentLevelNum)] || 0,
+            res.score
+          ),
+        },
+        drafts: langProgress.drafts || {},
+        exerciseStates: langProgress.exerciseStates || {},
+        capstoneSubmissions: langProgress.capstoneSubmissions || {},
+      };
+      persistLangState(nextRecord, { xp: nextXp });
+      return res;
+    },
+    [currentLevelNum, maxUnlockedLevel, langProgress, selectedId, activeLevel, locale, progressData?.meta?.xp, persistLangState]
   );
 
   const handleGradeFullLevel = useCallback(() => {
+    if (currentLevelNum > maxUnlockedLevel) {
+      setLockNotice(
+        isEn
+          ? `Level ${currentLevelNum} is locked for solving. Complete levels up to ${maxUnlockedLevel} first.`
+          : `المستوى ${currentLevelNum} مقفل للحل. يمكنك الاطلاع على محتوياته فقط، ولا يمكنك حله حتى تجتاز المستويات من ${maxUnlockedLevel} إلى ${currentLevelNum - 1}.`
+      );
+      return;
+    }
     const res = gradeFullLevel(selectedId, activeLevel, currentExerciseState, locale);
     setGradeResult(res);
 
@@ -237,7 +336,11 @@ export default function LanguageReferenceModal({
     const nextXp = (progressData?.meta?.xp || 0) + (res.passed && !wasAlreadyDone ? (activeLevel.isExam ? 60 : 25) : 0);
 
     const nextRecord = {
+      ...langProgress,
       completedLevels: Array.from(prevCompleted).sort((a, b) => a - b),
+      quickPassedLevels: langProgress.quickPassedLevels || [],
+      explanationViewedLevels: langProgress.explanationViewedLevels || [],
+      quickTestFailedLevels: langProgress.quickTestFailedLevels || [],
       scores: {
         ...(langProgress.scores || {}),
         [String(currentLevelNum)]: Math.max(
@@ -253,7 +356,7 @@ export default function LanguageReferenceModal({
       capstoneSubmissions: langProgress.capstoneSubmissions || {},
     };
     persistLangState(nextRecord, { xp: nextXp });
-  }, [selectedId, activeLevel, currentExerciseState, locale, langProgress, currentLevelNum, progressData?.meta?.xp, persistLangState]);
+  }, [selectedId, activeLevel, currentExerciseState, locale, langProgress, currentLevelNum, maxUnlockedLevel, isEn, progressData?.meta?.xp, persistLangState]);
 
   const handleSelectLevel = useCallback(
     (num) => {
@@ -262,8 +365,8 @@ export default function LanguageReferenceModal({
       if (isLocked) {
         setLockNotice(
           isEn
-            ? `Viewing Level ${clamped} (Locked for submission until earlier levels are completed).`
-            : `أنت تشاهد محتوى المستوى ${clamped} (للقراءة والاطلاع فقط حتى تُكمل المستويات السابقة وتجتازها).`
+            ? `Preview Mode — Level ${clamped} content is visible, but solving is locked until levels ${maxUnlockedLevel}–${clamped - 1} are completed.`
+            : `وضع المعاينة فقط — يمكنك تصفح محتويات المستوى ${clamped} كاملة، لكن الحل والتصحيح مقفلان حتى تجتاز المستويات من ${maxUnlockedLevel} إلى ${clamped - 1}.`
         );
       } else {
         setLockNotice('');
@@ -272,13 +375,17 @@ export default function LanguageReferenceModal({
       setCurrentLevelNum(clamped);
       persistLangState(
         {
+          ...langProgress,
           completedLevels: langProgress.completedLevels || [],
+          quickPassedLevels: langProgress.quickPassedLevels || [],
+          explanationViewedLevels: langProgress.explanationViewedLevels || [],
+          quickTestFailedLevels: langProgress.quickTestFailedLevels || [],
           scores: langProgress.scores || {},
           drafts: langProgress.drafts || {},
           exerciseStates: langProgress.exerciseStates || {},
           capstoneSubmissions: langProgress.capstoneSubmissions || {},
         },
-        { lastLevelByLang: { [selectedId]: clamped } }
+        { lastLevelByLang: { [selectedId]: clamped <= maxUnlockedLevel ? clamped : maxUnlockedLevel } }
       );
     },
     [curriculumSummary.totalLevels, langProgress, isEn, maxUnlockedLevel, persistLangState, selectedId]
@@ -289,7 +396,11 @@ export default function LanguageReferenceModal({
       const prevSub = langProgress.capstoneSubmissions?.[project.id];
       const nextXp = (progressData?.meta?.xp || 0) + (res.passed && !prevSub?.passed ? 150 : 0);
       const nextRecord = {
+        ...langProgress,
         completedLevels: langProgress.completedLevels || [],
+        quickPassedLevels: langProgress.quickPassedLevels || [],
+        explanationViewedLevels: langProgress.explanationViewedLevels || [],
+        quickTestFailedLevels: langProgress.quickTestFailedLevels || [],
         scores: langProgress.scores || {},
         drafts: langProgress.drafts || {},
         exerciseStates: langProgress.exerciseStates || {},
@@ -321,6 +432,18 @@ export default function LanguageReferenceModal({
   const completedSet = useMemo(
     () => new Set(langProgress.completedLevels || []),
     [langProgress.completedLevels]
+  );
+  const quickPassedSet = useMemo(
+    () => new Set(langProgress.quickPassedLevels || []),
+    [langProgress.quickPassedLevels]
+  );
+  const explanationViewedSet = useMemo(
+    () => new Set(langProgress.explanationViewedLevels || []),
+    [langProgress.explanationViewedLevels]
+  );
+  const quickTestFailedSet = useMemo(
+    () => new Set(langProgress.quickTestFailedLevels || []),
+    [langProgress.quickTestFailedLevels]
   );
   const completionPct = Math.round(
     (completedSet.size / Math.max(1, curriculumSummary.totalLevels)) * 100
@@ -432,7 +555,7 @@ export default function LanguageReferenceModal({
         {/* Body: Sidebar + Encyclopedia / Interactive Curriculum */}
         <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
           {/* Left Languages List Sidebar */}
-          <div className="md:w-72 shrink-0 border-b md:border-b-0 md:border-e border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0b1120] p-2 flex md:flex-col gap-1 overflow-x-auto md:overflow-y-auto no-scrollbar">
+          <div className="md:w-72 shrink-0 border-b md:border-b-0 md:border-e border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0b1120] p-2 flex md:flex-col gap-1 overflow-x-auto md:overflow-y-auto sidebar-scroll">
             {filteredLangs.map((lang) => {
               const isSelected = lang.id === selectedId;
               const doneCount = progressData?.byLang?.[lang.id]?.completedLevels?.length || 0;
@@ -1198,9 +1321,13 @@ export default function LanguageReferenceModal({
                   langMeta={currentLangMeta}
                   locale={locale}
                   curriculumSummary={curriculumSummary}
+                  allLevelSummaries={allLevelSummaries}
                   activeLevel={activeLevel}
                   currentLevelNum={currentLevelNum}
                   completedSet={completedSet}
+                  quickPassedSet={quickPassedSet}
+                  explanationViewedSet={explanationViewedSet}
+                  quickTestFailedSet={quickTestFailedSet}
                   maxUnlockedLevel={maxUnlockedLevel}
                   exerciseState={currentExerciseState}
                   gradeResult={gradeResult}
@@ -1208,6 +1335,8 @@ export default function LanguageReferenceModal({
                   onSelectLevel={handleSelectLevel}
                   onUpdateExerciseState={handleUpdateExerciseState}
                   onGradeFullLevel={handleGradeFullLevel}
+                  onRevealExplanation={handleRevealExplanation}
+                  onSubmitQuickBlindTest={handleSubmitQuickBlindTest}
                   onInsertIntoIde={handleInsertIntoIde}
                 />
               )}

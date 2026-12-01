@@ -2,30 +2,22 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowRight,
+  Blocks,
   BookOpen,
+  CheckCircle2,
   Code2,
-  Columns2,
-  Command,
-  Download,
-  Eye,
   FolderTree,
-  GitBranch,
-  GitCommit,
-  Keyboard,
+  GraduationCap,
   Layers,
   Link2,
-  Play,
+  Puzzle,
   Search,
   Settings,
   Sparkles,
   Terminal,
   Triangle,
   X,
-  ArrowRight,
-  CheckCircle2,
-  AlertTriangle,
-  Globe,
-  Smartphone,
 } from 'lucide-react';
 import { useI18n } from '../lib/LocaleContext';
 
@@ -37,89 +29,147 @@ function buildGuideSections(locale, langCount) {
       {
         id: 'layout',
         icon: Layers,
-        title: '1. Workspace Layout & Interface',
-        summary: 'Understand the 4 main areas of CodeLab IDE and how every panel is arranged.',
+        title: '1. Workspace Layout & Modes',
+        summary: 'Understand the full IDE layout, top mode switchers, Activity Bar, and every docked panel.',
         cards: [
           {
-            heading: 'Fixed IDE Spatial Layout',
-            badge: 'Left → Center → Right',
+            heading: 'Top Header Modes & Fixed IDE Layout',
+            badge: 'Editor · Projects · Levels · W3 Book',
             points: [
-              `Leftmost edge (Activity Bar): Quick icon strip to toggle Files, Search, ${langCount} Languages, Templates, Terminal, Problems, Dependency Graph, GitHub, Command Palette, Guide, and Settings.`,
-              'Left sidebar (File Explorer): Shows your project tree, folders, files, media assets, and local upload/export controls.',
-              'Center area (Code Editor & Bottom Dock): Multi-tab split-screen editor on top, plus the Integrated Terminal, Console, and Problems dock below.',
-              'Right pane (Live Preview & Embed): Real-time preview of your app, compiled Web Code viewer, or any embedded external website URL.',
+              'Header mode tabs: Switch seamlessly between the Code Editor, Real-World Capstone Projects, Progressive Mastery Levels, and the W3Schools Interactive Reference Book.',
+              `Leftmost edge (Activity Bar): Quick icon strip to toggle Files, Search, ${langCount} Languages, Templates, VS Code Marketplace, AI & Learning Plugins, Terminal, Problems, Dependency Graph, GitHub, Command Palette, Guide, and Settings.`,
+              'Left sidebar (File Explorer): Shows your project folders, files, media assets, Git status badges (M/A), and local upload/export controls.',
+              'Center & Right panes: Multi-tab Split Editor with a real scaled-text Code Minimap, Bottom Dock (Terminal / Console / Problems), and the Live Preview / Web Code / Embed URL pane.',
             ],
           },
           {
-            heading: 'Top Header & Workspace Toolbar',
+            heading: 'Workspace Toolbar & Status Bar',
             badge: 'Quick Controls',
             points: [
-              'Header bar: Access Editor focus, Languages, Templates, Site Guide, Keyboard Shortcuts, PWA Install button, and the main Run button.',
-              'Toolbar: Toggle Panels (Files / Terminal / Preview / Focus Mode), import Folders or ZIP archives, export ZIP, sync GitHub, deploy to Vercel, Find/Format code, Split Screen, and toggle Dark/Light theme or Arabic/English UI.',
-              'Bottom Status Bar: Shows connected GitHub branch & pending changes, cursor Ln/Col, Tab spaces, active language, and total problems count.',
+              'Toolbar: Toggle panels or Focus Mode, open Marketplace & CDN Packages, Pomodoro countdown badge, import Folders or ZIP, export ZIP or JSON backup, sync GitHub, deploy to Vercel, Find/Format code, Split Screen, and toggle Dark/Light UI or Arabic/English.',
+              'Bottom Status Bar: Displays connected GitHub branch & changes, active Editor Theme, Pomodoro timer, cursor Ln/Col, Tab spaces, active language, and clickable Problems count.',
             ],
           },
         ],
         actions: [
           { id: 'toggle-explorer', label: 'Toggle File Explorer' },
           { id: 'toggle-preview', label: 'Toggle Live Preview' },
+          { id: 'open-marketplace', label: 'Open Marketplace' },
         ],
       },
       {
-        id: 'files',
-        icon: FolderTree,
-        title: '2. Files, Folders & Media Management',
-        summary: 'Create, organize, import, drag-and-drop, and export full multi-file projects.',
+        id: 'marketplace',
+        icon: Blocks,
+        title: '2. VS Code Marketplace, Themes & npm/CDN',
+        summary: 'Install editor powerups, switch 8 real code color themes, add snippets, and install live npm/CDN libraries.',
         cards: [
           {
-            heading: 'Creating & Organizing Files',
-            badge: 'File Explorer',
+            heading: 'Real Editor Extensions & Color Themes',
+            badge: 'VS Code Marketplace',
             points: [
-              'Click New File or New Folder in the Explorer header to create files anywhere (you can type nested paths like src/utils/helper.ts).',
-              'Hover any file or folder to Rename, Duplicate, Delete, or click Open to Side to view two files side-by-side.',
-              'Click the project name at the top of the File Explorer to rename your workspace before exporting or deploying.',
-              'Use the filter input in the File Explorer or press Ctrl+P (Quick Open) to jump to any file instantaneously.',
+              'Color Themes: Switch the editor live between VS Code Default+, Tokyo Night, Dracula Official, One Dark Pro, GitHub Dark Default, Monokai Pro, Catppuccin Mocha, and SynthWave ’84.',
+              'Live CodeMirror Extensions: Toggle Error Lens (inline end-of-line diagnostics), Rainbow Brackets (nested () [] {} depth colors), TODO Highlight (TODO/FIXME/NOTE/HACK), Color Highlight & Picker, Prettier Formatter, Live Server HMR, and GitLens.',
+              'Snippet & Language Packs: Enable ES7+ React Snippets (rafce, usf, uef, clg), Tailwind CSS IntelliSense, HTML5/Emmet, Python Pack, and SQL Explorer directly inside autocomplete.',
             ],
           },
           {
-            heading: 'Importing & Exporting Projects',
-            badge: 'ZIP · Folder · Media',
+            heading: 'Live npm Registry & CDN Package Manager',
+            badge: 'Install · Uninstall · package.json',
             points: [
-              'Drag & drop an entire folder, code files, ZIP archive, or images/video/audio straight into the File Explorer.',
-              'Use "Import Folder" or "Import ZIP" to load existing projects — CodeLab automatically preserves folder hierarchy.',
-              'Open or Save files directly to your local disk using the File System Access buttons ("Open" / "Save").',
-              'Click "Download" to export your project as a clean .zip archive or workspace .json snapshot.',
+              'Browse 32+ curated libraries (Tailwind CSS, Bootstrap, DaisyUI, Font Awesome, Lucide, React, Vue 3, Chart.js, Three.js, GSAP, Axios, Zod, Supabase, Socket.IO) or search the live npm registry.',
+              'One click injects the proper <script>/<link> tag into index.html (or ESM import into JS/TS) and optionally updates package.json dependencies automatically.',
+              'Uninstall any installed package cleanly in one click to remove its injected tags and package.json entry.',
             ],
           },
         ],
         actions: [
-          { id: 'open-quick-open', label: 'Quick Open (Ctrl+P)' },
-          { id: 'open-templates', label: 'Browse Starter Templates' },
+          { id: 'open-marketplace', label: 'Open Extensions Marketplace' },
+          { id: 'open-marketplace-packages', label: 'Browse npm / CDN Store' },
+        ],
+      },
+      {
+        id: 'ai-plugins',
+        icon: Puzzle,
+        title: '3. AI Coach (8 Providers) & Learning Plugins',
+        summary: 'Browser-direct BYOK AI across 8 providers (no manual model picker) plus interactive debugging and study tools.',
+        cards: [
+          {
+            heading: '8 AI Providers — Automatic Model Selection',
+            badge: 'Zero Server Load · Auto-Model',
+            points: [
+              'Connect your own API key from any of 8 providers: Google Gemini, OpenAI (ChatGPT), Anthropic Claude, Groq Cloud, OpenRouter, Mistral AI, DeepSeek, or xAI (Grok). Keys are saved locally in your browser only.',
+              'Never forced to pick a specific model: CodeLab detects your key prefix and automatically discovers & runs the best working model enabled on your key.',
+              '4 AI Assistants: AI Auto-Fixer (explains & fixes errors in 1 click directly from Problems), Comment-to-Code (turns Arabic/English comments into code below the line), Code & Security Reviewer (instant offline XSS/eval/secret scan + deep AI review), and Unit Test Generator.',
+            ],
+          },
+          {
+            heading: 'Interactive Learning & Productivity Tools',
+            badge: 'Visualizer · Diff · Flashcards · Pomodoro',
+            points: [
+              'Code Visualizer / Step Debugger: Execute JS/transpiled code step by step with Auto-Play, timeline scrubbing, live Memory Variables table, and loop timeout protection.',
+              'Smart Diff Checker: Compare your code against a reference solution with color-coded LCS diffs, similarity score, and refactoring tips.',
+              'Contextual Flashcards: Hover over any keyword or tag inside the editor to inspect its summary & example and save it to your review deck.',
+              'Pomodoro & Coding Stats + Cross-Language Translator: Track daily lines written and active focus minutes with a 25m/5m/15m timer, and translate code across 300+ languages.',
+            ],
+          },
+        ],
+        actions: [
+          { id: 'open-plugins', label: 'Open AI & Learning Plugins' },
+          { id: 'open-marketplace-ai', label: 'Configure 8 AI Keys' },
+        ],
+      },
+      {
+        id: 'learning-modes',
+        icon: GraduationCap,
+        title: '4. Mastery Levels, Real Projects & W3 Book',
+        summary: 'Structured progression with skip quizzes, real-world capstone previews, and an interactive W3Schools-style reference.',
+        cards: [
+          {
+            heading: 'Mastery Levels & Quick Skip Quizzes',
+            badge: 'Progressive Unlock + Read-Only Browse',
+            points: [
+              'Follow the full curriculum level by level: you cannot solve or unlock the next level until you pass your current frontier level.',
+              'Want to jump ahead? Pass a Quick Skip Quiz on your current frontier level without opening explanations or hints to unlock the next level immediately.',
+              'You can browse higher locked levels (e.g., view Level 40 while at Level 20) to inspect their contents in read-only mode, while solving remains locked until you reach them.',
+            ],
+          },
+          {
+            heading: 'Capstone Real Projects & Interactive W3 Book',
+            badge: 'Live Outcome Preview',
+            points: [
+              'In Real-World Capstone Projects, users immediately see the live interactive rendered result in the Preview first rather than raw source code, and can open the full project in the IDE anytime.',
+              'The W3 Book & 300-Language Reference provide searchable interactive syntax examples you can try directly inside the editor.',
+            ],
+          },
+        ],
+        actions: [
+          { id: 'open-levels', label: 'Open Mastery Levels' },
+          { id: 'open-projects', label: 'Open Capstone Projects' },
+          { id: 'open-w3book', label: 'Open W3 Interactive Book' },
         ],
       },
       {
         id: 'editor',
         icon: Code2,
-        title: '3. Pro Code Editor & Split Screen',
-        summary: 'Full VS Code-style editing features: IntelliSense, multi-cursor, minimap, formatting, and split panes.',
+        title: '5. Pro Editor, Real-Code Minimap & Split Screen',
+        summary: 'Authentic real-character minimap, IntelliSense, multi-cursor editing, media viewer, and split panes.',
         cards: [
           {
-            heading: 'Editing, Autocomplete & Navigation',
+            heading: 'Editing, Real-Code Minimap & IntelliSense',
             badge: 'CodeMirror 6',
             points: [
-              'Smart IntelliSense: Autocomplete suggestions pop up as you type or via Ctrl+Space across HTML tags, CSS properties, JS/TS scopes, and workspace symbols.',
-              'Code Minimap: Use the vertical code overview on the side of the editor to click or drag smoothly through large files (highlights errors & current line).',
-              'Multi-cursor & Line Actions: Select next occurrence with Ctrl+D, select all matches with Ctrl+Shift+L, move lines with Alt+Up/Down, and toggle comments with Ctrl+/.',
-              'Find & Replace (Ctrl+F) and Prettier Auto-Formatting are built into the toolbar and Command Palette (Ctrl+K).',
+              'Real Scaled-Code Minimap: Displays your actual syntax-highlighted source code scaled cleanly in miniature with active-line tracking, diagnostic markers, smooth scrolling, and a multi-line code preview on hover.',
+              'Smart IntelliSense: Autocomplete pops up as you type or via Ctrl+Space across HTML, CSS, JS/TS scopes, workspace files/classes, and enabled Marketplace Snippet Packs.',
+              'Multi-cursor & Line Shortcuts: Ctrl+D (next match), Ctrl+Shift+L (all matches), Alt+Up/Down (move line), Ctrl+/ (toggle comment), Ctrl+F (Find & Replace), and Prettier Format.',
             ],
           },
           {
-            heading: 'Split Screen & Media Viewer',
+            heading: 'Split Screen, Media Viewer & Mobile Bar',
             badge: 'Multi-Group',
             points: [
-              'Click Split Screen (Ctrl+\\) to open multiple editor groups side-by-side or stacked top/bottom, and drag the divider handle to resize.',
-              'Opening an image, video, or audio file displays the built-in Media Viewer with a 1-click button to copy or insert its HTML tag into index.html.',
-              'On phones and tablets, the Mobile Coding Bar above the keyboard gives instant access to brackets, tags, snippets, undo/redo, and arrow movement.',
+              'Click Split Screen (Ctrl+\\) to open editor groups side-by-side or stacked top/bottom with draggable dividers.',
+              'Opening images, videos, or audio files opens the Media Viewer with 1-click insertion into index.html.',
+              'On phones/tablets, the Mobile Coding Bar adds brackets, operators, snippets, undo/redo, and cursor arrows right above the keyboard.',
             ],
           },
         ],
@@ -129,27 +179,54 @@ function buildGuideSections(locale, langCount) {
         ],
       },
       {
-        id: 'languages',
-        icon: Sparkles,
-        title: `4. ${langCount} Languages & Web Execution`,
-        summary: `Write, highlight, lint, and run code across ${langCount} programming languages & technologies.`,
+        id: 'files',
+        icon: FolderTree,
+        title: '6. Files, Folders, Imports & Backups',
+        summary: 'Create, organize, drag-and-drop, edit on local disk, and export ZIP or JSON workspace backups.',
         cards: [
           {
-            heading: `How ${langCount} Languages Work`,
-            badge: `${langCount} Supported`,
+            heading: 'File Explorer & Quick Open',
+            badge: 'Ctrl+P',
             points: [
-              `Open the Languages modal anytime to pick from ${langCount} languages & technologies across Web, Systems, Scripting, Data, AI/ML, Cloud/DevOps, Mobile/GameDev, and Web3.`,
-              'Each language automatically gets tailored syntax highlighting, file extension detection (including Dockerfile, Makefile, .env, CMakeLists.txt), starter boilerplate, and icon badge.',
-              'Web stack (HTML, CSS, SCSS, Less, JS, JSX, TS, TSX, Vue SFC, Svelte, Tailwind utilities, Markdown, SVG) bundles and runs seamlessly in the browser.',
-              'Python runs via Pyodide + instant offline engine; SQL executes real in-browser queries with formatted tables; PHP, Go, Rust, C/C++, Java, Ruby, Dart, Bash, and more run via the built-in engine.',
+              'Create files or nested paths (e.g. src/components/Card.jsx) and folders directly from the Explorer header.',
+              'Hover any file to Open to Side, Rename, Duplicate, or Delete; click the workspace title to rename your project.',
+              'Use the filter box or Ctrl+P (Quick Open) to jump to any file instantaneously.',
             ],
           },
           {
-            heading: 'Web Code Inspection Tab',
-            badge: 'Code → HTML / CSS / JS',
+            heading: 'Drag & Drop, ZIP & JSON Backup',
+            badge: 'ZIP · JSON · Local Disk',
             points: [
-              'Inside the Live Preview header, switch to the "Web Code" tab to inspect the transpiled HTML, CSS, and JavaScript produced for your active file.',
-              'Great for learning how TypeScript, JSX, Vue, Svelte, SCSS, Python, SQL, or config files translate into standard browser code — copy any tab with 1 click.',
+              'Drag & drop folders, code files, ZIP archives, or media straight into the File Explorer, or use Import Folder / Import ZIP.',
+              'Use Open / Save buttons for direct local file access, Download ZIP to export a clean archive, or JSON Backup to snapshot/restore workspaces.',
+            ],
+          },
+        ],
+        actions: [
+          { id: 'open-quick-open', label: 'Quick Open (Ctrl+P)' },
+          { id: 'open-templates', label: 'Browse Starter Templates' },
+        ],
+      },
+      {
+        id: 'languages',
+        icon: Sparkles,
+        title: `7. ${langCount} Languages & Web Code Inspection`,
+        summary: `Write, highlight, lint, and execute ${langCount} programming languages & frameworks in the browser.`,
+        cards: [
+          {
+            heading: `${langCount} Supported Technologies`,
+            badge: `${langCount} Languages`,
+            points: [
+              `Browse ${langCount} languages & frameworks across Web, Systems, Scripting, Data, AI/ML, DevOps, Mobile/GameDev, and Web3 with tailored icons and starter templates.`,
+              'Web stack (HTML, CSS, SCSS, Less, JS, JSX, TS, TSX, Vue SFC, Svelte, Tailwind, Markdown, SVG) bundles live in the browser.',
+              'Python (Pyodide + instant runner), SQL (interactive tables), PHP, Go, Rust, C/C++, Java, Ruby, Dart, Bash, and more run smoothly.',
+            ],
+          },
+          {
+            heading: 'Web Code Transpiler Tab',
+            badge: 'Inspect Compiled Web Output',
+            points: [
+              'Switch to the "Web Code" tab inside the Preview header to view and copy the compiled HTML, CSS, and JS produced for your active file.',
             ],
           },
         ],
@@ -160,24 +237,23 @@ function buildGuideSections(locale, langCount) {
       {
         id: 'preview-embed',
         icon: Link2,
-        title: '5. Live Preview, Simple Browser & Embed URL',
-        summary: 'Preview local multi-page routes, test mobile/tablet sizes, or embed any live website URL.',
+        title: '8. Live Preview, Embed URL & Source Fetch',
+        summary: 'Test responsive viewports, navigate local pages, embed external sites, and extract any website source code.',
         cards: [
           {
             heading: 'Live Preview & Simple Browser',
-            badge: 'Hot Updates (HMR)',
+            badge: 'HMR + Responsive',
             points: [
-              'CSS and HTML/JS edits update smoothly in the right Preview pane. Use the Desktop, Tablet (768px), and Mobile (375px) viewport toggles to test responsiveness.',
-              'Use the Simple Browser address bar to navigate between workspace pages (e.g. /about.html, /contact, Back, Forward, Home) or open the live preview URL in a full browser tab.',
+              'Switch between Desktop, Tablet (768px), and Mobile (375px) viewports and navigate multi-page routes (/about, /contact) in the address bar.',
+              'Live Server HMR updates styles and DOM cleanly as you edit.',
             ],
           },
           {
-            heading: 'Embed Any URL & Get Website Source Code',
-            badge: 'TrebEdit-Style Source',
+            heading: 'Embed Any URL & Fetch Website Source',
+            badge: 'TrebEdit-Style Extractor',
             points: [
-              'Click the "Embed URL" tab in the Preview header (or type a domain like myapp.vercel.app or https://example.com into the Simple Browser bar).',
-              'Click "Get Source" in the toolbar, Activity Bar, or Embed URL bar to fetch any public website’s full HTML, CSS, and JS source code, beautify it, or import it straight into the Editor!',
-              'Note: Some third-party sites block iframe embedding via X-Frame-Options/CSP headers — if a site refuses to display inside an iframe, use "Get Source" or "Open Live Site".',
+              'Switch to "Embed URL" or paste any web URL in the address bar to preview an external website right inside the IDE.',
+              'Use "Get Source" to extract HTML, CSS, and JS from any public website, beautify it, or import it straight into your editor.',
             ],
           },
         ],
@@ -189,23 +265,23 @@ function buildGuideSections(locale, langCount) {
       {
         id: 'dock',
         icon: Terminal,
-        title: '6. Terminal, Console, Problems & Graph',
-        summary: 'Debug faster with the integrated CLI terminal, JS REPL console, code review, and dependency graph.',
+        title: '9. Terminal, Console, Problems & Graph',
+        summary: 'Built-in virtual CLI terminal, preview console + JS REPL, diagnostics dock, code review, and dependency graph.',
         cards: [
           {
             heading: 'Integrated Terminal & Console',
             badge: 'Ctrl+`',
             points: [
-              'Terminal tab: Run virtual workspace CLI commands such as help, ls, cd, cat, touch, mkdir, rm, node <file>, python <file>, npm run build, lint, zip, and clear.',
-              'Console tab: Captures console.log / warn / error and uncaught runtime errors from the Live Preview, plus an interactive JS REPL input at the bottom.',
+              'Terminal: Run help, ls, cd, cat, touch, mkdir, rm, node <file>, python <file>, npm run build, lint, zip, and clear.',
+              'Console: Captures console.log/warn/error and uncaught preview errors with an interactive JS REPL input.',
             ],
           },
           {
-            heading: 'Problems, Code Review & Dependency Graph',
+            heading: 'Problems Dock, AI Quick-Fix & Graph',
             badge: 'Static Analysis',
             points: [
-              'Problems tab & Code Review modal: Inspect syntax/bracket/logic issues across all workspace files with quality scoring (A+ to D) and 1-click jump to the exact line.',
-              'Dependency Graph button in the Activity Bar visualizes imports and links between your HTML, CSS, JS, TS, and media files.',
+              'Problems dock shows line-numbered errors across all files with a 1-click "AI Fix" trigger next to each error.',
+              'Code Review scores project quality (A+ to D), and Dependency Graph visualizes imports across files and media.',
             ],
           },
         ],
@@ -218,58 +294,29 @@ function buildGuideSections(locale, langCount) {
       {
         id: 'deploy',
         icon: Triangle,
-        title: '7. GitHub Sync & Fast Vercel Deployment',
-        summary: 'Push & pull repositories on GitHub and deploy projects live to Vercel in seconds.',
+        title: '10. GitHub Sync, Vercel Deploy & PWA',
+        summary: 'Sync with GitHub repositories, deploy rapidly to Vercel, and install CodeLab offline as a PWA.',
         cards: [
           {
-            heading: 'GitHub Repository Integration',
-            badge: 'OAuth / PAT',
+            heading: 'GitHub & High-Speed Vercel Deployment',
+            badge: 'OAuth / Token · SHA-1 Upload',
             points: [
-              'Open GitHub from the toolbar, Activity Bar, or blue status bar. Connect via GitHub OAuth or a Personal Access Token (encrypted server-side in memory).',
-              'Link an existing repository or create a new one, pull remote files into your workspace, inspect Modified (M) / Added (A) badges in the File Explorer, and push commits directly.',
+              'GitHub Sync: Connect via OAuth or Personal Access Token, link/create repos, pull remote files, inspect M/A badges, and push commits.',
+              'Vercel Deploy: SHA-1 deduplication + parallel uploads deploy static & web projects rapidly with 1-click "Embed in Preview" for the live URL.',
             ],
           },
           {
-            heading: 'High-Speed Vercel Deployment',
-            badge: 'SHA-1 Dedup + Parallel Upload',
+            heading: 'Offline Persistence, PWA & Keyboard Shortcuts',
+            badge: 'IndexedDB · PWA',
             points: [
-              'Open the Vercel modal, connect your Vercel API token, choose your project name/team/framework, and click Deploy.',
-              'CodeLab hashes files with SHA-1, skips already-uploaded unchanged files, uploads blobs in parallel, and uses zero-build settings for static sites so deployments finish rapidly.',
-              'After deployment succeeds, click "Embed in Preview" right inside the Vercel modal to load your live *.vercel.app URL directly inside the IDE preview pane!',
+              'Workspaces auto-save locally in IndexedDB; install CodeLab as a Desktop/Mobile PWA via the Install button for offline coding.',
+              'Core shortcuts: Ctrl+Enter (Run), Ctrl+K (Command Palette), Ctrl+P (Quick Open), Ctrl+B (Explorer), Ctrl+` (Terminal), Ctrl+\\ (Split), Ctrl+Shift+F (Focus).',
             ],
           },
         ],
         actions: [
           { id: 'open-github', label: 'Open GitHub Sync' },
           { id: 'open-vercel', label: 'Open Vercel Deploy' },
-        ],
-      },
-      {
-        id: 'settings',
-        icon: Settings,
-        title: '8. Settings, PWA Install & Shortcuts',
-        summary: 'Customize appearance, work offline with IndexedDB/PWA, and master keyboard shortcuts.',
-        cards: [
-          {
-            heading: 'Personalization & Offline Support',
-            badge: 'IndexedDB · PWA',
-            points: [
-              'Your workspace files and preferences auto-save locally in browser storage (IndexedDB / localStorage) so you never lose progress on refresh.',
-              'Open Editor Settings to switch Arabic/English, font size, tab size (2 or 4), Word Wrap, Auto-Run, Minimap, and Mobile Coding Bar.',
-              'Install CodeLab as a standalone Desktop/Mobile app (PWA) using the Install button in the header to code offline anytime.',
-            ],
-          },
-          {
-            heading: 'Essential Keyboard Shortcuts',
-            badge: 'Productivity',
-            points: [
-              'Ctrl+Enter: Run code & update preview · Ctrl+K: Command Palette · Ctrl+P: Quick Open file.',
-              'Ctrl+B: Toggle File Explorer · Ctrl+`: Toggle Terminal · Ctrl+\\: Split Editor · Ctrl+Shift+F: Focus Mode.',
-              'Ctrl+F: Find & Replace · Ctrl+D: Multi-cursor next match · Ctrl+/: Toggle comment · Alt+Up/Down: Move line.',
-            ],
-          },
-        ],
-        actions: [
           { id: 'open-shortcuts', label: 'View All Shortcuts' },
           { id: 'open-export', label: 'Export / Download Project' },
         ],
@@ -281,89 +328,147 @@ function buildGuideSections(locale, langCount) {
     {
       id: 'layout',
       icon: Layers,
-      title: '١. تخطيط الشاشة ومكونات الموقع',
-      summary: 'تعرّف على المناطق الأربع الرئيسية في محرر كود لاب وأماكن كل لوحة في الواجهة.',
+      title: '١. تخطيط الشاشة والأقسام الرئيسية',
+      summary: 'تعرّف على واجهة محرر كود لاب الكاملة، التبديل بين أوضاع التعلم والبرمجة، وأماكن كل لوحة.',
       cards: [
         {
-          heading: 'التوزيع الثابت لمساحة العمل (يسار ← وسط ← يمين)',
-          badge: 'تخطيط VS Code',
+          heading: 'أوضاع الرأس وتوزيع مساحة العمل (يسار ← وسط ← يمين)',
+          badge: 'المحرر · المشاريع · المستويات · كتاب W3',
           points: [
-            `أقصى الشمال (شريط الأنشطة Activity Bar): عمود الأيقونات السريع لفتح وإخفاء الملفات، البحث السريع، الـ ${langCount} لغة وتقنية، القوالب، الطرفية، المشكلات، خريطة الاعتماديات، GitHub، لوحة الأوامر، الدليل، والإعدادات.`,
-            'بجانب الشريط على الشمال (مستكشف الملفات File Explorer): يعرض شجرة المجلدات والملفات والوسائط مع أزرار الإنشاء والرفع والتحميل.',
-            'في المنتصف (محرر الأكواد واللوحة السفلية): مساحة كتابة الأكواد بتبويبات متعددة وإمكانية تقسيم الشاشة، وأسفلها الطرفية ووحدة التحكم والمشكلات.',
-            'على اليمين (المعاينة الحية وتضمين الروابط): تعرض نتيجة مشروعك لحظياً، أو كود الويب المُترجم، أو أي رابط موقع خارجي مُضمّن.',
+            'تبويبات الأوضاع في الأعلى: تنقّل فوراً بين المحرر الاحترافي، المشاريع الحقيقية (Capstone)، مسار المستويات التدريجي، وكتاب المرجع التفاعلي (W3 Book).',
+            `أقصى اليسار (شريط الأنشطة Activity Bar): أيقونات سريعة للملفات، البحث، الـ ${langCount} لغة وتقنية، القوالب، متجر الإضافات والحزم (Marketplace)، مركز الذكاء والتعلم، الطرفية، المشكلات، خريطة الاعتماديات، GitHub، لوحة الأوامر، الدليل، والإعدادات.`,
+            'العمود الجانبي (مستكشف الملفات File Explorer): شجرة المجلدات والملفات والوسائط مع شارات تغييرات Git (M/A) وأزرار الاستيراد والتصدير.',
+            'في المنتصف واليمين: محرر الأكواد بتقسيم الشاشة مع الخريطة المصغّرة الحقيقية، اللوحة السفلية (الطرفية/الكونسول/المشكلات)، ولوحة المعاينة الحية وتضمين الروابط.',
           ],
         },
         {
-          heading: 'الشريط العلوي وشريط الأدوات وشريط الحالة',
+          heading: 'شريط الأدوات وشريط الحالة الأزرق',
           badge: 'التحكم السريع',
           points: [
-            'الشريط العلوي: للوصول السريع إلى المحرر، اللغات، القوالب، دليل الاستخدام، الاختصارات، زر تثبيت التطبيق (PWA)، وزر التشغيل الرئيسي.',
-            'شريط الأدوات: للتحكم في إظهار/إخفاء اللوحات، وضع التركيز، استيراد مجلد أو ملف ZIP، تنزيل المشروع، ربط GitHub، النشر على Vercel، البحث، التنسيق، تقسيم الشاشة، وتبديل اللغة والوضع الداكن/الفاتح.',
-            'شريط الحالة الأزرق بالأسفل: يعرض مستودع GitHub والتغييرات، رقم السطر والعمود، حجم المسافات، اللغة الحالية، وعدد المشكلات المكتشفة.',
+            'شريط الأدوات: إظهار/إخفاء اللوحات أو وضع التركيز، فتح المتجر وحزم CDN، عداد بومودورو الحي، استيراد مجلد أو ZIP، تنزيل ZIP أو نسخة JSON، مزامنة GitHub، النشر على Vercel، البحث، التنسيق، تقسيم الشاشة، وتبديل الوضع الداكن/الفاتح واللغة.',
+            'شريط الحالة بالأسفل: يعرض فرع GitHub والتعديلات، سمة المحرر الحالية، مؤقت بومودورو، رقم السطر والعمود، المسافات البادئة، اللغة النشطة، وعدد المشكلات.',
           ],
         },
       ],
       actions: [
         { id: 'toggle-explorer', label: 'تبديل مستكشف الملفات' },
         { id: 'toggle-preview', label: 'تبديل المعاينة الحية' },
+        { id: 'open-marketplace', label: 'فتح متجر الإضافات والحزم' },
       ],
     },
     {
-      id: 'files',
-      icon: FolderTree,
-      title: '٢. إدارة الملفات والمجلدات والوسائط',
-      summary: 'إنشاء وتنظيم ورفع وسحب المشاريع الكاملة والصور والفيديو والصوت بسهولة.',
+      id: 'marketplace',
+      icon: Blocks,
+      title: '٢. متجر VS Code والسمات وحزم npm و CDN',
+      summary: 'ثبّت إضافات المحرر الحقيقية وسمات الألوان وحزم الاختصارات ومكتبات npm/CDN بضغطة زر.',
       cards: [
         {
-          heading: 'إنشاء الملفات وتنظيم المجلدات',
-          badge: 'مستكشف الملفات',
+          heading: 'إضافات المحرر الحقيقية وسمات الألوان (VS Code Marketplace)',
+          badge: 'سمات + فحص + اختصارات',
           points: [
-            'اضغط على أيقونة «ملف جديد» أو «مجلد جديد» في أعلى مستكشف الملفات، ويمكنك كتابة مسارات متداخلة مثل src/utils/app.ts مباشرة.',
-            'مرّر المؤشر على أي ملف لتظهر أزرار: فتح في شاشة مقسمة، إعادة التسمية، التكرار، أو الحذف.',
-            'اضغط على اسم المشروع في أعلى المستكشف لتعديله في أي وقت قبل التنزيل أو النشر.',
-            'استخدم مربع تصفية الملفات أو اختصار Ctrl+P للوصول السريع لأي ملف داخل المشاريع الكبيرة.',
+            'سمات الألوان الحية: بدّل مظهر المحرر فوراً بين VS Code Default+ و Tokyo Night و Dracula Official و One Dark Pro و GitHub Dark و Monokai Pro و Catppuccin Mocha و SynthWave ’84.',
+            'إضافات المحرر التفاعلية: فعّل أو عطّل Error Lens (عرض سبب الخطأ بنهاية السطر)، Rainbow Brackets (تلوين الأقواس المتداخلة)، TODO Highlight (تمييز TODO/FIXME/NOTE)، Color Highlight & Picker، منسق Prettier، Live Server HMR، و GitLens.',
+            'حزم الاختصارات (Snippets): ES7+ React (rafce, usf, uef, clg)، Tailwind CSS IntelliSense، قوالب HTML5/Emmet، حزمة Python، واستعلامات SQL Explorer داخل الإكمال التلقائي.',
           ],
         },
         {
-          heading: 'الاستيراد والسحب والإفلات والتصدير',
-          badge: 'ZIP · مجلد · وسائط',
+          heading: 'سوق حزم npm ومكتبات CDN السريع',
+          badge: 'بحث npm مباشر + تثبيت وإزالة',
           points: [
-            'اسحب وأفلت مجلداً كاملاً أو ملفات كود أو ملف ZIP أو صوراً وفيديو وصوتاً مباشرة داخل مستكشف الملفات.',
-            'أو استخدم أزرار «استيراد مجلد» و«استيراد ZIP» و«رفع وسائط» لاستيراد مشروعك بكامل هيكله.',
-            'يمكنك فتح ملف مباشر من جهازك وحفظ التعديلات عليه عبر أزرار «فتح ملف» و«حفظ».',
-            'اضغط «تنزيل» لتصدير المشروع كاملاً كملف مضغوط ZIP أو نسخة JSON.',
+            'يضم أكثر من 32 مكتبة جاهزة (Tailwind CSS, Bootstrap, DaisyUI, Font Awesome, Lucide, React, Vue 3, Chart.js, Three.js, GSAP, Axios, Zod, Supabase, Socket.IO) بالإضافة إلى بحث مباشر في سجل npm الحقيقي.',
+            'بضغطة واحدة يُحقن وسم <script>/<link> في index.html أو جملة import في JS/TS مع خيار تحديث ملف package.json تلقائياً.',
+            'يدعم الإزالة الكاملة (Uninstall) لحذف وسوم المكتبة وإزالتها من package.json بنظافة تامة.',
           ],
         },
       ],
       actions: [
-        { id: 'open-quick-open', label: 'الفتح السريع (Ctrl+P)' },
-        { id: 'open-templates', label: 'تصفح القوالب الجاهزة' },
+        { id: 'open-marketplace', label: 'فتح متجر الإضافات' },
+        { id: 'open-marketplace-packages', label: 'فتح سوق حزم npm و CDN' },
+      ],
+    },
+    {
+      id: 'ai-plugins',
+      icon: Puzzle,
+      title: '٣. إضافات الذكاء الاصطناعي (8 أدوات) والتعلم التفاعلي',
+      summary: 'أدوات ذكاء اصطناعي تعمل من متصفحك بـ 8 مزودين عالميين مع اختيار تلقائي للنموذج بدون تعقيد.',
+      cards: [
+        {
+          heading: '8 أدوات ذكاء اصطناعي بمفتاحك الشخصي (بدون تحديد نموذج)',
+          badge: 'اكتشاف تلقائي للنموذج',
+          points: [
+            'اختر من بين 8 مزودين: Google Gemini و OpenAI (ChatGPT) و Anthropic Claude و Groq Cloud و OpenRouter و Mistral AI و DeepSeek و xAI (Grok). يُحفظ مفتاحك محلياً في متصفحك فقط ولا يُرفع على خوادمنا.',
+            'لا يلزمك اختيار نموذج معين: يتعرف النظام على نوع مفتاحك تلقائياً ويجرب النماذج المتاحة لمفتاحك ويشغّل أفضلها تلقائياً.',
+            '٤ أدوات ذكاء: مُصلح الأخطاء التلقائي (Auto-Fixer بجانب كل خطأ)، محول التعليقات لكود (بالعربي أو الإنجليزي)، مراجع الكود والأمان (فحص XSS/eval/أسرار محلي + مراجعة ذكية)، ومولد اختبارات الوحدة (Unit Tests).',
+          ],
+        },
+        {
+          heading: 'أدوات التعلم والتدريب التفاعلي',
+          badge: 'تتبع · مقارنة · بطاقات · بومودورو',
+          points: [
+            'متتبع تنفيذ الكود (Code Visualizer): شاهد الكود يتنفذ سطراً بسطر مع تغيّر قيم المتغيرات في الذاكرة ومخرجات الكونسول وحماية الحلقات اللانهائية.',
+            'مقارن الحلول الذكي (Smart Diff): يقارن كودك بالحل النموذجي بالألوان مع نسبة التطابق ونصائح للاختصار.',
+            'البطاقات التعليمية السريعة: مرر الماوس على أي كلمة أو وسم داخل المحرر ليظهر شرح ومثال فوري مع إمكانية الحفظ للمراجعة.',
+            'مؤقت بومودورو وإحصائيات البرمجة + محول الأكواد بين 300 لغة (يدعم التحويل المحلي للويب والتحويل الذكي).',
+          ],
+        },
+      ],
+      actions: [
+        { id: 'open-plugins', label: 'فتح مركز الإضافات والذكاء' },
+        { id: 'open-marketplace-ai', label: 'إعداد مفاتيح الذكاء الـ 8' },
+      ],
+    },
+    {
+      id: 'learning-modes',
+      icon: GraduationCap,
+      title: '٤. المستويات المتدرجة، المشاريع الحقيقية، وكتاب W3',
+      summary: 'مسار تعلم متكامل باختبارات القفز السريع، مشاريع حقيقية تعرض النتيجة النهائية أولاً، وكتاب مرجعي تفاعلي.',
+      cards: [
+        {
+          heading: 'نظام المستويات التفاعلي واختبار التخطي السريع',
+          badge: 'تدرج ذكي + تصفح مفتوح',
+          points: [
+            'لا يمكن حل المستوى التالي أو فتحه قبل اجتياز مستواك الحالي لضمان إتقان الأساسيات خطوة بخطوة.',
+            'للمحترفين: يمكنك القفز للمستوى التالي فوراً إذا نجحت في «الاختبار السريع» للمستوى الحالي بدون رؤية الشرح أو التلميحات.',
+            'حرية الاطلاع: لو كنت في المستوى 20 مثلاً يمكنك فتح وتصفح محتويات المستوى 40 للاطلاع على أفكاره، لكن تبقى أزرار الحل والتسليم مقفولة حتى تصل إليه.',
+          ],
+        },
+        {
+          heading: 'المشاريع الحقيقية (Capstone) وكتاب W3 التفاعلي',
+          badge: 'عرض النتيجة النهائية أولاً',
+          points: [
+            'في قسم المشاريع الحقيقية: يرى المستخدم النتيجة النهائية التفاعلية في المعاينة أولاً بدلاً من الاضطرار لقراءة الأكواد الخام، مع إمكانية فتح المشروع كاملاً داخل المحرر للتعديل.',
+            'كتاب W3 ومرجع اللغات يقدمان شروحات وأمثلة عملية قابلة للتشغيل الفوري.',
+          ],
+        },
+      ],
+      actions: [
+        { id: 'open-levels', label: 'فتح مسار المستويات' },
+        { id: 'open-projects', label: 'فتح المشاريع الحقيقية' },
+        { id: 'open-w3book', label: 'فتح كتاب W3 التفاعلي' },
       ],
     },
     {
       id: 'editor',
       icon: Code2,
-      title: '٣. استخدام المحرر الاحترافي وتقسيم الشاشة',
-      summary: 'كل مزايا VS Code: الإكمال التلقائي، الخريطة المصغرة، المؤشرات المتعددة، والتقسيم.',
+      title: '٥. المحرر الاحترافي، الخريطة الحقيقية المصغّرة، والتقسيم',
+      summary: 'خريطة أكواد حقيقية تعرض الكود الفعلي مصغّراً، إكمال تلقائي ذكي، مؤشرات متعددة، وتقسيم شاشة.',
       cards: [
         {
-          heading: 'أدوات الكتابة والإكمال التلقائي',
-          badge: 'CodeMirror 6',
+          heading: 'الخريطة المصغّرة الحقيقية وأدوات الكتابة',
+          badge: 'كود حقيقي مصغّر + CodeMirror 6',
           points: [
-            'الإكمال التلقائي (IntelliSense): يظهر تلقائياً أثناء الكتابة أو عبر Ctrl+Space لاقتراح وسوم HTML وخصائص CSS ودوال JS/TS وملفات المشروع.',
-            'الخريطة المصغرة (Minimap): شريط معاينة مصغّر على يمين المحرر للتنقل السريع بالنقر أو السحب في الملفات الطويلة مع توضيح الأسطر التي بها أخطاء.',
-            'تعديل أكثر من موضع (Multi-Cursor): اضغط Ctrl+D لتحديد التكرار التالي، وCtrl+Shift+L لتحديد كل التكرارات، وAlt+سهم أعلى/أسفل لتحريك السطر، وCtrl+/ للتعليق.',
-            'البحث والاستبدال (Ctrl+F) وتنسيق الكود التلقائي (Format) متاحان من شريط الأدوات ولوحة الأوامر (Ctrl+K).',
+            'خريطة الأكواد الحقيقية (Real Code Minimap): تعرض نصوص وأسطر كودك الحقيقية مصغّرة بألوان السمة النشطة (وليس مستطيلات كرتونية) مع التمرير السلس ومعاينة متعددة الأسطر عند تمرير الماوس.',
+            'الإكمال التلقائي (Ctrl+Space): يقترح الوسوم، خصائص CSS، دوال JS/TS، أصناف ملفات المشروع، واختصارات الحزم المثبتة من المتجر.',
+            'تحرير متعدد المؤشرات: Ctrl+D للتكرار التالي، Ctrl+Shift+L لكل التكرارات، Alt+سهم أعلى/أسفل لتحريك السطر، Ctrl+/ للتعليق، Ctrl+F للبحث والاستبدال، وزر التنسيق (Prettier).',
           ],
         },
         {
-          heading: 'تقسيم الشاشة وعارض الوسائط وشريط الهاتف',
+          heading: 'تقسيم الشاشة، عارض الوسائط، وشريط الهاتف',
           badge: 'شاشات متعددة',
           points: [
-            'اضغط «تقسيم الشاشة» (Ctrl+\\) لفتح ملفين أو أكثر جنباً إلى جنب أو أعلى وأسفل، واسحب الفاصل لتغيير الأحجام.',
-            'عند فتح صورة أو فيديو أو ملف صوتي يظهر عارض وسائط مع زر لإدراج وسم HTML الخاص به مباشرة داخل index.html.',
-            'على الموبايل والتابلت يظهر شريط اختصارات الكود السريع أعلى لوحة المفاتيح لإدخال الأقواس والوسوم والتراجع وتحريك المؤشر بسهولة.',
+            'اضغط «تقسيم الشاشة» (Ctrl+\\) لفتح عدة ملفات جنباً إلى جنب أو أعلى وأسفل مع مقبض سحب لتغيير الأحجام.',
+            'عارض الوسائط يفتح الصور والفيديو والصوت مع زر لإدراج وسم HTML الخاص بها داخل index.html.',
+            'على الموبايل والتابلت يظهر شريط اختصارات الكود السريع فوق لوحة المفاتيح.',
           ],
         },
       ],
@@ -373,27 +478,53 @@ function buildGuideSections(locale, langCount) {
       ],
     },
     {
-      id: 'languages',
-      icon: Sparkles,
-      title: `٤. دعم ${langCount} لغة وتقنية وتشغيل الأكواد`,
-      summary: `كتابة وتلوين وفحص وتشغيل ${langCount} لغة برمجة وتقنية حديثة مباشرة داخل المتصفح.`,
+      id: 'files',
+      icon: FolderTree,
+      title: '٦. إدارة الملفات والمجلدات والاستيراد والنسخ الاحتياطي',
+      summary: 'إنشاء وسحب وإفلات المشاريع الكاملة والعمل على ملفات جهازك وتصدير ZIP أو JSON.',
       cards: [
         {
-          heading: `كيف تعمل الـ ${langCount} لغة وتقنية؟`,
-          badge: `${langCount} لغة وتقنية`,
+          heading: 'مستكشف الملفات والفتح السريع (Ctrl+P)',
+          badge: 'شجرة كاملة',
           points: [
-            `افتح نافذة اللغات لاختيار أي لغة من بين ${langCount} لغة وتقنية مقسمة إلى: الويب، الأنظمة، السكربتات، البيانات، الذكاء الاصطناعي، السحابة وDevOps، الموبايل والألعاب، وWeb3.`,
-            'كل ملف يأخذ تلقائياً التلوين اللغوي المناسب والأيقونة الخاصة به (بما في ذلك ملفات مثل Dockerfile وMakefile و.env وCMakeLists.txt).',
-            'تقنيات الويب (HTML, CSS, SCSS, Less, JS, JSX, TS, TSX, Vue, Svelte, Tailwind, Markdown, SVG) تُبنى وتُعاين لحظياً مع دعم استيراد الحزم.',
-            'لغات Python (عبر Pyodide والمحرك الفوري) وSQL (جداول ونتائج حقيقية) وPHP وGo وRust وC/C++ وJava وRuby وغيرها تعمل مباشرة بدون تعقيد.',
+            'أنشئ ملفات أو مسارات متداخلة (مثل src/utils/app.ts) ومجلدات جديدة، أو أعد تسمية المشروع من أعلى المستكشف.',
+            'مرر الماوس على أي ملف لفتحه في شاشة مقسمة، إعادة تسميته، تكراره، أو حذفه، واستخدم Ctrl+P للفتح السريع.',
           ],
         },
         {
-          heading: 'تبويب فحص «كود الويب» (Web Code)',
-          badge: 'التحويل إلى HTML/CSS/JS',
+          heading: 'السحب والإفلات والتصدير بصيغة ZIP و JSON',
+          badge: 'ZIP · JSON · القرص المحلي',
           points: [
-            'في رأس نافذة المعاينة على اليمين يوجد تبويب «كود الويب» الذي يعرض ناتج التحويل البرمجي للملف المفتوح إلى HTML وCSS وJavaScript قياسية.',
-            'مفيد جداً لفهم كيفية ترجمة JSX أو TypeScript أو Vue أو Svelte أو SCSS أو Python أو SQL إلى كود ويب جاهز مع زر نسخ مباشر.',
+            'اسحب وأفلت مجلداً كاملاً أو ملف ZIP أو صوراً وفيديو داخل مستكشف الملفات، أو استخدم استيراد مجلد / استيراد ZIP.',
+            'تتيح أزرار «فتح ملف» و«حفظ» العمل على ملفات جهازك مباشرة، مع إمكانية التنزيل كملف ZIP أو نسخة احتياطية JSON.',
+          ],
+        },
+      ],
+      actions: [
+        { id: 'open-quick-open', label: 'الفتح السريع (Ctrl+P)' },
+        { id: 'open-templates', label: 'تصفح القوالب الجاهزة' },
+      ],
+    },
+    {
+      id: 'languages',
+      icon: Sparkles,
+      title: `٧. دعم ${langCount} لغة وتقنية ومعاينة كود الويب`,
+      summary: `كتابة وتلوين وفحص وتشغيل ${langCount} لغة برمجة وتقنية حديثة داخل المتصفح.`,
+      cards: [
+        {
+          heading: `موسوعة الـ ${langCount} لغة وتقنية`,
+          badge: `${langCount} تقنية`,
+          points: [
+            `تصفح ${langCount} لغة وتقنية عبر الويب، الأنظمة، السكربتات، البيانات، الذكاء الاصطناعي، السحابة، الموبايل والألعاب، وWeb3.`,
+            'تقنيات الويب (HTML, CSS, SCSS, Less, JS, JSX, TS, TSX, Vue, Svelte, Tailwind, Markdown, SVG) تعمل لحظياً مع دعم استيراد الحزم.',
+            'لغات Python (عبر Pyodide والمحرك الفوري) وSQL (جداول ونتائج) وPHP وGo وRust وC/C++ وJava وRuby وغيرها تعمل بسهولة.',
+          ],
+        },
+        {
+          heading: 'تبويب «كود الويب» (Web Code)',
+          badge: 'مترجم HTML / CSS / JS',
+          points: [
+            'في أعلى لوحة المعاينة يمكنك التحويل لتبويب «كود الويب» لرؤية ونسخ ناتج الترجمة إلى HTML وCSS وJavaScript لأي ملف.',
           ],
         },
       ],
@@ -404,24 +535,22 @@ function buildGuideSections(locale, langCount) {
     {
       id: 'preview-embed',
       icon: Link2,
-      title: '٥. المعاينة الحية والمتصفح المصغّر وتضمين الروابط',
-      summary: 'معاينة صفحات المشروع المتعددة، اختبار المقاسات، وتضمين أي رابط موقع خارجي مكان المعاينة.',
+      title: '٨. المعاينة الحية، تضمين الروابط، وجلب كود المواقع',
+      summary: 'اختبار مقاسات الشاشات، التنقل بين الصفحات، تضمين روابط خارجية، واستخراج كود أي موقع.',
       cards: [
         {
-          heading: 'المعاينة الحية والمتصفح المصغّر (Simple Browser)',
+          heading: 'المعاينة الحية والمتصفح المصغّر',
           badge: 'تحديث فوري HMR',
           points: [
-            'التعديلات على CSS وHTML وJS تظهر فوراً في لوحة المعاينة على اليمين، ويمكنك التبديل بين مقاس سطح المكتب والتابلت (768px) والموبايل (375px).',
-            'شريط العنوان في أعلى المعاينة يتيح التنقل بين صفحات مشروعك (مثل /about أو /contact) مع أزرار للخلف وللأمام وللصفحة الرئيسية أو فتح المعاينة في تبويب مستقل.',
+            'بدّل بين مقاس سطح المكتب والتابلت (768px) والموبايل (375px)، وتنقل بين صفحات مشروعك عبر شريط العنوان.',
           ],
         },
         {
-          heading: 'تضمين رابط موقع واستخراج الكود المصدري (مثل TrebEdit)',
+          heading: 'تضمين أي رابط وجلب الكود المصدري (مثل TrebEdit)',
           badge: 'Embed + Get Source',
           points: [
-            'اضغط على تبويب «تضمين رابط» في أعلى لوحة المعاينة (أو اكتب أي رابط مثل https://example.com واضغط Enter).',
-            'استخدم زر «كود موقع / جلب الكود المصدري» في شريط الأدوات أو شريط الأنشطة أو داخل المعاينة لإدخال رابط أي موقع واستخراج كود HTML وCSS وJS الخاص به وتنسيقه أو فتحه مباشرة في المحرر مثل TrebEdit.',
-            'ملحوظة أمان: بعض المواقع تمنع فتحها داخل إطار iframe (عبر X-Frame-Options)؛ في هذه الحالة يمكنك دائماً جلب كودها المصدري أو فتحها في تبويب مستقل.',
+            'افتح تبويب «تضمين رابط» أو اكتب أي رابط في الشريط لعرض الموقع مباشرة داخل نافذة المعاينة.',
+            'استخدم «جلب الكود المصدري» لاستخراج HTML وCSS وJS من أي موقع عام وتنسيقها أو استيرادها للمحرر.',
           ],
         },
       ],
@@ -433,87 +562,58 @@ function buildGuideSections(locale, langCount) {
     {
       id: 'dock',
       icon: Terminal,
-      title: '٦. الطرفية ووحدة التحكم والمشكلات وخريطة الاعتماديات',
-      summary: 'أدوات الفحص والتشغيل والتصحيح في اللوحة السفلية وشريط الأنشطة.',
+      title: '٩. الطرفية والكونسول والمشكلات وخريطة الاعتماديات',
+      summary: 'تصحيح أسرع عبر الطرفية المتكاملة، وحدة التحكم REPL، فحص المشكلات مع الإصلاح الذكي، وخريطة الملفات.',
       cards: [
         {
-          heading: 'الطرفية المتكاملة (Terminal) ووحدة التحكم (Console)',
+          heading: 'الطرفية المتكاملة ووحدة التحكم (Console)',
           badge: 'Ctrl+`',
           points: [
-            'تبويب الطرفية: يدعم أوامر شبيهة بالنظام مثل help وls وcd وcat وtouch وmkdir وrm وnode وpython وnpm run build وlint وzip وclear.',
-            'تبويب وحدة التحكم (Console): يلتقط رسائل console.log والتحذيرات والأخطاء من المعاينة الحية، مع سطر REPL لتنفيذ أوامر JavaScript فورية.',
+            'الطرفية: أوامر help وls وcd وcat وtouch وmkdir وrm وnode وpython وnpm run build وlint وzip وclear.',
+            'وحدة التحكم: تلتقط المخرجات والأخطاء من المعاينة مع سطر REPL لتنفيذ JavaScript مباشرة.',
           ],
         },
         {
           heading: 'المشكلات ومراجعة الكود وخريطة الاعتماديات',
-          badge: 'تحليل ذكي بدون أخطاء',
+          badge: 'فحص شامل + AI Quick-Fix',
           points: [
-            'تبويب المشكلات ونافذة مراجعة الكود: تفحص كل ملفات المشروع وتمنحك تقييماً للجودة (من A+ إلى D)، وعند الضغط على أي خطأ ينتقل المحرر تلقائياً لسطر المشكلة.',
-            'أيقونة خريطة الاعتماديات في شريط الأنشطة تعرض شبكة الارتباطات والـ imports بين ملفات HTML وCSS وJS والصور في مشروعك.',
+            'تبويب المشكلات يعرض الأخطاء مع زر «إصلاح بالذكاء» بجانب كل خطأ، ونافذة مراجعة الكود تعطي تقييماً من A+ إلى D.',
+            'خريطة الاعتماديات ترسم شبكة الروابط والـ imports بين جميع ملفات المشروع.',
           ],
         },
       ],
       actions: [
         { id: 'open-terminal', label: 'فتح الطرفية المتكاملة' },
-        { id: 'open-review', label: 'فتح تقرير مراجعة الكود' },
+        { id: 'open-review', label: 'فتح مراجعة الكود' },
         { id: 'open-graph', label: 'عرض خريطة الاعتماديات' },
       ],
     },
     {
       id: 'deploy',
       icon: Triangle,
-      title: '٧. المزامنة مع GitHub والنشر السريع على Vercel',
-      summary: 'اربط مستودع GitHub لرفع وسحب التغييرات، وانشر موقعك على Vercel بسرعة فائقة.',
+      title: '١٠. مزامنة GitHub والنشر على Vercel وتثبيت PWA',
+      summary: 'رفع وسحب المستودعات على GitHub، النشر السريع على Vercel، والحفظ التلقائي والعمل بدون إنترنت.',
       cards: [
         {
-          heading: 'الربط والمزامنة مع GitHub',
-          badge: 'OAuth / Token',
+          heading: 'GitHub والنشر السريع على Vercel',
+          badge: 'OAuth / Token · SHA-1',
           points: [
-            'افتح نافذة GitHub من شريط الأدوات أو شريط الأنشطة أو الشريط الأزرق بالأسفل، وسجّل الدخول عبر OAuth أو Personal Access Token (يُشفّر في الذاكرة على الخادم).',
-            'اربط مشروعك بمستودع موجود أو أنشئ مستودعاً جديداً، واسحب الملفات (Pull) أو ارفع تعديلاتك (Push) مع ظهور علامات M للتعديل وA للإضافة بجانب الملفات.',
+            'GitHub: ربط عبر OAuth أو Token، إنشاء/ربط مستودع، سحب ودفع الملفات مع شارات M وA.',
+            'Vercel: حساب بصمة SHA-1 ورفع الملفات بالتوازي في ثوانٍ مع زر «تضمين في المعاينة» لفتح رابط موقعك المنشور فوراً.',
           ],
         },
         {
-          heading: 'النشر الفائق السرعة على Vercel',
-          badge: 'رفع متوازٍ + بصمة SHA-1',
+          heading: 'الحفظ التلقائي وتثبيت التطبيق (PWA) والاختصارات',
+          badge: 'IndexedDB · PWA',
           points: [
-            'افتح نافذة Vercel وألصق التوكن الخاص بحسابك، ثم اختر اسم المشروع والفريق واضغط «نشر على Vercel».',
-            'يقوم المحرر بحساب بصمة SHA-1 للملفات وتخطي الملفات غير المتغيرة ورفع الملفات الجديدة بالتوازي، مع إعدادات Static فورية بدون بناء ثقيل لتسريع النشر.',
-            'فور انتهاء النشر يظهر زر «تضمين في المعاينة» لفتح رابط موقعك الحقيقي مباشرة في لوحة المعاينة على اليمين.',
+            'تُحفظ ملفاتك وإعداداتك في IndexedDB محلياً، ويمكنك تثبيت كود لاب كتطبيق PWA مستقل للعمل بدون إنترنت.',
+            'الاختصارات الأساسية: Ctrl+Enter للتشغيل، Ctrl+K للوحة الأوامر، Ctrl+P للفتح السريع، Ctrl+B للملفات، Ctrl+` للطرفية، Ctrl+\\ للتقسيم، Ctrl+Shift+F للتركيز.',
           ],
         },
       ],
       actions: [
         { id: 'open-github', label: 'فتح مزامنة GitHub' },
         { id: 'open-vercel', label: 'فتح النشر على Vercel' },
-      ],
-    },
-    {
-      id: 'settings',
-      icon: Settings,
-      title: '٨. الإعدادات وتثبيت التطبيق (PWA) والاختصارات',
-      summary: 'تخصيص المحرر، الحفظ التلقائي والعمل بدون إنترنت، وأهم اختصارات لوحة المفاتيح.',
-      cards: [
-        {
-          heading: 'الإعدادات والعمل بدون إنترنت',
-          badge: 'IndexedDB · PWA',
-          points: [
-            'تُحفظ ملفاتك وإعداداتك تلقائياً في متصفحك (IndexedDB) حتى لا يضيع عملك عند تحديث الصفحة.',
-            'من «إعدادات المحرر» يمكنك تغيير لغة الواجهة (العربية / الإنجليزية)، حجم الخط، حجم المسافة البادئة (2 أو 4)، التفاف الأسطر، التحديث التلقائي، الخريطة المصغرة، وشريط الهاتف.',
-            'استخدم زر «تثبيت التطبيق» في الشريط العلوي لتثبيت كود لاب كتطبيق مستقل على الكمبيوتر أو الهاتف للعمل بدون إنترنت.',
-          ],
-        },
-        {
-          heading: 'أهم اختصارات لوحة المفاتيح',
-          badge: 'سرعة الاحتراف',
-          points: [
-            'Ctrl+Enter: تشغيل الكود وتحديث المعاينة · Ctrl+K: لوحة الأوامر الشاملة · Ctrl+P: الفتح السريع لأي ملف.',
-            'Ctrl+B: إظهار/إخفاء الملفات · Ctrl+`: فتح/إغلاق الطرفية · Ctrl+\\: تقسيم الشاشة · Ctrl+Shift+F: وضع التركيز.',
-            'Ctrl+F: البحث والاستبدال · Ctrl+D: تحديد التكرار التالي · Ctrl+/: تعليق السطر · Alt+سهم أعلى/أسفل: تحريك السطر.',
-          ],
-        },
-      ],
-      actions: [
         { id: 'open-shortcuts', label: 'عرض كل الاختصارات' },
         { id: 'open-export', label: 'تصدير وتنزيل المشروع' },
       ],
@@ -643,10 +743,9 @@ export function GuideModal({ open, onClose, langCount = 300, onTriggerAction }) 
 
         {/* Body: Sidebar chapters + Detailed content */}
         <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
-          {/* Chapter navigation */}
           <nav
             aria-label={t('guideNavAria')}
-            className="md:w-72 shrink-0 border-b md:border-b-0 md:border-e border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0b1120] p-2.5 flex md:flex-col gap-1 overflow-x-auto md:overflow-y-auto no-scrollbar"
+            className="md:w-72 shrink-0 border-b md:border-b-0 md:border-e border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0b1120] p-2.5 flex md:flex-col gap-1 overflow-x-auto md:overflow-y-auto sidebar-scroll"
           >
             {filteredSections.map((sec) => {
               const Icon = sec.icon;
@@ -671,7 +770,7 @@ export function GuideModal({ open, onClose, langCount = 300, onTriggerAction }) 
           </nav>
 
           {/* Main Section Detail */}
-          <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-5">
+          <div className="flex-1 min-h-0 overflow-y-auto sidebar-scroll p-4 sm:p-6 space-y-5">
             {filteredSections.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center py-12 gap-2 text-slate-500 dark:text-slate-400">
                 <Search className="w-8 h-8 opacity-40" />
@@ -679,7 +778,6 @@ export function GuideModal({ open, onClose, langCount = 300, onTriggerAction }) 
               </div>
             ) : currentSection ? (
               <>
-                {/* Chapter Hero Header */}
                 <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-start gap-3">
                     <div className="w-10 h-10 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
@@ -696,7 +794,6 @@ export function GuideModal({ open, onClose, langCount = 300, onTriggerAction }) 
                   </div>
                 </div>
 
-                {/* Quick interactive overview bar on Layout section */}
                 {currentSection.id === 'layout' && (
                   <div
                     dir="ltr"
@@ -712,7 +809,7 @@ export function GuideModal({ open, onClose, langCount = 300, onTriggerAction }) 
                     </div>
                     <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 space-y-1">
                       <div className="font-mono text-[10px] text-emerald-500 uppercase">Center</div>
-                      <div className="font-semibold">{locale === 'en' ? 'Editor + Terminal' : 'المحرر + الطرفية'}</div>
+                      <div className="font-semibold">{locale === 'en' ? 'Editor + Minimap + Dock' : 'المحرر + الخريطة + الطرفية'}</div>
                     </div>
                     <div className="rounded-lg bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-2.5 space-y-1">
                       <div className="font-mono text-[10px] text-amber-500 uppercase">Right Pane</div>
@@ -721,7 +818,6 @@ export function GuideModal({ open, onClose, langCount = 300, onTriggerAction }) 
                   </div>
                 )}
 
-                {/* Detail Cards */}
                 <div className="space-y-4">
                   {currentSection.cards.map((card) => (
                     <div
@@ -732,7 +828,7 @@ export function GuideModal({ open, onClose, langCount = 300, onTriggerAction }) 
                         <h4 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100">
                           {card.heading}
                         </h4>
-                        <span className="px-2.5 py-0.5 rounded-md bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 text-[11px] font-mono font-medium">
+                        <span className="text-[11px] font-mono text-sky-600 dark:text-sky-400">
                           {card.badge}
                         </span>
                       </div>
@@ -748,7 +844,6 @@ export function GuideModal({ open, onClose, langCount = 300, onTriggerAction }) 
                   ))}
                 </div>
 
-                {/* Try It Now Action Buttons */}
                 {currentSection.actions?.length > 0 && (
                   <div className="pt-2 flex flex-wrap items-center gap-2">
                     {currentSection.actions.map((act) => (

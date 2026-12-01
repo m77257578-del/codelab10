@@ -233,3 +233,135 @@ body {
   color: #ffffff;
 }
 
+/* VS Code Marketplace Editor Extensions: Rainbow Brackets, TODO Highlight, Error Lens */
+.cm-rainbow-0 { color: #ffd700 !important; font-weight: 600; }
+.cm-rainbow-1 { color: #da70d6 !important; font-weight: 600; }
+.cm-rainbow-2 { color: #179fff !important; font-weight: 600; }
+.cm-rainbow-3 { color: #34d399 !important; font-weight: 600; }
+
+.cm-todo-mark {
+  background-color: rgba(245, 158, 11, 0.22);
+  color: #b45309;
+  border-radius: 3px;
+  padding: 0 3px;
+  font-weight: 700;
+}
+.dark .cm-todo-mark {
+  background-color: rgba(245, 158, 11, 0.25);
+  color: #fbbf24;
+}
+
+.cm-fixme-mark {
+  background-color: rgba(239, 68, 68, 0.2);
+  color: #b91c1c;
+  border-radius: 3px;
+  padding: 0 3px;
+  font-weight: 700;
+}
+.dark .cm-fixme-mark {
+  background-color: rgba(239, 68, 68, 0.26);
+  color: #fca5a5;
+}
+
+.cm-note-mark {
+  background-color: rgba(14, 165, 233, 0.2);
+  color: #0369a1;
+  border-radius: 3px;
+  padding: 0 3px;
+  font-weight: 700;
+}
+.dark .cm-note-mark {
+  background-color: rgba(56, 189, 248, 0.22);
+  color: #7dd3fc;
+}
+
+.cm-error-lens-inline {
+  display: inline-block;
+  margin-left: 16px;
+  padding: 0 7px;
+  border-radius: 3px;
+  font-size: 0.85em;
+  line-height: 1.35;
+  font-style: italic;
+  pointer-events: none;
+  user-select: none;
+  max-width: 48vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: baseline;
+}
+
+.cm-error-lens-error {
+  background-color: rgba(225, 29, 72, 0.14);
+  color: #be123c;
+}
+.dark .cm-error-lens-error {
+  background-color: rgba(244, 63, 94, 0.18);
+  color: #fda4af;
+}
+
+.cm-error-lens-warning {
+  background-color: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+}
+.dark .cm-error-lens-warning {
+  background-color: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+}
+
+/* Indent Rainbow Extension */
+.cm-indent-rainbow-0 { background-color: rgba(255, 255, 64, 0.08); }
+.cm-indent-rainbow-1 { background-color: rgba(127, 255, 127, 0.08); }
+.cm-indent-rainbow-2 { background-color: rgba(255, 127, 255, 0.08); }
+.cm-indent-rainbow-3 { background-color: rgba(79, 236, 236, 0.08); }
+
+/* Ergonomic Draggable Sidebar Scrollbar (Easy Up/Down Drag & Touch Scroll) */
+.sidebar-scroll {
+  scroll-behavior: smooth;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  scrollbar-width: auto;
+  scrollbar-color: rgba(100, 116, 139, 0.6) rgba(148, 163, 184, 0.12);
+}
+
+.dark .sidebar-scroll {
+  scrollbar-color: rgba(148, 163, 184, 0.5) rgba(255, 255, 255, 0.05);
+}
+
+.sidebar-scroll::-webkit-scrollbar {
+  width: 11px;
+  height: 11px;
+}
+
+.sidebar-scroll::-webkit-scrollbar-track {
+  background: rgba(148, 163, 184, 0.12);
+  border-radius: 999px;
+}
+
+.dark .sidebar-scroll::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.55);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  min-height: 36px;
+}
+
+.dark .sidebar-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.48);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb:hover,
+.sidebar-scroll::-webkit-scrollbar-thumb:active {
+  background: #007acc;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
