@@ -1194,12 +1194,12 @@ export default function LevelsMasteryView({
       {blindTestOpen && (
         <div
           data-testid="quick-blind-test-modal"
-          className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-5 bg-slate-950/90"
+          className="fixed inset-0 z-[60] flex items-center justify-center p-0 sm:p-5 bg-slate-950/90"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-3xl max-h-[90vh] flex flex-col rounded-2xl border border-violet-500/40 bg-white dark:bg-[#0f172a] shadow-2xl overflow-hidden">
-            <div className="shrink-0 px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-violet-600/10 flex items-center justify-between gap-2">
+          <div className="w-full sm:max-w-3xl h-[100dvh] sm:h-auto sm:max-h-[90vh] flex flex-col rounded-none sm:rounded-2xl border-0 sm:border border-violet-500/40 bg-white dark:bg-[#0f172a] shadow-2xl overflow-hidden">
+            <div className="shrink-0 px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-violet-600/10 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-violet-600 text-white flex items-center justify-center shrink-0">
                   <Zap className="w-5 h-5" />
@@ -1210,7 +1210,7 @@ export default function LevelsMasteryView({
                       ? `Quick Blind Test — ${activeLevel.title}`
                       : `الاختبار السريع بدون شرح — ${activeLevel.title}`}
                   </h4>
-                  <p className="text-[11px] text-violet-700 dark:text-violet-300 font-medium">
+                  <p className="text-[11px] text-violet-700 dark:text-violet-300 font-medium truncate">
                     {isEn
                       ? 'Zero explanations · Zero hints · Answer all questions to unlock the next level immediately'
                       : 'بدون أي شرح أو أمثلة أو تلميحات · أجب عن كل الأسئلة لاجتياز المستوى فوراً'}
@@ -1220,10 +1220,11 @@ export default function LevelsMasteryView({
               <button
                 type="button"
                 onClick={() => setBlindTestOpen(false)}
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/30 text-xs font-semibold shrink-0"
                 aria-label={t('closeAria')}
               >
                 <X className="w-4 h-4" />
+                <span>{isEn ? 'Exit' : 'خروج'}</span>
               </button>
             </div>
 

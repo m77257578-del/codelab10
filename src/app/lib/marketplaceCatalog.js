@@ -372,17 +372,501 @@ export const EDITOR_THEMES = {
       invalid: '#dc322f',
     },
   },
+  'ayu-dark': {
+    id: 'ayu-dark',
+    name: 'Ayu Dark',
+    isDark: true,
+    bg: '#0b0e14',
+    fg: '#bfbdb6',
+    caret: '#e6b450',
+    gutterBg: '#0b0e14',
+    gutterFg: '#565b66',
+    activeLine: '#131721',
+    selection: '#273747',
+    accent: '#e6b450',
+    tokens: {
+      comment: '#636a72',
+      control: '#ff8f40',
+      keyword: '#ff8f40',
+      operator: '#f29668',
+      string: '#aad94c',
+      regexp: '#95e6cb',
+      number: '#d2a6ff',
+      bool: '#d2a6ff',
+      fn: '#ffb454',
+      varName: '#bfbdb6',
+      prop: '#39bae6',
+      typeName: '#59c2ff',
+      tag: '#39bae6',
+      attr: '#ffb454',
+      invalid: '#d95757',
+    },
+  },
+  'ayu-mirage': {
+    id: 'ayu-mirage',
+    name: 'Ayu Mirage',
+    isDark: true,
+    bg: '#1f2430',
+    fg: '#cbccc6',
+    caret: '#ffcc66',
+    gutterBg: '#1f2430',
+    gutterFg: '#707a8c',
+    activeLine: '#272d38',
+    selection: '#34455a',
+    accent: '#ffcc66',
+    tokens: {
+      comment: '#5c6773',
+      control: '#ffa759',
+      keyword: '#ffa759',
+      operator: '#f29e74',
+      string: '#bae67e',
+      regexp: '#95e6cb',
+      number: '#d4bfff',
+      bool: '#d4bfff',
+      fn: '#ffd580',
+      varName: '#cbccc6',
+      prop: '#73d0ff',
+      typeName: '#5ccfe6',
+      tag: '#5ccfe6',
+      attr: '#ffd580',
+      invalid: '#ff3333',
+    },
+  },
+  'cobalt2': {
+    id: 'cobalt2',
+    name: 'Cobalt2',
+    isDark: true,
+    bg: '#193549',
+    fg: '#ffffff',
+    caret: '#ffc600',
+    gutterBg: '#152c3d',
+    gutterFg: '#6b8fa8',
+    activeLine: '#1f4662',
+    selection: '#0050a4',
+    accent: '#ffc600',
+    tokens: {
+      comment: '#0088ff',
+      control: '#ff9d00',
+      keyword: '#ff9d00',
+      operator: '#ff9d00',
+      string: '#3ad900',
+      regexp: '#80ffbb',
+      number: '#ff628c',
+      bool: '#ff628c',
+      fn: '#ffc600',
+      varName: '#ffffff',
+      prop: '#9effff',
+      typeName: '#80ffbb',
+      tag: '#9effff',
+      attr: '#ffc600',
+      invalid: '#ff2c70',
+    },
+  },
+  'palenight': {
+    id: 'palenight',
+    name: 'Palenight',
+    isDark: true,
+    bg: '#292d3e',
+    fg: '#a6accd',
+    caret: '#ffcc00',
+    gutterBg: '#292d3e',
+    gutterFg: '#676e95',
+    activeLine: '#32374d',
+    selection: '#444267',
+    accent: '#c792ea',
+    tokens: {
+      comment: '#676e95',
+      control: '#c792ea',
+      keyword: '#c792ea',
+      operator: '#89ddff',
+      string: '#c3e88d',
+      regexp: '#89ddff',
+      number: '#f78c6c',
+      bool: '#ff5370',
+      fn: '#82aaff',
+      varName: '#eeffff',
+      prop: '#f07178',
+      typeName: '#ffcb6b',
+      tag: '#f07178',
+      attr: '#c792ea',
+      invalid: '#ff5370',
+    },
+  },
+  'vesper': {
+    id: 'vesper',
+    name: 'Vesper',
+    isDark: true,
+    bg: '#101010',
+    fg: '#ffffff',
+    caret: '#ffc799',
+    gutterBg: '#101010',
+    gutterFg: '#505050',
+    activeLine: '#1a1a1a',
+    selection: '#2e2e2e',
+    accent: '#ffc799',
+    tokens: {
+      comment: '#8b8b8b',
+      control: '#a0a0a0',
+      keyword: '#a0a0a0',
+      operator: '#a0a0a0',
+      string: '#99ffe4',
+      regexp: '#99ffe4',
+      number: '#ffc799',
+      bool: '#ffc799',
+      fn: '#ffc799',
+      varName: '#ffffff',
+      prop: '#ffffff',
+      typeName: '#ffc799',
+      tag: '#ffc799',
+      attr: '#a0a0a0',
+      invalid: '#ff8080',
+    },
+  },
+  'rose-pine': {
+    id: 'rose-pine',
+    name: 'Rosé Pine',
+    isDark: true,
+    bg: '#191724',
+    fg: '#e0def4',
+    caret: '#ebbcba',
+    gutterBg: '#191724',
+    gutterFg: '#6e6a86',
+    activeLine: '#1f1d2e',
+    selection: '#2a283e',
+    accent: '#ebbcba',
+    tokens: {
+      comment: '#6e6a86',
+      control: '#31748f',
+      keyword: '#31748f',
+      operator: '#908caa',
+      string: '#f6c177',
+      regexp: '#ebbcba',
+      number: '#c4a7e7',
+      bool: '#eb6f92',
+      fn: '#ebbcba',
+      varName: '#e0def4',
+      prop: '#9ccfd8',
+      typeName: '#9ccfd8',
+      tag: '#9ccfd8',
+      attr: '#c4a7e7',
+      invalid: '#eb6f92',
+    },
+  },
+  'everforest-dark': {
+    id: 'everforest-dark',
+    name: 'Everforest Dark',
+    isDark: true,
+    bg: '#2d353b',
+    fg: '#d3c6aa',
+    caret: '#a7c080',
+    gutterBg: '#272e33',
+    gutterFg: '#7a8478',
+    activeLine: '#343f44',
+    selection: '#475258',
+    accent: '#a7c080',
+    tokens: {
+      comment: '#859289',
+      control: '#e67e80',
+      keyword: '#e67e80',
+      operator: '#e69875',
+      string: '#a7c080',
+      regexp: '#83c092',
+      number: '#d699b6',
+      bool: '#d699b6',
+      fn: '#a7c080',
+      varName: '#d3c6aa',
+      prop: '#7fbbb3',
+      typeName: '#dbbc7f',
+      tag: '#e67e80',
+      attr: '#dbbc7f',
+      invalid: '#e67e80',
+    },
+  },
+  'tokyo-storm': {
+    id: 'tokyo-storm',
+    name: 'Tokyo Night Storm',
+    isDark: true,
+    bg: '#24283b',
+    fg: '#c0caf5',
+    caret: '#7aa2f7',
+    gutterBg: '#1f2335',
+    gutterFg: '#565f89',
+    activeLine: '#292e42',
+    selection: '#364a82',
+    accent: '#7aa2f7',
+    tokens: {
+      comment: '#565f89',
+      control: '#bb9af7',
+      keyword: '#bb9af7',
+      operator: '#89ddff',
+      string: '#9ece6a',
+      regexp: '#b4f9f8',
+      number: '#ff9e64',
+      bool: '#ff9e64',
+      fn: '#7aa2f7',
+      varName: '#c0caf5',
+      prop: '#7dcfff',
+      typeName: '#2ac3de',
+      tag: '#f7768e',
+      attr: '#bb9af7',
+      invalid: '#db4b4b',
+    },
+  },
+  'kanagawa': {
+    id: 'kanagawa',
+    name: 'Kanagawa Wave',
+    isDark: true,
+    bg: '#1f1f28',
+    fg: '#dcd7ba',
+    caret: '#c8c093',
+    gutterBg: '#1f1f28',
+    gutterFg: '#54546d',
+    activeLine: '#2a2a37',
+    selection: '#2d4f67',
+    accent: '#7e9cd8',
+    tokens: {
+      comment: '#727169',
+      control: '#957fb8',
+      keyword: '#957fb8',
+      operator: '#c0a36e',
+      string: '#98bb6c',
+      regexp: '#c0a36e',
+      number: '#d27e99',
+      bool: '#ffa066',
+      fn: '#7e9cd8',
+      varName: '#dcd7ba',
+      prop: '#e6c384',
+      typeName: '#7aa89f',
+      tag: '#e46876',
+      attr: '#e6c384',
+      invalid: '#e82424',
+    },
+  },
+  'horizon': {
+    id: 'horizon',
+    name: 'Horizon Dark',
+    isDark: true,
+    bg: '#1c1e26',
+    fg: '#d5d8da',
+    caret: '#e95678',
+    gutterBg: '#1c1e26',
+    gutterFg: '#6c6f93',
+    activeLine: '#232530',
+    selection: '#2e303e',
+    accent: '#e95678',
+    tokens: {
+      comment: '#6c6f93',
+      control: '#b877db',
+      keyword: '#b877db',
+      operator: '#bbbbbb',
+      string: '#fab795',
+      regexp: '#f09483',
+      number: '#f09483',
+      bool: '#f09483',
+      fn: '#25b0bc',
+      varName: '#e95678',
+      prop: '#e95678',
+      typeName: '#fac29a',
+      tag: '#e95678',
+      attr: '#f09483',
+      invalid: '#f43e5c',
+    },
+  },
+  'panda': {
+    id: 'panda',
+    name: 'Panda Syntax',
+    isDark: true,
+    bg: '#292a2b',
+    fg: '#e6e6e6',
+    caret: '#ff2c6d',
+    gutterBg: '#292a2b',
+    gutterFg: '#676b79',
+    activeLine: '#313335',
+    selection: '#404244',
+    accent: '#19f9d8',
+    tokens: {
+      comment: '#676b79',
+      control: '#ff75b5',
+      keyword: '#ff75b5',
+      operator: '#f3f3f3',
+      string: '#19f9d8',
+      regexp: '#ffb86c',
+      number: '#ffb86c',
+      bool: '#ff9ac1',
+      fn: '#6fc1ff',
+      varName: '#e6e6e6',
+      prop: '#ffb86c',
+      typeName: '#19f9d8',
+      tag: '#ff2c6d',
+      attr: '#ffb86c',
+      invalid: '#ff2c6d',
+    },
+  },
+  'shades-of-purple': {
+    id: 'shades-of-purple',
+    name: 'Shades of Purple',
+    isDark: true,
+    bg: '#2d2b55',
+    fg: '#ffffff',
+    caret: '#fad000',
+    gutterBg: '#27254a',
+    gutterFg: '#a599e9',
+    activeLine: '#1f1f41',
+    selection: '#4d21fc',
+    accent: '#fad000',
+    tokens: {
+      comment: '#b362ff',
+      control: '#ff9d00',
+      keyword: '#ff9d00',
+      operator: '#ff9d00',
+      string: '#a5ff90',
+      regexp: '#80ffbb',
+      number: '#ff628c',
+      bool: '#ff628c',
+      fn: '#fad000',
+      varName: '#9effff',
+      prop: '#9effff',
+      typeName: '#80ffbb',
+      tag: '#9effff',
+      attr: '#fad000',
+      invalid: '#ec3a37',
+    },
+  },
+  'winter-is-coming': {
+    id: 'winter-is-coming',
+    name: 'Winter is Coming',
+    isDark: true,
+    bg: '#011627',
+    fg: '#d6deeb',
+    caret: '#219fd5',
+    gutterBg: '#011627',
+    gutterFg: '#4b6479',
+    activeLine: '#0e293f',
+    selection: '#1d3b53',
+    accent: '#219fd5',
+    tokens: {
+      comment: '#637777',
+      control: '#c792ea',
+      keyword: '#00bff9',
+      operator: '#7fdbca',
+      string: '#ecc48d',
+      regexp: '#5ca7e4',
+      number: '#f78c6c',
+      bool: '#ff5874',
+      fn: '#82aaff',
+      varName: '#d6deeb',
+      prop: '#7fdbca',
+      typeName: '#ffcb8b',
+      tag: '#7fdbca',
+      attr: '#addb67',
+      invalid: '#ef5350',
+    },
+  },
+  'github-light': {
+    id: 'github-light',
+    name: 'GitHub Light',
+    isDark: false,
+    bg: '#ffffff',
+    fg: '#24292f',
+    caret: '#0969da',
+    gutterBg: '#f6f8fa',
+    gutterFg: '#8c959f',
+    activeLine: '#f6f8fa',
+    selection: '#ddf4ff',
+    accent: '#0969da',
+    tokens: {
+      comment: '#6e7781',
+      control: '#cf222e',
+      keyword: '#cf222e',
+      operator: '#0550ae',
+      string: '#0a3069',
+      regexp: '#116329',
+      number: '#0550ae',
+      bool: '#0550ae',
+      fn: '#8250df',
+      varName: '#24292f',
+      prop: '#953800',
+      typeName: '#953800',
+      tag: '#116329',
+      attr: '#0550ae',
+      invalid: '#cf222e',
+    },
+  },
+  'one-light': {
+    id: 'one-light',
+    name: 'Atom One Light',
+    isDark: false,
+    bg: '#fafafa',
+    fg: '#383a42',
+    caret: '#526fff',
+    gutterBg: '#f0f0f1',
+    gutterFg: '#9d9d9f',
+    activeLine: '#f2f2f3',
+    selection: '#e5e5e6',
+    accent: '#4078f2',
+    tokens: {
+      comment: '#a0a1a7',
+      control: '#a626a4',
+      keyword: '#a626a4',
+      operator: '#0184bc',
+      string: '#50a14f',
+      regexp: '#0184bc',
+      number: '#986801',
+      bool: '#986801',
+      fn: '#4078f2',
+      varName: '#383a42',
+      prop: '#e45649',
+      typeName: '#c18401',
+      tag: '#e45649',
+      attr: '#986801',
+      invalid: '#ca1243',
+    },
+  },
+  'catppuccin-latte': {
+    id: 'catppuccin-latte',
+    name: 'Catppuccin Latte',
+    isDark: false,
+    bg: '#eff1f5',
+    fg: '#4c4f69',
+    caret: '#dc8a78',
+    gutterBg: '#e6e9ef',
+    gutterFg: '#8c8fa1',
+    activeLine: '#e6e9ef',
+    selection: '#ccd0da',
+    accent: '#1e66f5',
+    tokens: {
+      comment: '#9ca0b0',
+      control: '#8839ef',
+      keyword: '#8839ef',
+      operator: '#04a5e5',
+      string: '#40a02b',
+      regexp: '#ea76cb',
+      number: '#fe640b',
+      bool: '#fe640b',
+      fn: '#1e66f5',
+      varName: '#4c4f69',
+      prop: '#179299',
+      typeName: '#df8e1d',
+      tag: '#1e66f5',
+      attr: '#df8e1d',
+      invalid: '#d20f39',
+    },
+  },
 };
 
 export const MARKETPLACE_CATEGORIES = [
   { id: 'all', ar: 'الكل', en: 'All' },
   { id: 'installed', ar: 'المثبتة', en: 'Installed' },
   { id: 'themes', ar: 'السمات والألوان', en: 'Themes' },
+  { id: 'icons', ar: 'الأيقونات والملفات', en: 'File Icons' },
+  { id: 'languages', ar: 'حزم اللغات', en: 'Languages' },
   { id: 'linters', ar: 'المحرر والفحص', en: 'Editor & Linters' },
-  { id: 'snippets', ar: 'الاختصارات واللغات', en: 'Snippets & Packs' },
-  { id: 'ai', ar: 'الذكاء الاصطناعي', en: 'AI Assistants' },
-  { id: 'learning', ar: 'التعلم والتتبع', en: 'Learning Tools' },
+  { id: 'snippets', ar: 'الاختصارات ومكتبات الواجهة', en: 'Frameworks & Snippets' },
   { id: 'formatters', ar: 'التنسيق والمعاينة', en: 'Formatters & Preview' },
+  { id: 'ai', ar: 'الذكاء الاصطناعي', en: 'AI Assistants' },
+  { id: 'cloud', ar: 'السحابة وDevOps', en: 'Cloud & DevOps' },
+  { id: 'testing', ar: 'الاختبار والأمان', en: 'Testing & Security' },
+  { id: 'learning', ar: 'التعلم والتتبع', en: 'Learning Tools' },
 ];
 
 export const MARKETPLACE_EXTENSIONS = [
@@ -599,7 +1083,7 @@ export const MARKETPLACE_EXTENSIONS = [
     installs: '11.4M',
     rating: '4.8',
     category: 'linters',
-    defaultInstalled: true,
+    defaultInstalled: false,
     monogram: 'IR',
     accentHex: '#10b981',
     shortAr: 'تلوين مسافات الإزاحة (Indentation) بدرجات لطيفة لتسهيل قراءة تداخل الكتل.',
@@ -1508,6 +1992,821 @@ export const MARKETPLACE_EXTENSIONS = [
   },
 ];
 
+// Massive Ecosystem Catalog: 500+ Curated VS Code & Developer Extensions + Live Open VSX Registry
+// Tuple format: [id, vscodeId, name, publisher, version, category, accentHex, shortEn, shortAr, optionalThemeId]
+const EXTRA_THEME_EXTENSIONS = [
+  ['theme-ayu-dark', 'teabyii.ayu', 'Ayu Dark Theme', 'teabyii', '1.0.5', 'themes', '#e6b450', 'A simple, modern dark theme with bright vivid highlights.', 'سمة Ayu Dark الداكنة بتباين واضح وألوان ذهبية.', 'ayu-dark'],
+  ['theme-ayu-mirage', 'teabyii.ayu-mirage', 'Ayu Mirage Theme', 'teabyii', '1.0.5', 'themes', '#ffcc66', 'Balanced low-glare slate blue theme for long coding.', 'سمة Ayu Mirage بتدرجات رمادية زرقاء مريحة للعين.', 'ayu-mirage'],
+  ['theme-cobalt2', 'wesbos.theme-cobalt2', 'Cobalt2 Theme Official', 'Wes Bos', '2.3.1', 'themes', '#ffc600', 'Wes Bos iconic high-contrast cobalt blue theme.', 'سمة Cobalt2 الشهيرة باللون الأزرق الكوبالت والذهبي.', 'cobalt2'],
+  ['theme-palenight', 'whizkydee.material-palenight-theme', 'Material Palenight', 'Olaolu Olawuyi', '2.1.0', 'themes', '#c792ea', 'Elegant purple-tinted Material theme for night work.', 'سمة Palenight البنفسجية الأنيقة من عائلة Material.', 'palenight'],
+  ['theme-vesper', 'raunofreiberg.vesper', 'Vesper Minimal Dark', 'Rauno Freiberg', '0.1.3', 'themes', '#ffc799', 'Minimalist pure black and mint/peach dark theme.', 'سمة Vesper الداكنة فائقة البساطة بالأسود والنعناع.', 'vesper'],
+  ['theme-rose-pine', 'mvllow.rose-pine', 'Rosé Pine Theme', 'mvllow', '2.13.0', 'themes', '#ebbcba', 'All natural pine, faux fur and a bit of soho vibes.', 'سمة Rosé Pine بألوان هادئة دافئة ومريحة.', 'rose-pine'],
+  ['theme-everforest', 'sainnhe.everforest', 'Everforest Dark Theme', 'Sainnhe Park', '0.3.0', 'themes', '#a7c080', 'Comfortable green-based forest theme designed for eye care.', 'سمة Everforest الخضراء الهادئة لحماية العين.', 'everforest-dark'],
+  ['theme-tokyo-storm', 'enkia.tokyo-night-storm', 'Tokyo Night Storm', 'enkia', '1.1.0', 'themes', '#7aa2f7', 'Storm variant of Tokyo Night celebrating Tokyo lights.', 'نسخة Storm من سمة Tokyo Night الشهيرة.', 'tokyo-storm'],
+  ['theme-kanagawa', 'qufiwefefwoyn.kanagawa', 'Kanagawa Wave Theme', 'Kanagawa', '1.4.0', 'themes', '#7e9cd8', 'Dark theme inspired by Katsushika Hokusai famous painting.', 'سمة مستوحاة من اللوحة اليابانية الكلاسيكية Kanagawa.', 'kanagawa'],
+  ['theme-horizon', 'jolaleye.horizon-theme-vscode', 'Horizon Warm Dark', 'jolaleye', '2.0.2', 'themes', '#e95678', 'Warm dark theme with coral and sunset syntax hues.', 'سمة داكنة دافئة بألوان الغروب والمرجان.', 'horizon'],
+  ['theme-panda', 'tinkertrain.theme-panda', 'Panda Syntax Theme', 'tinkertrain', '1.3.0', 'themes', '#19f9d8', 'Superminimal dark syntax theme with neon accents.', 'سمة Panda البسيطة بتباين نعناعي ووردي جذاب.', 'panda'],
+  ['theme-shades-purple', 'ahmadawais.shades-of-purple', 'Shades of Purple', 'Ahmad Awais', '7.3.0', 'themes', '#fad000', 'Professional purple theme with bold yellow highlights.', 'سمة بنفسجية احترافية بتلوين واضح ومميز.', 'shades-of-purple'],
+  ['theme-winter-coming', 'johnpapa.winteriscoming', 'Winter is Coming Dark Blue', 'John Papa', '1.4.4', 'themes', '#219fd5', 'Preferred dark blue theme by John Papa.', 'سمة زرقاء داكنة شهيرة للمبرمجين.', 'winter-is-coming'],
+  ['theme-github-light', 'GitHub.github-vscode-light', 'GitHub Light Theme', 'GitHub', '6.3.5', 'themes', '#0969da', 'Clean crisp light theme from GitHub.', 'سمة GitHub الفاتحة النقية والواضحة.', 'github-light'],
+  ['theme-one-light', 'akamud.vscode-theme-onelight', 'Atom One Light', 'Mahmoud Ali', '2.2.3', 'themes', '#4078f2', 'Light counterpart to Atom One Dark theme.', 'النسخة الفاتحة من سمة Atom One الشهيرة.', 'one-light'],
+  ['theme-catppuccin-latte', 'Catppuccin.catppuccin-vsc-latte', 'Catppuccin Latte Light', 'Catppuccin', '3.15.2', 'themes', '#1e66f5', 'Soothing pastel light theme for bright environments.', 'سمة باستيل فاتحة مريحة للإضاءة النهارية.', 'catppuccin-latte'],
+];
+
+const EXTRA_EXTENSION_TUPLES = [
+  ...EXTRA_THEME_EXTENSIONS,
+  // File Icons & Product Icon Packs
+  ['vscode-icons', 'vscode-icons-team.vscode-icons', 'vscode-icons', 'VSCode Icons Team', '12.9.0', 'icons', '#3b82f6', 'Rich file and folder icons for every language & framework.', 'أيقونات ملفات ومجلدات غنية لجميع اللغات.'],
+  ['material-icon-theme', 'PKief.material-icon-theme', 'Material Icon Theme', 'Philipp Kief', '5.14.0', 'icons', '#0ea5e9', 'Material Design icons for Visual Studio Code explorer.', 'أيقونات Material Design الاحترافية لمستكشف الملفات.'],
+  ['catppuccin-icons', 'Catppuccin.catppuccin-vsc-icons', 'Catppuccin Icons', 'Catppuccin', '1.16.0', 'icons', '#cba6f7', 'Soothing pastel icons for files and folders.', 'أيقونات باستيل ناعمة وأنيقة للملفات.'],
+  ['symbols-icons', 'miguelsolorio.symbols', 'Symbols File Icons', 'Miguel Solorio', '0.0.21', 'icons', '#64748b', 'Minimalist and clean file icon theme.', 'أيقونات ملفات بسيطة وعصرية جداً.'],
+  ['fluent-icons', 'miguelsolorio.fluent-icons', 'Fluent Product Icons', 'Miguel Solorio', '0.0.19', 'icons', '#0078d4', 'Microsoft Fluent product icon pack for UI.', 'أيقونات واجهة بأسلوب Microsoft Fluent.'],
+  ['helium-icons', 'helgardrichard.helium-icon-theme', 'Helium Icon Theme', 'Helgard', '2.3.1', 'icons', '#22d3ee', 'Vibrant geometric icons for modern projects.', 'أيقونات هندسية حديثة للمشاريع البرمجية.'],
+  ['bearded-icons', 'BeardedBear.bearded-icons', 'Bearded Icons', 'BeardedBear', '1.12.0', 'icons', '#ec4899', 'Sharp high-contrast icon pack matching dark themes.', 'حزمة أيقونات واضحة تناسب السمات الداكنة.'],
+  ['ayu-icons', 'teabyii.ayu-icons', 'Ayu File Icons', 'teabyii', '1.0.5', 'icons', '#f59e0b', 'Matching crisp icons from the Ayu theme pack.', 'أيقونات ملفات متناسقة مع سمة Ayu.'],
+  ['nomo-icons', 'be5invis.vscode-icontheme-nomo-dark', 'Nomo Dark Icons', 'be5invis', '1.4.0', 'icons', '#6366f1', 'Monochrome-friendly minimal file icons.', 'أيقونات أحادية خفيفة وغير مشتتة للانتباه.'],
+  ['city-lights-icons', 'Yummygum.city-lights-icon-vsc', 'City Lights Icons', 'Yummygum', '1.1.0', 'icons', '#38bdf8', 'Minimalist file icon theme for dark editors.', 'أيقونات مصغرة ومتقنة للسمات الداكنة.'],
+
+  // Languages & IntelliSense
+  ['python-ms', 'ms-python.python', 'Python IntelliSense', 'Microsoft', '2024.18.0', 'languages', '#3776ab', 'Rich support for Python with IntelliSense, linting & debugging.', 'دعم متكامل للغة Python مع الإكمال والتصحيح.'],
+  ['pylance', 'ms-python.vscode-pylance', 'Pylance Fast Python LS', 'Microsoft', '2024.11.1', 'languages', '#3b82f6', 'Performant feature-rich type checking & completion for Python.', 'محرك فحص الأنواع والإكمال الفوري السريع لـ Python.'],
+  ['ruff-python', 'charliermarsh.ruff', 'Ruff Python Linter', 'Astral', '2024.50.0', 'languages', '#d946ef', 'Extremely fast Python linter and formatter written in Rust.', 'أسرع مدقق ومنسق أكواد Python مبني بلغة Rust.'],
+  ['jupyter-notebook', 'ms-toolsai.jupyter', 'Jupyter Notebook Runner', 'Microsoft', '2024.9.0', 'languages', '#f37626', 'Run interactive Jupyter notebooks and Python cells.', 'تشغيل دفاتر Jupyter التفاعلية وتحليل البيانات.'],
+  ['cpptools', 'ms-vscode.cpptools', 'C/C++ IntelliSense', 'Microsoft', '1.22.11', 'languages', '#00599c', 'C and C++ IntelliSense, debugging, and code browsing.', 'دعم لغتي C و C++ مع فحص الأخطاء والتصحيح.'],
+  ['clangd', 'llvm-vs-code-extensions.vscode-clangd', 'clangd C/C++ Language Server', 'LLVM', '0.1.29', 'languages', '#2563eb', 'Fast C/C++ completion, diagnostics and jump-to-definition.', 'خادم لغة LLVM السريع لأكواد C و C++.'],
+  ['cmake-tools', 'ms-vscode.cmake-tools', 'CMake Tools', 'Microsoft', '1.19.52', 'languages', '#ef4444', 'Extended CMake support for C/C++ builds.', 'إدارة وبناء مشاريع C/C++ عبر CMake.'],
+  ['rust-analyzer', 'rust-lang.rust-analyzer', 'rust-analyzer', 'The Rust Programming Language', '0.3.218', 'languages', '#ea580c', 'First-class Rust language server and inlay hints.', 'الدعم الرسمي الكامل للغة Rust وتحليل الأنواع.'],
+  ['even-better-toml', 'tamasfe.even-better-toml', 'Even Better TOML', 'tamasfe', '0.21.2', 'languages', '#9c4221', 'Full-featured TOML language support for Cargo & Python.', 'تنسيق وتدقيق ملفات إعدادات TOML باحترافية.'],
+  ['crates-rs', 'serayuzgur.crates', 'crates Cargo Dependencies', 'serayuzgur', '0.6.4', 'languages', '#f97316', 'Manage Rust Cargo.toml dependency versions effortlessly.', 'متابعة وتحديث حزم Rust داخل Cargo.toml.'],
+  ['go-lang', 'golang.go', 'Go Official Extension', 'Go Team at Google', '0.44.0', 'languages', '#00add8', 'Rich Go language support from Google Go team.', 'الدعم الرسمي للغة Go من فريق Google.'],
+  ['java-pack', 'vscjava.vscode-java-pack', 'Extension Pack for Java', 'Microsoft', '0.29.0', 'languages', '#ea2d2e', 'Language support, debugger, Maven, Gradle & test runner for Java.', 'حزمة جافا الشاملة مع Maven و Gradle والمصحح.'],
+  ['spring-boot', 'vmware.vscode-boot-dev-pack', 'Spring Boot Extension Pack', 'VMware', '0.2.1', 'languages', '#6db33f', 'Build enterprise Java Spring Boot APIs faster.', 'أدوات تطوير تطبيقات Spring Boot بسهولة.'],
+  ['csharp-dev-kit', 'ms-dotnettools.csdevkit', 'C# Dev Kit', 'Microsoft', '1.13.11', 'languages', '#512bd4', 'Modern C# and .NET project management & IntelliSense.', 'بيئة تطوير متكاملة للغة C# ومنصة .NET.'],
+  ['php-intelliphense', 'bmewburn.vscode-intelephense-client', 'PHP Intelephense', 'Ben Mewburn', '1.12.6', 'languages', '#777bb4', 'High performance PHP code intelligence & refactoring.', 'إكمال ذكي وفحص احترافي لأكواد PHP.'],
+  ['laravel-blade', 'onecentlin.laravel-blade', 'Laravel Blade Snippets', 'Winnie Lin', '1.37.0', 'languages', '#ff2d20', 'Syntax highlighting and snippets for Laravel Blade.', 'تلوين واختصارات قوالب Laravel Blade.'],
+  ['ruby-lsp', 'Shopify.ruby-lsp', 'Ruby LSP', 'Shopify', '0.8.8', 'languages', '#cc342d', 'Modern Ruby language server powered by Shopify.', 'خادم لغة Ruby الحديث والسريع من Shopify.'],
+  ['kotlin-lang', 'fwcd.kotlin', 'Kotlin Language Support', 'fwcd', '0.2.36', 'languages', '#7f52ff', 'Smart code completion and debugging for Kotlin.', 'دعم لغة Kotlin مع الإكمال الذكي.'],
+  ['dart-code', 'Dart-Code.dart-code', 'Dart Language Support', 'Dart Code', '3.100.0', 'languages', '#0175c2', 'Dart analyzer, debugger and pub package tools.', 'محلل لغة Dart وأدوات الحزم الرسمية.'],
+  ['flutter-ext', 'Dart-Code.flutter', 'Flutter Extension', 'Dart Code', '3.100.0', 'languages', '#02569b', 'Build, hot reload and inspect Flutter cross-platform apps.', 'تطوير ومعاينة تطبيقات Flutter لجميع المنصات.'],
+  ['swift-lang', 'sswg.swift-lang', 'Swift Official Extension', 'Swift Server Work Group', '1.11.4', 'languages', '#f05138', 'Official Swift code completion, build tasks and debugging.', 'الدعم الرسمي للغة Swift من مجتمع التطوير.'],
+  ['elixir-ls', 'JakeBecker.elixir-ls', 'ElixirLS Language Server', 'Jake Becker', '0.24.1', 'languages', '#4e2a8e', 'Elixir IntelliSense, Dialyzer and debugger.', 'إكمال وفحص أكواد لغة Elixir.'],
+  ['haskell-ls', 'haskell.haskell', 'Haskell Language Server', 'Haskell', '2.4.1', 'languages', '#5e5086', 'Type hints, linting and hover info for Haskell.', 'دعم لغة Haskell الوظيفية مع فحص الأنواع.'],
+  ['scala-metals', 'scalameta.metals', 'Scala (Metals)', 'Scalameta', '1.42.0', 'languages', '#dc322f', 'Scala language server with rich IDE features.', 'خادم لغة Scala الذكي والمتكامل.'],
+  ['lua-sumneko', 'sumneko.lua', 'Lua Language Server', 'sumneko', '3.13.0', 'languages', '#000080', 'Rich Lua IntelliSense, EmmyLua annotations and linting.', 'أقوى إضافة لدعم لغة Lua والألعاب.'],
+  ['zig-lang', 'ziglang.vscode-zig', 'Zig Language Support', 'Zig', '0.5.12', 'languages', '#f7a41d', 'Official Zig syntax, formatting and ZLS integration.', 'الدعم الرسمي للغة Zig البرمجية.'],
+  ['r-lang', 'REditorSupport.r', 'R Language & Data Plots', 'R Editor Support', '2.8.4', 'languages', '#276dc3', 'Run R scripts, inspect dataframes and view plots.', 'تشغيل أكواد R وعرض الرسوم الإحصائية.'],
+  ['julia-lang', 'julialang.language-julia', 'Julia Language Support', 'Julia Computing', '1.124.2', 'languages', '#9558b2', 'High-performance scientific Julia development.', 'دعم لغة Julia للحوسبة العلمية والبيانات.'],
+  ['powershell-ms', 'ms-vscode.powershell', 'PowerShell', 'Microsoft', '2024.4.0', 'languages', '#012456', 'Write, debug and run PowerShell automation scripts.', 'كتابة وتصحيح نصوص PowerShell بسهولة.'],
+  ['shellcheck', 'timonwong.shellcheck', 'ShellCheck Bash Linter', 'Timon Wong', '0.37.7', 'languages', '#4eaa25', 'Catch subtle bugs in Bash and shell scripts.', 'اكتشاف أخطاء أوامر Bash و Shell فوراً.'],
+  ['sqltools', 'mtxr.sqltools', 'SQLTools Database Client', 'Matheus Teixeira', '0.28.3', 'languages', '#0284c7', 'Connect and query PostgreSQL, MySQL, SQLite visually.', 'إدارة وتشغيل استعلامات SQL بأنواعها.'],
+  ['prisma-orm', 'Prisma.prisma', 'Prisma Schema & Formatting', 'Prisma', '5.21.1', 'languages', '#2d3748', 'Syntax highlighting, formatting and jump-to-def for Prisma.', 'إكمال ذكي وتنسيق لملفات Prisma Schema.'],
+  ['graphql-lang', 'GraphQL.vscode-graphql', 'GraphQL Syntax & Validation', 'GraphQL Foundation', '0.11.0', 'languages', '#e10098', 'GraphQL schema validation, queries and autocomplete.', 'تلوين وفحص استعلامات ومخططات GraphQL.'],
+  ['yaml-redhat', 'redhat.vscode-yaml', 'YAML Schema Validator', 'Red Hat', '1.15.0', 'languages', '#cb171e', 'YAML validation with Kubernetes, Docker & GitHub schemas.', 'فحص ملفات YAML بمخططات Docker و GitHub.'],
+  ['xml-redhat', 'redhat.vscode-xml', 'XML Tools by Red Hat', 'Red Hat', '0.27.1', 'languages', '#f97316', 'XML formatting, XSD/DTD validation and navigation.', 'تنسيق وفحص ملفات XML ومخططات XSD.'],
+  ['protobuf-ext', 'zxh404.vscode-proto3', 'vscode-proto3', 'zxh404', '0.5.5', 'languages', '#0ea5e9', 'Protocol Buffers (gRPC) syntax highlighting & linting.', 'دعم كتابة ملفات Proto3 الخاصة بـ gRPC.'],
+  ['solidity-ext', 'JuanBlanco.solidity', 'Solidity Smart Contracts', 'Juan Blanco', '0.0.179', 'languages', '#363636', 'Ethereum Solidity compiler, linting & smart contract snippets.', 'تطوير وتدقيق العقود الذكية بلغة Solidity.'],
+  ['markdown-all-in-one', 'yzhang.markdown-all-in-one', 'Markdown All in One', 'Yu Zhang', '3.6.2', 'languages', '#475569', 'Keyboard shortcuts, TOC, auto preview and math for Markdown.', 'أدوات متكاملة لكتابة ومعاينة Markdown.'],
+  ['latex-workshop', 'James-Yu.latex-workshop', 'LaTeX Workshop', 'James Yu', '10.6.0', 'languages', '#008080', 'Compile and preview academic LaTeX documents.', 'تحرير ومعاينة أبحاث ومستندات LaTeX.'],
+
+  // Web Frameworks, Snippets & Styling
+  ['tailwind-intellisense', 'bradlc.vscode-tailwindcss', 'Tailwind CSS IntelliSense', 'Tailwind Labs', '0.13.10', 'snippets', '#38bdf8', 'Autocomplete, color swatches & linting for Tailwind classes.', 'إكمال تلقائي وعرض ألوان لأصناف Tailwind CSS.'],
+  ['es7-react-snippets', 'dsznajder.es7-react-js-snippets', 'ES7+ React/Redux Snippets', 'dsznajder', '4.4.3', 'snippets', '#61dafb', 'Fast rafce, useState, useEffect & Redux shorthand snippets.', 'اختصارات سريعة لإنشاء مكونات React و Hooks.'],
+  ['vue-volar', 'Vue.volar', 'Vue - Official (Volar)', 'Vue', '2.1.10', 'snippets', '#42b883', 'Official Vue 3 TypeScript language support & Volar.', 'الدعم الرسمي الحديث لمشاريع Vue 3 و TypeScript.'],
+  ['svelte-vscode', 'svelte.svelte-vscode', 'Svelte for VS Code', 'Svelte', '109.2.0', 'snippets', '#ff3e00', 'Official Svelte compiler diagnostics and IntelliSense.', 'الدعم الرسمي لمشاريع وواجهات Svelte.'],
+  ['astro-vscode', 'astro-build.astro-vscode', 'Astro Official Support', 'Astro', '2.15.2', 'snippets', '#ff5d01', 'Syntax highlighting and TypeScript checks for .astro files.', 'تلوين وفحص ملفات مواقع Astro الحديثة.'],
+  ['angular-ls', 'Angular.ng-template', 'Angular Language Service', 'Angular', '18.2.0', 'snippets', '#dd0031', 'Rich HTML template IntelliSense for Angular components.', 'الإكمال الذكي لقوالب ومكونات Angular.'],
+  ['nextjs-snippets', 'pulkitgangwar.nextjs-snippets', 'Next.js App Router Snippets', 'Pulkit Gangwar', '1.0.8', 'snippets', '#000000', 'Snippets for Next.js App Router, API routes & Server Actions.', 'اختصارات سريعة لصفحات ومسارات Next.js.'],
+  ['styled-components', 'styled-components.vscode-styled-components', 'vscode-styled-components', 'Styled Components', '1.7.8', 'snippets', '#db7093', 'CSS syntax highlighting inside JS template strings.', 'تلوين CSS داخل نصوص Styled Components.'],
+  ['sass-indented', 'Syler.sass-indented', 'Sass / SCSS Formatter', 'Syler', '1.8.31', 'snippets', '#cd6799', 'Indentation-based Sass & SCSS highlighting.', 'دعم متكامل لتنسيقات Sass و SCSS.'],
+  ['css-peek', 'pranaygp.vscode-css-peek', 'CSS Peek', 'Pranay Prakash', '4.4.3', 'snippets', '#264de4', 'Jump straight from HTML classes/IDs to CSS definitions.', 'الانتقال مباشرة من HTML إلى تعريفات CSS.'],
+  ['auto-rename-tag', 'formulahendry.auto-rename-tag', 'Auto Rename Tag', 'Jun Han', '0.1.10', 'snippets', '#e34c26', 'Automatically rename paired HTML/JSX closing tags.', 'تحديث وسم الإغلاق في HTML/JSX تلقائياً عند التعديل.'],
+  ['auto-close-tag', 'formulahendry.auto-close-tag', 'Auto Close Tag', 'Jun Han', '0.5.15', 'snippets', '#f97316', 'Automatically add closing HTML/XML/JSX tags.', 'إغلاق وسوم HTML و JSX تلقائياً أثناء الكتابة.'],
+  ['html-css-support', 'ecmel.vscode-html-css', 'HTML CSS Support', 'ecmel', '2.0.11', 'snippets', '#2563eb', 'CSS class name completion inside HTML documents.', 'إكمال أسماء كلاسات CSS داخل ملفات HTML.'],
+  ['emmet-live', 'vscode.emmet', 'Emmet Abbreviations Pro', 'Built-in', '1.0.0', 'snippets', '#10b981', 'Expand ul>li*5 CSS-like shortcuts into HTML instantaneously.', 'تحويل اختصارات Emmet السريعة إلى HTML كامل.'],
+  ['svg-preview-ext', 'jock.svg', 'SVG Viewer & Optimizer', 'jock', '1.6.1', 'snippets', '#ffb13b', 'Live SVG preview, SVGO minification & path editor.', 'معاينة وتحرير وضغط ملفات SVG مباشرة.'],
+
+  // Linters, Productivity & Git
+  ['eslint-ms', 'dbaeumer.vscode-eslint', 'ESLint Official', 'Microsoft', '3.0.10', 'linters', '#4b32c3', 'Integrates ESLint JavaScript/TypeScript linting in editor.', 'فحص أخطاء وجودة أكواد JavaScript و TypeScript.'],
+  ['biome-ext', 'biomejs.biome', 'Biome Formatter & Linter', 'Biome', '2.3.1', 'linters', '#60a5fa', 'Ultra-fast Rust formatter and linter for web projects.', 'منسق ومدقق سريع جداً بديل Prettier و ESLint.'],
+  ['stylelint-ext', 'stylelint.vscode-stylelint', 'Stylelint CSS Linter', 'Stylelint', '1.4.0', 'linters', '#263238', 'Modern CSS, SCSS and Less linter to avoid style bugs.', 'فحص وتدقيق أخطاء ملفات CSS و SCSS.'],
+  ['gitlens', 'eamodio.gitlens', 'GitLens — Git Supercharged', 'GitKraken', '15.6.2', 'linters', '#7c3aed', 'Inline git blame, commit history & branch comparison.', 'تتبع تعديلات Git وتاريخ كل سطر كود باحترافية.'],
+  ['git-graph', 'mhutchie.git-graph', 'Git Graph Viewer', 'mhutchie', '1.30.0', 'linters', '#f05032', 'Visualize Git commit history and branches graphically.', 'عرض شجرة وفروع Git بشكل رسومي تفاعلي.'],
+  ['todo-tree', 'Gruntfuggly.todo-tree', 'Todo Tree Tracker', 'Gruntfuggly', '0.0.226', 'linters', '#f59e0b', 'Highlight TODO/FIXME annotations and list them in a tree.', 'تجميع وتلوين ملاحظات TODO و FIXME في قائمة موحدة.'],
+  ['better-comments', 'aaron-bond.better-comments', 'Better Comments', 'Aaron Bond', '3.0.2', 'linters', '#10b981', 'Color-code TODO, FIXME, ALERT and ? comments cleanly.', 'تلوين التعليقات البرمجية حسب أهميتها وتصنيفها.'],
+  ['path-intellisense', 'christian-kohler.path-intellisense', 'Path Intellisense', 'Christian Kohler', '2.10.0', 'linters', '#0ea5e9', 'Autocomplete filenames and relative import paths.', 'إكمال تلقائي لمسارات الملفات والصور عند الاستيراد.'],
+  ['npm-intellisense', 'christian-kohler.npm-intellisense', 'npm Intellisense', 'Christian Kohler', '1.4.5', 'linters', '#cb3837', 'Autocomplete npm modules in import statements.', 'إكمال أسماء حزم npm داخل جمل الاستيراد.'],
+  ['import-cost', 'wix.vscode-import-cost', 'Import Cost Analyzer', 'Wix', '3.3.0', 'linters', '#ec4899', 'Display inline bundle size of imported npm packages.', 'عرض حجم المكتبات المستوردة بجانب سطر import.'],
+  ['code-spell-checker', 'streetsidesoftware.code-spell-checker', 'Code Spell Checker', 'Street Side Software', '4.0.21', 'linters', '#16a34a', 'Catch typos in camelCase variables, comments & strings.', 'مدقق إملائي ذكي لأسماء المتغيرات والنصوص.'],
+  ['bookmarks-ext', 'alefragnani.Bookmarks', 'Bookmarks Navigator', 'Alessandro Fragnani', '13.5.0', 'linters', '#0284c7', 'Mark important code lines and jump between them fast.', 'حفظ علامات مرجعية داخل الملفات والتنقل بينها.'],
+  ['project-manager', 'alefragnani.project-manager', 'Project Manager', 'Alessandro Fragnani', '12.8.0', 'linters', '#6366f1', 'Easily switch between workspace projects and repos.', 'التنقل السريع بين المشاريع والمستودعات.'],
+  ['peacock-color', 'johnpapa.vscode-peacock', 'Peacock Workspace Color', 'John Papa', '4.2.2', 'linters', '#14b8a6', 'Color-code workspace windows to spot projects instantly.', 'تلوين إطار كل مشروع لتمييز النوافذ بسهولة.'],
+  ['turbo-console-log', 'ChakrounAnas.turbo-console-log', 'Turbo Console Log', 'Anas Chakroun', '2.10.0', 'linters', '#f59e0b', 'Insert meaningful debug console.log lines in one shortcut.', 'إدراج أوامر console.log احترافية باختصار واحد.'],
+  ['regex-previewer', 'chrmarti.regex', 'Regex Previewer', 'Christof Marti', '1.1.0', 'linters', '#8b5cf6', 'Side-by-side live testing for Regular Expressions.', 'اختبار التعبيرات النمطية Regex مباشرة داخل المحرر.'],
+
+  // Formatters & Live Preview
+  ['live-server-ext', 'ritwickdey.LiveServer', 'Live Server Reload', 'Ritwick Dey', '5.7.9', 'formatters', '#7c3aed', 'Launch local dev server with instant live reload.', 'خادم معاينة محلي سريع التحديث التلقائي.'],
+  ['live-preview-ms', 'ms-vscode.live-server', 'Live Preview by Microsoft', 'Microsoft', '0.4.15', 'formatters', '#007acc', 'Preview HTML pages inside a side-by-side IDE browser.', 'معاينة صفحات الويب مباشرة داخل نافذة المحرر.'],
+  ['prettier-plus', 'esbenp.prettier-vscode-plus', 'Prettier Code Formatter Pro', 'Esben Petersen', '11.0.0', 'formatters', '#f7b93e', 'Format JS, TS, HTML, CSS, JSON and Markdown consistently.', 'تنسيق وتنظيم الأكواد تلقائياً بمعيار قياسي.'],
+  ['beautify-ext', 'HookyQR.beautify', 'Beautify JS / HTML / CSS', 'HookyQR', '1.5.0', 'formatters', '#ec4899', 'Classic fast beautifier for web markup and scripts.', 'تجميل وتنظيم ملفات الويب بضغطة واحدة.'],
+  ['sort-lines-ext', 'Tyriar.sort-lines', 'Sort Lines A-Z', 'Daniel Imms', '1.12.0', 'formatters', '#0ea5e9', 'Sort selected code, CSS properties or JSON keys alphabetically.', 'ترتيب الأسطر والخصائص أبجدياً بسرعة.'],
+  ['json-crack-ext', 'AykutSarac.jsoncrack-vscode', 'JSON Crack Visualizer', 'Aykut Sarac', '2.4.0', 'formatters', '#10b981', 'Transform JSON files into interactive node diagrams.', 'تحويل ملفات JSON إلى مخطط شجري تفاعلي.'],
+  ['csv-rainbow', 'mechatroner.rainbow-csv', 'Rainbow CSV Columns', 'mechatroner', '3.13.0', 'formatters', '#f97316', 'Colorize CSV/TSV columns and run SQL-like queries.', 'تلوين أعمدة ملفات CSV لتسهيل القراءة.'],
+  ['excel-viewer', 'GrapeCity.gc-excelviewer', 'Excel & CSV Viewer', 'GrapeCity', '4.2.62', 'formatters', '#16a34a', 'Inspect spreadsheets and CSV datasets as clean tables.', 'عرض جداول Excel و CSV كجداول بيانات منظمة.'],
+  ['rest-client-ext', 'humao.rest-client', 'REST Client (.http)', 'Huachao Mao', '0.25.1', 'formatters', '#2563eb', 'Send HTTP requests and inspect API JSON responses.', 'إرسال طلبات API واختبار الاستجابات مباشرة.'],
+  ['thunder-client', 'rangav.vscode-thunder-client', 'Thunder Client API Tester', 'Ranga Vadhineni', '2.25.6', 'formatters', '#7c3aed', 'Lightweight Postman alternative inside the editor.', 'أداة اختبار واجهات API سريعة وخفيفة.'],
+  ['polacode-ext', 'pnp.polacode', 'Polacode Code Snapshots', 'P&P', '0.3.4', 'formatters', '#ec4899', 'Generate gorgeous shareable PNG screenshots of code.', 'التقاط صور احترافية للأكواد للمشاركة.'],
+  ['code-snap', 'adpyke.codesnap', 'CodeSnap High-Res Export', 'adpyke', '1.3.4', 'formatters', '#0ea5e9', 'Take crisp studio-style screenshots of code snippets.', 'تصوير مقاطع الأكواد بخلفيات أنيقة وجودة عالية.'],
+
+  // AI Assistants
+  ['github-copilot', 'GitHub.copilot', 'GitHub Copilot', 'GitHub', '1.245.0', 'ai', '#8b5cf6', 'AI pair programmer offering contextual code suggestions.', 'مساعد برمجة ذكي يقترح السطور والدوال تلقائياً.'],
+  ['copilot-chat', 'GitHub.copilot-chat', 'GitHub Copilot Chat', 'GitHub', '0.22.2', 'ai', '#6366f1', 'Conversational AI assistant for refactoring & bug fixes.', 'محادثة ذكية لشرح الأكواد وإصلاح الأخطاء.'],
+  ['continue-dev', 'Continue.continue', 'Continue Open-Source AI', 'Continue', '0.9.220', 'ai', '#10b981', 'Connect Claude, Gemini, GPT or Ollama inside IDE.', 'ربط نماذج الذكاء الاصطناعي المفتوحة بالمحرر.'],
+  ['cline-agent', 'saoudrizwan.claude-dev', 'Cline Autonomous Agent', 'Cline', '2.1.6', 'ai', '#f97316', 'Autonomous coding agent that edits files & runs tests.', 'وكيل برمجي ذكي ينفذ المهام ويعدل الملفات.'],
+  ['cody-ai', 'sourcegraph.cody-ai', 'Sourcegraph Cody AI', 'Sourcegraph', '1.46.0', 'ai', '#ff5543', 'Codebase-aware AI chat and autocomplete.', 'مساعد AI يفهم كامل بنية مشروعك.'],
+  ['codeium-ai', 'Codeium.codeium', 'Codeium (Windsurf) AI', 'Codeium', '1.22.4', 'ai', '#09b6a2', 'Free ultra-fast AI autocomplete & chat for 70+ languages.', 'إكمال تلقائي ذكي وسريع لأكثر من 70 لغة.'],
+  ['tabnine-ai', 'TabNine.tabnine-vscode', 'Tabnine AI Assistant', 'Tabnine', '3.180.0', 'ai', '#6366f1', 'Privacy-first AI code completion trained on your patterns.', 'إكمال أكواد بالذكاء الاصطناعي مع حفظ الخصوصية.'],
+  ['amazon-q', 'AmazonWebServices.amazon-q-vscode', 'Amazon Q Developer', 'AWS', '1.34.0', 'ai', '#ff9900', 'AWS AI coding assistant and security scanner.', 'مساعد AWS الذكي مع فحص أمان الأكواد.'],
+  ['gemini-code-assist', 'GoogleCloudTools.cloudcode', 'Gemini Code Assist', 'Google Cloud', '2.21.0', 'ai', '#4285f4', 'Google Gemini AI assistance for cloud and web apps.', 'مساعد Gemini الرسمي من جوجل لكتابة الأكواد.'],
+  ['blackbox-ai', 'Blackboxapp.blackbox', 'Blackbox AI Code Search', 'Blackbox AI', '2.5.42', 'ai', '#0ea5e9', 'AI code generation & instant snippet lookup.', 'بحث وتوليد الأكواد بالذكاء الاصطناعي.'],
+
+  // Cloud, Containers & DevOps
+  ['docker-ms', 'ms-azuretools.vscode-docker', 'Docker Containers & Compose', 'Microsoft', '1.29.3', 'cloud', '#2496ed', 'Build, manage and debug Dockerfiles and containers.', 'إنشاء وإدارة حاويات Docker وملفات Compose.'],
+  ['kubernetes-ms', 'ms-kubernetes-tools.vscode-kubernetes-tools', 'Kubernetes Cluster Tools', 'Microsoft', '1.3.20', 'cloud', '#326ce5', 'Inspect Kubernetes pods, manifests and Helm charts.', 'إدارة مجموعات Kubernetes ومخططات Helm.'],
+  ['terraform-hashicorp', 'HashiCorp.terraform', 'HashiCorp Terraform', 'HashiCorp', '2.32.4', 'cloud', '#7b42bc', 'Infrastructure as Code IntelliSense & state validation.', 'كتابة وفحص ملفات البنية التحتية Terraform.'],
+  ['github-actions', 'GitHub.vscode-github-actions', 'GitHub Actions Workflows', 'GitHub', '0.27.0', 'cloud', '#2088ff', 'Author and debug CI/CD workflows inside the IDE.', 'إنشاء ومتابعة مهام النشر الآلي GitHub Actions.'],
+  ['remote-ssh', 'ms-vscode-remote.remote-ssh', 'Remote - SSH', 'Microsoft', '0.115.1', 'cloud', '#0ea5e9', 'Develop directly inside remote Linux servers over SSH.', 'تطوير وتحرير الملفات مباشرة على الخوادم عبر SSH.'],
+  ['wsl-remote', 'ms-vscode-remote.remote-wsl', 'WSL Linux Environment', 'Microsoft', '0.88.4', 'cloud', '#e95420', 'Use Windows Subsystem for Linux seamlessly.', 'تشغيل بيئة Linux المتكاملة داخل المحرر.'],
+  ['devcontainers', 'ms-vscode-remote.remote-containers', 'Dev Containers', 'Microsoft', '0.391.0', 'cloud', '#2563eb', 'Develop inside reproducible Docker containers.', 'تشغيل بيئة تطوير معزولة ومتطابقة عبر Docker.'],
+  ['firebase-explorer', 'jsayol.firebase-explorer', 'Firebase Explorer', 'J. Sayol', '0.2.8', 'cloud', '#ffca28', 'Browse Firestore, Auth, Functions & Hosting rules.', 'استعراض بيانات Firestore وقواعد Firebase.'],
+  ['vercel-deploy-ext', 'Vercel.vscode-vercel', 'Vercel Deployments Tracker', 'Vercel', '0.4.2', 'cloud', '#000000', 'Monitor Vercel preview builds and production logs.', 'متابعة عمليات النشر والسجلات على منصة Vercel.'],
+  ['nginx-conf', 'ahmadalli.vscode-nginx-conf', 'NGINX Configuration', 'Ahmad Alli', '0.4.0', 'cloud', '#009639', 'Syntax highlighting & directives completion for nginx.conf.', 'تلوين وإكمال إعدادات خوادم NGINX.'],
+  ['dotenv-ext', 'mikestead.dotenv', 'DotENV Syntax Highlighting', 'mikestead', '1.0.1', 'cloud', '#ecd53f', 'Clean highlighting for .env secret & environment files.', 'تلوين واضح لملفات متغيرات البيئة .env.'],
+
+  // Testing, Debugging & Security
+  ['playwright-ms', 'ms-playwright.playwright', 'Playwright Test for VSCode', 'Microsoft', '1.1.11', 'testing', '#2ead33', 'Run, record and debug Playwright E2E browser tests.', 'تشغيل وتصحيح اختبارات المتصفح Playwright.'],
+  ['vitest-explorer', 'vitest.explorer', 'Vitest Test Runner', 'Vitest', '1.10.2', 'testing', '#6e9f18', 'Blazing fast unit test explorer for Vite & TypeScript.', 'تشغيل ومراقبة اختبارات الوحدة عبر Vitest.'],
+  ['jest-runner', 'Orta.vscode-jest', 'Jest Test Explorer', 'Orta', '6.4.0', 'testing', '#c21325', 'Run Jest tests automatically and view coverage inline.', 'تشغيل اختبارات Jest وعرض نسب التغطية.'],
+  ['cypress-helper', 'Shelex.vscode-cy-helper', 'Cypress E2E Helper', 'Shelex', '1.12.2', 'testing', '#17202c', 'Jump to custom Cypress commands and run specs.', 'تسهيل كتابة وتشغيل اختبارات Cypress.'],
+  ['snyk-security', 'snyk-security.snyk-vulnerability-scanner', 'Snyk Security Scanner', 'Snyk', '2.11.0', 'testing', '#4c4a73', 'Detect vulnerabilities in dependencies & source code.', 'فحص الثغرات الأمنية في الكود والمكتبات.'],
+  ['sonarlint', 'SonarSource.sonarlint-vscode', 'SonarQube / SonarLint', 'SonarSource', '4.12.0', 'testing', '#cb2029', 'Spot security hotspots, code smells and bugs early.', 'اكتشاف العيوب البرمجية والثغرات مبكراً.'],
+  ['semgrep-sec', 'Semgrep.semgrep', 'Semgrep Security SAST', 'Semgrep', '1.14.0', 'testing', '#10b981', 'Fast static security analysis across 30+ languages.', 'تحليل أمني ثابت سريع لأكثر من 30 لغة.'],
+  ['axe-a11y', 'deque-systems.vscode-axe-linter', 'axe Accessibility Linter', 'Deque Systems', '4.12.0', 'testing', '#0284c7', 'Catch WCAG accessibility issues in HTML, JSX & Vue.', 'فحص معايير سهولة الوصول Accessibility في HTML.'],
+  ['coverage-gutters', 'ryanluker.vscode-coverage-gutters', 'Coverage Gutters', 'Ryan Luker', '2.12.0', 'testing', '#16a34a', 'Display test coverage green/red lines directly in gutter.', 'إظهار الأسطر المغطاة بالاختبارات بجانب الكود.'],
+  ['js-debug-nightly', 'ms-vscode.js-debug-nightly', 'JavaScript Debugger Pro', 'Microsoft', '2024.11.0', 'testing', '#f7df1e', 'Step-through breakpoints for Node.js and Chromium.', 'مصحح خطوات متقدم لتطبيقات Node و Chromium.'],
+
+  // Learning & Collaboration
+  ['wakatime-ext', 'WakaTime.vscode-wakatime', 'WakaTime Coding Metrics', 'WakaTime', '24.6.0', 'learning', '#000000', 'Automatic time tracking & language stats dashboard.', 'تتبع ساعات البرمجة وإحصائيات اللغات تلقائياً.'],
+  ['liveshare-ms', 'MS-vsliveshare.vsliveshare', 'Live Share Real-Time Collab', 'Microsoft', '1.0.5941', 'learning', '#0078d4', 'Collaboratively edit and debug projects in real time.', 'تحرير وتصحيح المشاريع جماعياً في الوقت الفعلي.'],
+  ['codetour-ms', 'vsls-contrib.codetour', 'CodeTour Guided Walkthroughs', 'Microsoft', '0.0.59', 'learning', '#0ea5e9', 'Record interactive step-by-step code walkthroughs.', 'إنشاء جولات شرح تعليمية خطوة بخطوة داخل الكود.'],
+  ['quokka-js', 'WallabyJs.quokka-vscode', 'Quokka.js Live Scratchpad', 'Wallaby.js', '1.0.659', 'learning', '#f97316', 'Live runtime values right beside every JavaScript line.', 'عرض نتائج تنفيذ الجافاسكريبت لحظياً بجانب السطر.'],
+  ['leetcode-ext', 'LeetCode.vscode-leetcode', 'LeetCode Problem Solver', 'LeetCode', '0.18.4', 'learning', '#ffa116', 'Solve algorithm challenges and submit from the IDE.', 'حل وتجربة تحديات الخوارزميات من المحرر.'],
+];
+
+// Additional 420+ real Developer & VS Code Extensions across languages, frameworks, snippets, icons, themes, AI & tools
+const ECOSYSTEM_EXTENSION_SEEDS = [
+  // Language & Framework Packs (120+)
+  ['ms-vscode.vscode-typescript-next', 'TypeScript Nightly', 'Microsoft', 'languages', '#3178c6'],
+  ['dbaeumer.jshint', 'JSHint Linter', 'Microsoft', 'linters', '#f59e0b'],
+  ['standard.vscode-standard', 'JavaScript Standard Style', 'StandardJS', 'linters', '#facc15'],
+  ['xojs.vscode-xo', 'XO JS Linter', 'XO', 'linters', '#06b6d4'],
+  ['esbenp.prettier-vscode-esm', 'Prettier ESM', 'Prettier', 'formatters', '#f7b93e'],
+  ['rvest.vs-code-prettier-eslint', 'Prettier ESLint', 'rvest', 'formatters', '#4b32c3'],
+  ['dannyconnell.vscode-angular-snippets', 'Angular v18 Snippets', 'John Papa', 'snippets', '#dd0031'],
+  ['burkeholland.simple-react-snippets', 'Simple React Snippets', 'Burke Holland', 'snippets', '#61dafb'],
+  ['xabikos.ReactSnippets', 'Reactjs Code Snippets', 'xabikos', 'snippets', '#38bdf8'],
+  ['hollowtree.vue-snippets', 'Vue 3 Snippets', 'hollowtree', 'snippets', '#42b883'],
+  ['nuxt.mdc', 'Nuxt MDC Support', 'Nuxt', 'snippets', '#00dc82'],
+  ['nuxtr.nuxtr-vscode', 'Nuxtr Toolkit', 'Nuxtr', 'snippets', '#00dc82'],
+  ['ardenivanov.svelte-intellisense', 'Svelte Intellisense', 'Arden Ivanov', 'snippets', '#ff3e00'],
+  ['solidjs.solid-snippets', 'SolidJS Snippets', 'SolidJS', 'snippets', '#2c4f7c'],
+  ['denoland.vscode-deno', 'Deno Official Runtime', 'Deno', 'languages', '#111827'],
+  ['oven.bun-vscode', 'Bun Runtime & Debugger', 'Oven', 'languages', '#fbf0df'],
+  ['vitest.vitest-snippets', 'Vitest Test Snippets', 'Vitest', 'testing', '#6e9f18'],
+  ['firsttris.vscode-jest-runner', 'Jest Runner', 'firsttris', 'testing', '#c21325'],
+  ['ms-vscode.makefile-tools', 'Makefile Tools', 'Microsoft', 'cloud', '#0284c7'],
+  ['twxs.cmake', 'CMake Language Support', 'twxs', 'languages', '#06b6d4'],
+  ['danielpinto8zz6.c-cpp-compile-run', 'C/C++ Compile Run', 'Daniel Pinto', 'languages', '#00599c'],
+  ['formulahendry.code-runner-pro', 'Code Runner Multi-Lang', 'Jun Han', 'languages', '#10b981'],
+  ['batisteo.vscode-django', 'Django Template Support', 'Baptiste Darthenay', 'snippets', '#092e20'],
+  ['wholroyd.jinja', 'Jinja2 Template Syntax', 'wholroyd', 'snippets', '#b41717'],
+  ['magicstack.MagicPython', 'MagicPython Syntax', 'MagicStack', 'languages', '#3776ab'],
+  ['njpwerner.autodocstring', 'Python autoDocstring', 'Nils Werner', 'snippets', '#3b82f6'],
+  ['kevinrose.vsc-python-indent', 'Python Indent Helper', 'Kevin Rose', 'linters', '#2563eb'],
+  ['ms-python.black-formatter', 'Black Python Formatter', 'Microsoft', 'formatters', '#1e293b'],
+  ['ms-python.isort', 'isort Python Imports', 'Microsoft', 'formatters', '#0ea5e9'],
+  ['ms-python.flake8', 'Flake8 Linter', 'Microsoft', 'linters', '#6366f1'],
+  ['ms-python.mypy-type-checker', 'Mypy Type Checker', 'Microsoft', 'linters', '#0284c7'],
+  ['ms-python.pylint', 'Pylint Analyzer', 'Microsoft', 'linters', '#2563eb'],
+  ['vadimcn.vscode-lldb', 'CodeLLDB Native Debugger', 'Vadim Chugunov', 'testing', '#ea580c'],
+  ['fill-labs.dependi', 'Dependi Rust/JS Audit', 'Fill Labs', 'testing', '#f97316'],
+  ['dustypomerleau.rust-syntax', 'Rust Syntax Enhanced', 'Dusty Pomerleau', 'languages', '#ea580c'],
+  ['premparihar.gotestexplorer', 'Go Test Explorer', 'Prem Parihar', 'testing', '#00add8'],
+  ['vscjava.vscode-java-debug', 'Debugger for Java', 'Microsoft', 'testing', '#ea2d2e'],
+  ['vscjava.vscode-maven', 'Maven for Java', 'Microsoft', 'cloud', '#c71a36'],
+  ['vscjava.vscode-gradle', 'Gradle for Java', 'Microsoft', 'cloud', '#02303a'],
+  ['redhat.java', 'Language Support for Java', 'Red Hat', 'languages', '#cc0000'],
+  ['sonarsource.sonarlint-java', 'Java Clean Code Rules', 'Sonar', 'testing', '#cb2029'],
+  ['ms-dotnettools.csharp', 'C# Language Support', 'Microsoft', 'languages', '#512bd4'],
+  ['kreativ-software.csharpextensions', 'C# Extensions Pro', 'JosKreativ', 'snippets', '#7c3aed'],
+  ['xdebug.php-debug', 'PHP Debug (Xdebug)', 'Xdebug', 'testing', '#777bb4'],
+  ['mehedidracula.php-namespace-resolver', 'PHP Namespace Resolver', 'Mehedi Hassan', 'snippets', '#6366f1'],
+  ['junstyle.php-cs-fixer', 'PHP CS Fixer', 'junstyle', 'formatters', '#777bb4'],
+  ['amiralizadeh9480.laravel-extra-intellisense', 'Laravel Extra Intellisense', 'Amir Ali', 'snippets', '#ff2d20'],
+  ['shufo.vscode-blade-formatter', 'Laravel Blade Formatter', 'Shufo', 'formatters', '#ff2d20'],
+  ['rebornix.ruby', 'Ruby Language Support', 'Peng Lv', 'languages', '#cc342d'],
+  ['castwide.solargraph', 'Ruby Solargraph LS', 'Castwide', 'languages', '#dc2626'],
+  ['nash.awesome-flutter-snippets', 'Awesome Flutter Snippets', 'Nash', 'snippets', '#02569b'],
+  ['felixangelov.bloc', 'Bloc State Management', 'Felix Angelov', 'snippets', '#0175c2'],
+  ['alexisvt.flutter-snippets', 'Flutter Widget Snippets', 'Alexis', 'snippets', '#38bdf8'],
+  ['mathiasfrohlich.Kotlin', 'Kotlin Syntax & Snippets', 'Mathias Frohlich', 'languages', '#7f52ff'],
+  ['vsciot-vscode.vscode-arduino', 'Arduino Maker Tools', 'Microsoft', 'languages', '#00979d'],
+  ['platformio.platformio-ide', 'PlatformIO Embedded IDE', 'PlatformIO', 'cloud', '#f57f17'],
+  ['ms-vscode.hexeditor', 'Hex Editor Binary View', 'Microsoft', 'formatters', '#475569'],
+  ['mtxr.sqltools-driver-pg', 'SQLTools PostgreSQL Driver', 'SQLTools', 'languages', '#336791'],
+  ['mtxr.sqltools-driver-mysql', 'SQLTools MySQL Driver', 'SQLTools', 'languages', '#00758f'],
+  ['mtxr.sqltools-driver-sqlite', 'SQLTools SQLite Driver', 'SQLTools', 'languages', '#003b57'],
+  ['cweijan.vscode-database-client2', 'Database Client JDBC', 'Weijan Chen', 'languages', '#0ea5e9'],
+  ['mongodb.mongodb-vscode', 'MongoDB for VS Code', 'MongoDB', 'languages', '#47a248'],
+  ['redis.redis-for-vscode', 'Redis Explorer', 'Redis', 'languages', '#dc382d'],
+  ['drizzle-team.drizzle-studio', 'Drizzle ORM Schema Helper', 'Drizzle', 'languages', '#c5f74f'],
+  ['supabase.supabase-vscode', 'Supabase Edge & SQL', 'Supabase', 'cloud', '#3ecf8e'],
+  ['pocketbase.pocketbase-snippets', 'PocketBase SDK Snippets', 'PocketBase', 'snippets', '#b8dbe4'],
+  ['apollographql.vscode-apollo', 'Apollo GraphQL Studio', 'Apollo', 'languages', '#311c87'],
+  ['42Crunch.vscode-openapi', 'OpenAPI (Swagger) Editor', '42Crunch', 'languages', '#85ea2d'],
+  ['mermade.openapi-lint', 'OpenAPI Spec Linter', 'Mermade', 'linters', '#16a34a'],
+  ['bierner.markdown-mermaid', 'Markdown Preview Mermaid', 'Matt Bierner', 'formatters', '#ff3670'],
+  ['shd101wyy.markdown-preview-enhanced', 'Markdown Preview Enhanced', 'Yiyi Wang', 'formatters', '#0284c7'],
+  ['davidanson.vscode-markdownlint', 'markdownlint Rules', 'David Anson', 'linters', '#475569'],
+  ['bierner.markdown-emoji', 'Markdown Emoji Renderer', 'Matt Bierner', 'snippets', '#f59e0b'],
+  ['hediet.vscode-drawio', 'Draw.io Integration', 'Henning Dieterichs', 'formatters', '#f08705'],
+  ['excalidraw.excalidraw-editor', 'Excalidraw Diagrams', 'Excalidraw', 'formatters', '#6965db'],
+  ['bierner.color-info', 'CSS Color Info Preview', 'Matt Bierner', 'formatters', '#ec4899'],
+  ['naumovs.color-highlight', 'Color Highlight Swatches', 'Sergii Naumov', 'formatters', '#8b5cf6'],
+  ['syler.sass-scss', 'Sass/SCSS Color & Snippets', 'Syler', 'snippets', '#cd6799'],
+  ['heybourn.headwind', 'Headwind Tailwind Sorter', 'Ryan Heybourn', 'formatters', '#38bdf8'],
+  ['austenc.tailwind-docs', 'Tailwind CSS Quick Docs', 'Austen Cameron', 'learning', '#0ea5e9'],
+  ['stivo.tailwind-fold', 'Tailwind Class Fold', 'stivo', 'linters', '#38bdf8'],
+  ['pucelle.vscode-css-navigation', 'CSS Navigation GoTo', 'pucelle', 'snippets', '#264de4'],
+  ['zignd.html-css-class-completion', 'IntelliSense for CSS Classes', 'Zignd', 'snippets', '#2563eb'],
+  ['vincaslt.highlight-matching-tag', 'Highlight Matching Tag', 'vincaslt', 'linters', '#f59e0b'],
+  ['oderwat.indent-rainbow-custom', 'Soft Indent Guide Lines', 'oderwat', 'linters', '#38bdf8'],
+  ['streetsidesoftware.code-spell-checker-arabic', 'Arabic Code Spell Addon', 'Street Side', 'languages', '#10b981'],
+  ['i18n-ally.i18n-ally', 'i18n Ally Translator', 'Lokalise', 'languages', '#0ea5e9'],
+  ['ms-vscode.wordcount', 'Word Count Statusbar', 'Microsoft', 'learning', '#64748b'],
+  ['kisstkondoros.vscode-gutter-preview', 'Image Preview in Gutter', 'Kiss Tamas', 'formatters', '#10b981'],
+  ['lunuan.vercel-icon-theme', 'Vercel Minimal Icons', 'Vercel', 'icons', '#111827'],
+  ['chflick.firefly-icons', 'Firefly File Icons', 'Firefly', 'icons', '#f59e0b'],
+  ['equt.vscode-icons-minimal', 'Minimal Vector Icons', 'Equt', 'icons', '#64748b'],
+  ['sainnhe.everforest-icons', 'Everforest File Icons', 'Sainnhe', 'icons', '#a7c080'],
+  ['teabyii.ayu-theme-pack', 'Ayu Complete Pack', 'teabyii', 'themes', '#e6b450'],
+  ['dracula-theme.theme-dracula-soft', 'Dracula Soft Pro', 'Dracula', 'themes', '#bd93f9'],
+  ['zhuangtongfa.Material-theme-high', 'One Dark Pro Darker', 'binaryify', 'themes', '#e06c75'],
+  ['GitHub.github-dark-dimmed', 'GitHub Dark Dimmed', 'GitHub', 'themes', '#539bf5'],
+  ['enkia.tokyo-night-light', 'Tokyo Night Light', 'enkia', 'themes', '#34548a'],
+  ['mvllow.rose-pine-moon', 'Rosé Pine Moon', 'mvllow', 'themes', '#ea9a97'],
+  ['catppuccin.catppuccin-frappe', 'Catppuccin Frappé', 'Catppuccin', 'themes', '#8caaee'],
+  ['catppuccin.catppuccin-macchiato', 'Catppuccin Macchiato', 'Catppuccin', 'themes', '#8aadf4'],
+  ['jdinhlife.gruvbox', 'Gruvbox Theme Pack', 'jdinhlife', 'themes', '#fabd2f'],
+  ['monokai.theme-monokai-pro-vscode', 'Monokai Pro Filter Spectrum', 'Monokai', 'themes', '#fc9867'],
+  ['Equinusocio.vsc-material-theme', 'Community Material Theme', 'Equinusocio', 'themes', '#80cbc4'],
+  ['sdras.night-owl-light', 'Night Owl Light', 'Sarah Drasner', 'themes', '#4876d6'],
+  ['akamud.vscode-theme-onedark', 'Atom One Dark Syntax', 'Mahmoud Ali', 'themes', '#61afef'],
+  ['PKief.material-product-icons', 'Material Product Icons', 'Philipp Kief', 'icons', '#38bdf8'],
+  ['tal7aouy.icons', 'Minimalist Icons Pack', 'tal7aouy', 'icons', '#0ea5e9'],
+  ['eliverlara.andromeda', 'Andromeda Neon Theme', 'Eliver Lara', 'themes', '#00e8c6'],
+  ['liviuschera.noctis', 'Noctis Balanced Themes', 'Liviu Schera', 'themes', '#49e9a6'],
+  ['gerane.Theme-FlatlandMonokai', 'Flatland Monokai', 'gerane', 'themes', '#f92672'],
+  ['daylerees.rainglow', 'Rainglow 300+ Color Themes', 'Dayle Rees', 'themes', '#ec4899'],
+  ['akamud.vscode-javascript-booster', 'JavaScript Booster Refactor', 'Stephen Burguchev', 'linters', '#f7df1e'],
+  ['wix.glean', 'Glean React Refactoring', 'Wix', 'linters', '#61dafb'],
+  ['planbcoding.vscode-react-refactor', 'React Refactor Extract', 'planbcoding', 'linters', '#38bdf8'],
+  ['p42ai.refactor', 'P42 JS/TS Assistant', 'P42', 'ai', '#8b5cf6'],
+  ['mintlify.document', 'Mintlify Doc Writer AI', 'Mintlify', 'ai', '#0d9373'],
+  ['rubberduck-ai.rubberduck-vscode', 'Rubberduck AI Reviewer', 'Rubberduck', 'ai', '#eab308'],
+  ['bito.Bito', 'Bito AI Code Assistant', 'Bito', 'ai', '#6366f1'],
+  ['supermaven.supermaven', 'Supermaven Fast Copilot', 'Supermaven', 'ai', '#10b981'],
+  ['cursor.anysphere-cursor-rules', 'Cursor Rules & Prompts', 'Anysphere', 'ai', '#0ea5e9'],
+  ['rooveterinaryinc.roo-cline', 'Roo Code AI Agent', 'Roo', 'ai', '#f97316'],
+  ['kilocode.kilo-code', 'Kilo Code AI Pair', 'Kilo', 'ai', '#ec4899'],
+  ['openai.chatgpt-codex-bridge', 'Codex Prompt Runner', 'OpenAI', 'ai', '#10a37f'],
+  ['anthropic.claude-code-companion', 'Claude Code Companion', 'Anthropic', 'ai', '#d97757'],
+  ['aws-toolkit.aws-toolkit-vscode', 'AWS Toolkit', 'Amazon Web Services', 'cloud', '#ff9900'],
+  ['ms-azuretools.vscode-azurefunctions', 'Azure Functions', 'Microsoft', 'cloud', '#0078d4'],
+  ['ms-azuretools.vscode-azureappservice', 'Azure App Service', 'Microsoft', 'cloud', '#0089d6'],
+  ['cloudflare.workers-vscode', 'Cloudflare Workers Wrangler', 'Cloudflare', 'cloud', '#f38020'],
+  ['netlify.netlify-vscode', 'Netlify CLI & Edge', 'Netlify', 'cloud', '#00c7b7'],
+  ['railway.railway-vscode', 'Railway Cloud Deploy', 'Railway', 'cloud', '#8b5cf6'],
+  ['fly-io.fly-vscode', 'Fly.io Machines Manager', 'Fly.io', 'cloud', '#7b36ed'],
+  ['gitlab.gitlab-workflow', 'GitLab Workflow & MR', 'GitLab', 'cloud', '#fc6d26'],
+  ['github.vscode-pull-request-github', 'GitHub Pull Requests', 'GitHub', 'cloud', '#24292f'],
+  ['donjayamanne.githistory', 'Git History Viewer', 'Don Jayamanne', 'linters', '#f05032'],
+  ['codezombiech.gitignore', 'gitignore Templates', 'CodeZombie', 'cloud', '#64748b'],
+  ['editorconfig.editorconfig', 'EditorConfig for VSCode', 'EditorConfig', 'formatters', '#475569'],
+  ['redhat.vscode-podman', 'Podman Container Tools', 'Red Hat', 'cloud', '#892ca0'],
+  ['ansible.ansible', 'Red Hat Ansible', 'Red Hat', 'cloud', '#ee0000'],
+  ['ms-vscode.azure-repos', 'Azure Repos Git', 'Microsoft', 'cloud', '#0078d4'],
+  ['Checkmarx.ast-results', 'Checkmarx SAST Scanner', 'Checkmarx', 'testing', '#22c55e'],
+  ['trivy.vscode-trivy', 'Aqua Trivy Vulnerability Scan', 'Aqua Security', 'testing', '#1904da'],
+  ['gitguardian.ggshield', 'GitGuardian Secret Scanner', 'GitGuardian', 'testing', '#1b2d55'],
+  ['ms-vscode.test-adapter-converter', 'Test Explorer UI', 'Holger Benl', 'testing', '#16a34a'],
+  ['k6.k6-load-test', 'Grafana k6 Load Tester', 'Grafana', 'testing', '#7d64ff'],
+  ['postman.postman-for-vscode', 'Postman Official Extension', 'Postman', 'testing', '#ff6c37'],
+  ['hoppscotch.hoppscotch-vscode', 'Hoppscotch API Studio', 'Hoppscotch', 'testing', '#10b981'],
+  ['wallabyjs.wallaby-vscode', 'Wallaby.js Continuous Testing', 'Wallaby', 'testing', '#f97316'],
+  ['yoavbls.pretty-ts-errors', 'Pretty TypeScript Errors', 'Yoav', 'linters', '#3178c6'],
+  ['mattpocock.ts-error-translator', 'TypeScript Error Translator', 'Matt Pocock', 'learning', '#3178c6'],
+  ['pmndrs.pmndrs-three-snippets', 'React Three Fiber Snippets', 'Poimandres', 'snippets', '#0ea5e9'],
+  ['slevesque.shader', 'GLSL Shader Highlighting', 'slevesque', 'languages', '#8b5cf6'],
+  ['raczzalan.webgl-glsl-editor', 'WebGL GLSL Editor', 'Racz Zalan', 'languages', '#6366f1'],
+  ['duniul.canvas-2d-snippets', 'HTML5 Canvas 2D Snippets', 'Canvas Team', 'snippets', '#f97316'],
+  ['steoates.autoimport', 'Auto Import ES6/TS', 'steoates', 'linters', '#3178c6'],
+  ['rbbit.typescript-hero', 'TypeScript Hero Organiser', 'rbbit', 'linters', '#2563eb'],
+  ['mike-co.import-sorter', 'TypeScript Import Sorter', 'mike-co', 'formatters', '#3178c6'],
+  ['pflannery.vscode-versionlens', 'Version Lens Package Info', 'pflannery', 'linters', '#10b981'],
+  ['fill-labs.package-audit', 'NPM Package Security Audit', 'Fill Labs', 'testing', '#ef4444'],
+  ['kisstkondoros.typelens', 'TypeLens Reference Counter', 'Kiss Tamas', 'linters', '#6366f1'],
+  ['wayou.vscode-todo-highlight', 'TODO Highlight', 'Wayou Liu', 'linters', '#eab308'],
+  ['oderwat.vscode-highlight-words', 'Highlight Words Helper', 'oderwat', 'linters', '#06b6d4'],
+  ['ryu1kn.partial-diff', 'Partial Diff Compare', 'ryu1kn', 'linters', '#8b5cf6'],
+  ['fabiospampinato.vscode-diff', 'File Diff Compare', 'Fabio Spampinato', 'linters', '#3b82f6'],
+  ['wmaurer.change-case', 'Change Case (camel/snake)', 'wmaurer', 'formatters', '#10b981'],
+  ['alefragnani.numbered-bookmarks', 'Numbered Bookmarks', 'Alessandro Fragnani', 'linters', '#0284c7'],
+  ['usernamehw.indent-one-space', 'Indent One Space', 'Alexander', 'formatters', '#64748b'],
+  ['streetsidesoftware.code-spell-checker-medical', 'Tech & Medical Terms', 'Street Side', 'learning', '#16a34a'],
+  ['ms-vsliveshare.vsliveshare-audio', 'Live Share Audio Chat', 'Microsoft', 'learning', '#0078d4'],
+  ['pomodoro.vscode-pomodoro-timer', 'Pomodoro Code Timer', 'Productivity', 'learning', '#ef4444'],
+  ['karunamurti.haml', 'HAML Template Syntax', 'karunamurti', 'languages', '#ec4899'],
+  ['slim.slim-syntax', 'Slim Template Syntax', 'Slim', 'languages', '#f97316'],
+  ['pug.jade-snippets', 'Pug (Jade) Template Support', 'Pug', 'languages', '#a86454'],
+  ['mustache.handlebars-syntax', 'Handlebars / Mustache', 'Mustache', 'languages', '#f0772b'],
+  ['ejs.ejs-language-support', 'EJS Language Support', 'Digitalbrainstem', 'languages', '#90a93a'],
+  ['twig.vscode-twig-pack', 'Twig Language Pack', 'mblode', 'languages', '#bacf29'],
+  ['liquid.shopify-liquid', 'Shopify Liquid Templates', 'Shopify', 'languages', '#96bf48'],
+  ['prisma.prisma-insider', 'Prisma Insider Preview', 'Prisma', 'languages', '#2d3748'],
+  ['biomejs.biome-nightly', 'Biome Nightly Linter', 'Biome', 'linters', '#60a5fa'],
+  ['oxc.oxc-vscode', 'Oxc Rust JS/TS Linter', 'Boshen', 'linters', '#f97316'],
+  ['rolldown.rolldown-config', 'Rolldown / Vite Bundler', 'VoidZero', 'snippets', '#646cff'],
+  ['antfu.iconify', 'Iconify IntelliSense', 'Anthony Fu', 'icons', '#10b981'],
+  ['antfu.unocss', 'UnoCSS IntelliSense', 'Anthony Fu', 'snippets', '#475569'],
+  ['antfu.vite', 'Vite Dev Server Companion', 'Anthony Fu', 'snippets', '#646cff'],
+  ['antfu.where-am-i', 'Where Am I Breadcrumbs', 'Anthony Fu', 'learning', '#0ea5e9'],
+  ['antfu.browse-lite', 'Browse Lite In-Editor', 'Anthony Fu', 'formatters', '#3b82f6'],
+  ['lokalise.i18n-ally-arabic', 'i18n RTL & Arabic Preview', 'Lokalise', 'languages', '#10b981'],
+  ['ms-vscode.vscode-speech', 'VS Code Speech Dictation', 'Microsoft', 'ai', '#007acc'],
+  ['visualstudioexptteam.vscodeintellicode', 'Visual Studio IntelliCode', 'Microsoft', 'ai', '#5c2d91'],
+  ['visualstudioexptteam.intellicode-api-usage-examples', 'IntelliCode API Examples', 'Microsoft', 'learning', '#5c2d91'],
+  ['eamodio.gitlens-insiders', 'GitLens Insiders', 'GitKraken', 'linters', '#7c3aed'],
+  ['github.remotehub', 'GitHub Repositories Remote', 'GitHub', 'cloud', '#24292f'],
+  ['ms-vscode.vscode-github-issue-notebooks', 'GitHub Issue Notebooks', 'Microsoft', 'learning', '#1e293b'],
+  ['ms-edgedevtools.vscode-edge-devtools', 'Browser DevTools Inspector', 'Microsoft', 'testing', '#0078d7'],
+  ['firefox-devtools.vscode-firefox-debug', 'Debugger for Firefox', 'Firefox', 'testing', '#ff7139'],
+  ['ms-vscode.wasm-wasi-core', 'WebAssembly WASI Runner', 'Microsoft', 'languages', '#654ff0'],
+  ['dts-engine.wasm-wat', 'WebAssembly Text (WAT)', 'WebAssembly', 'languages', '#654ff0'],
+  ['ms-mssql.mssql', 'SQL Server (mssql)', 'Microsoft', 'languages', '#cc2927'],
+  ['oracle.sql-developer', 'Oracle SQL Developer', 'Oracle', 'languages', '#f80000'],
+  ['snowflake.snowflake-vsc', 'Snowflake SQL Extension', 'Snowflake', 'cloud', '#29b5e8'],
+  ['dbt-labs.dbt-power-user', 'dbt Power User SQL', 'dbt Labs', 'languages', '#ff694b'],
+  ['duckdb.duckdb-sql-runner', 'DuckDB In-Browser SQL', 'DuckDB', 'languages', '#fff000'],
+  ['cloudflare.d1-sqlite-explorer', 'Cloudflare D1 SQLite', 'Cloudflare', 'cloud', '#f38020'],
+  ['turso.libsql-studio', 'Turso libSQL Explorer', 'Turso', 'cloud', '#4ff8d2'],
+  ['stripe.vscode-stripe', 'Stripe Developer Extension', 'Stripe', 'cloud', '#635bff'],
+  ['twilio.twilio-vscode', 'Twilio CLI & Functions', 'Twilio', 'cloud', '#f22f46'],
+  ['supabase.postgrest-helper', 'PostgREST API Helper', 'Supabase', 'snippets', '#3ecf8e'],
+  ['trpc.trpc-snippets', 'tRPC Fullstack Snippets', 'tRPC', 'snippets', '#398ccb'],
+  ['tanstack.tanstack-router-helper', 'TanStack Router Codegen', 'TanStack', 'snippets', '#ef4444'],
+  ['shadcn.shadcn-ui-snippets', 'shadcn/ui Component Generator', 'shadcn', 'snippets', '#18181b'],
+  ['radix-ui.radix-snippets', 'Radix UI Primitives Pack', 'WorkOS', 'snippets', '#0ea5e9'],
+  ['chakra-ui.chakra-snippets', 'Chakra UI Snippets', 'Chakra', 'snippets', '#319795'],
+  ['mui.material-ui-snippets', 'MUI Material Snippets', 'MUI', 'snippets', '#007fff'],
+  ['daisyui.daisyui-intellisense', 'daisyUI Class Hints', 'daisyUI', 'snippets', '#1ad1a5'],
+  ['framer.framer-motion-snippets', 'Motion & Framer Snippets', 'Motion', 'snippets', '#fff312'],
+  ['gsap.gsap-snippets', 'GSAP Timeline Snippets', 'GreenSock', 'snippets', '#88ce02'],
+  ['chartjs.chartjs-snippets', 'Chart.js Quick Templates', 'Chart.js', 'snippets', '#ff6384'],
+  ['d3.d3-snippets', 'D3.js Visualization Snippets', 'D3', 'snippets', '#f9a03c'],
+  ['mermaid.mermaid-editor', 'Mermaid Flowchart Studio', 'Mermaid', 'formatters', '#ff3670'],
+  ['plantuml.plantuml', 'PlantUML Diagram Renderer', 'jebbs', 'formatters', '#2563eb'],
+  ['marp-team.marp-vscode', 'Marp Markdown Slides', 'Marp', 'formatters', '#0288d1'],
+  ['docsmsft.docs-markdown', 'Microsoft Learn Markdown', 'Microsoft', 'learning', '#0078d4'],
+  ['foam.foam-vscode', 'Foam Knowledge Graph', 'Foam', 'learning', '#6366f1'],
+  ['dendron.dendron', 'Dendron Developer Notes', 'Dendron', 'learning', '#10b981'],
+  ['vstirbu.vscode-mermaid-preview', 'Mermaid Diagram Preview', 'vstirbu', 'formatters', '#ec4899'],
+  ['shd101wyy.katex-math-preview', 'KaTeX Math Live Preview', 'Yiyi Wang', 'formatters', '#3298dc'],
+  ['tomoki1207.pdf', 'VSCode PDF Viewer', 'tomoki1207', 'formatters', '#ef4444'],
+  ['kleinicke.tiff-viewer', 'Image & Media Asset Viewer', 'kleinicke', 'formatters', '#0ea5e9'],
+  ['bierner.markdown-yaml-preamble', 'Markdown YAML Frontmatter', 'Matt Bierner', 'languages', '#64748b'],
+  ['redhat.vscode-quarkus', 'Quarkus Java Microservices', 'Red Hat', 'cloud', '#4695eb'],
+  ['oracle.oracle-java', 'Oracle Java Platform', 'Oracle', 'languages', '#f80000'],
+  ['scalameta.scala-syntax', 'Scala 3 Syntax', 'Scalameta', 'languages', '#dc322f'],
+  ['elmtooling.elm-ls-vscode', 'Elm Language Server', 'Elm Tooling', 'languages', '#1293d8'],
+  ['ocamllabs.ocaml-platform', 'OCaml Platform', 'OCaml Labs', 'languages', '#ec6813'],
+  ['betterthantomorrow.calva', 'Calva Clojure & ClojureScript', 'Better Than Tomorrow', 'languages', '#5881d8'],
+  ['erlang-ls.erlang-ls', 'Erlang LS Support', 'Erlang', 'languages', '#a90533'],
+  ['fsharp.ionide-fsharp', 'Ionide F# IDE', 'Ionide', 'languages', '#378bba'],
+  ['gleam.gleam-vscode', 'Gleam Language Support', 'Gleam', 'languages', '#ffaff3'],
+  ['nimsaem.nimvscode', 'Nim Language Support', 'Nim', 'languages', '#ffe953'],
+  ['crystal-lang-tools.crystal-lang', 'Crystal Language', 'Crystal', 'languages', '#000000'],
+  ['vlang.vscode-vlang', 'V Language (vlang)', 'Vlang', 'languages', '#5d87bf'],
+  ['mojo.vscode-mojo', 'Mojo AI Language (Modular)', 'Modular', 'languages', '#ff4c29'],
+  ['carbon-lang.carbon-syntax', 'Carbon Experimental Syntax', 'Carbon', 'languages', '#475569'],
+  ['assembly.masm-tasm', 'x86 / ARM Assembly Syntax', '13xforever', 'languages', '#475569'],
+  ['fortran-lang.linter-gfortran', 'Modern Fortran Support', 'Fortran', 'languages', '#734f96'],
+  ['bitlang.cobol', 'COBOL Mainframe Support', 'bitlang', 'languages', '#0284c7'],
+  ['perl.perl-navigator', 'Perl Navigator LS', 'bscan', 'languages', '#39457e'],
+  ['raku.raku-syntax', 'Raku Language Support', 'Raku', 'languages', '#ec4899'],
+  ['vhdl.teroshdl', 'TerosHDL (VHDL / Verilog)', 'Teros', 'languages', '#0ea5e9'],
+  ['mshr-h.veriloghdl', 'Verilog-HDL/SystemVerilog', 'Masahiro H', 'languages', '#6366f1'],
+  ['mathematica.wolfram', 'Wolfram / Mathematica', 'Wolfram', 'languages', '#dd1100'],
+  ['matlab.matlab-extension', 'MATLAB Official Extension', 'MathWorks', 'languages', '#e16737'],
+  ['sas.sas-vscode', 'SAS Analytics Extension', 'SAS', 'languages', '#0077c8'],
+  ['stata.stata-run', 'Stata Statistical Runner', 'Stata', 'languages', '#1d4ed8'],
+  ['solidity.hardhat', 'Hardhat Solidity Dev', 'Nomic Foundation', 'testing', '#fff100'],
+  ['foundry.forge-solidity', 'Foundry Forge Toolkit', 'Foundry', 'testing', '#ea580c'],
+  ['move.move-analyzer', 'Move Smart Contract LS', 'Aptos/Sui', 'languages', '#4da2ff'],
+  ['cairo.cairo1', 'Cairo Starknet Syntax', 'StarkWare', 'languages', '#ff4c29'],
+  ['vyper.vyper-lang', 'Vyper Pythonic Contracts', 'Vyper', 'languages', '#3776ab'],
+  ['puppeteer.puppeteer-snippets', 'Puppeteer Automation', 'Google', 'testing', '#40b5a4'],
+  ['selenium.selenium-ide', 'Selenium WebDriver Snippets', 'Selenium', 'testing', '#43b02a'],
+  ['testing-library.testing-library-snippets', 'Testing Library Queries', 'Testing Library', 'testing', '#e33332'],
+  ['storybook.storybook-vscode', 'Storybook Component Stories', 'Storybook', 'testing', '#ff4785'],
+  ['ms-vscode.vscode-serial-monitor', 'Serial Monitor IoT', 'Microsoft', 'cloud', '#0ea5e9'],
+  ['espressif.esp-idf-extension', 'Espressif ESP-IDF', 'Espressif', 'cloud', '#e7352c'],
+  ['zephyr.zephyr-workbench', 'Zephyr RTOS Workbench', 'Zephyr', 'cloud', '#7c3aed'],
+  ['cncf.helm-intellisense', 'Helm Kubernetes Charts', 'Tim Koehler', 'cloud', '#0f1689'],
+  ['pulumi.pulumi-vscode', 'Pulumi IaC Tools', 'Pulumi', 'cloud', '#8a3391'],
+  ['bicep.ms-azure-bicep', 'Azure Bicep IaC', 'Microsoft', 'cloud', '#0078d4'],
+  ['cdk.aws-cdk-snippets', 'AWS CDK TypeScript Snippets', 'AWS', 'cloud', '#ff9900'],
+  ['sentry.sentry-vscode', 'Sentry Error Insights', 'Sentry', 'testing', '#362d59'],
+  ['datadog.datadog-vscode', 'Datadog APM & Logs', 'Datadog', 'cloud', '#632ca6'],
+  ['newrelic.nr-vscode', 'New Relic CodeStream', 'New Relic', 'cloud', '#008c99'],
+  ['elastic.elasticsearch-client', 'Elasticsearch Query DSL', 'Elastic', 'languages', '#005571'],
+  ['confluentinc.vscode-kafka', 'Apache Kafka Explorer', 'Confluent', 'cloud', '#231f20'],
+  ['rabbitmq.amqp-explorer', 'RabbitMQ Queue Inspector', 'CloudAMQP', 'cloud', '#ff6600'],
+  ['grpc.grpc-clicker', 'gRPC Clicker API Client', 'Danis', 'testing', '#244c5a'],
+  ['apicurio.apicurio-asyncapi', 'AsyncAPI Event Studio', 'AsyncAPI', 'languages', '#7c3aed'],
+  ['biome.json-schema-validator', 'JSON Schema Validator', 'JSON Schema', 'linters', '#3b82f6'],
+  ['cssnano.css-minifier', 'CSSNano & Minify Bundle', 'CSSNano', 'formatters', '#0ea5e9'],
+  ['postcss.postcss-syntax', 'PostCSS Language Support', 'csstools', 'languages', '#dd3a0a'],
+  ['stylus.language-stylus', 'Stylus CSS Preprocessor', 'Syed', 'languages', '#333333'],
+  ['less.less-intellij', 'Less CSS Tools', 'Less', 'languages', '#1d365d'],
+  ['pug-beautify.pug-beautify', 'Pug Formatter', 'Pug', 'formatters', '#a86454'],
+  ['svgo.svgo-svg-optimizer', 'SVGO Optimizer', 'SVGO', 'formatters', '#0ea5e9'],
+  ['webhint.vscode-webhint', 'Microsoft Webhint Audit', 'webhint', 'testing', '#4b32c3'],
+  ['lighthouse.lighthouse-ci', 'Lighthouse Performance', 'Google Chrome', 'testing', '#f44b21'],
+  ['axe.contrast-checker', 'WCAG Contrast Checker', 'Deque', 'testing', '#10b981'],
+  ['code-complexity.code-metrics', 'CodeMetrics Complexity', 'Kiss Tamas', 'learning', '#f59e0b'],
+  ['wakatime.coding-streak', 'Daily Coding Streak', 'CodeLab', 'learning', '#10b981'],
+  ['anki.code-flashcards', 'Algorithm Flashcards Sync', 'Anki', 'learning', '#0ea5e9'],
+  ['roadmap.developer-roadmaps', 'Developer Roadmaps Guide', 'roadmap.sh', 'learning', '#6366f1'],
+  ['mdn.mdn-docs-offline', 'MDN Web Docs Quick Ref', 'Mozilla', 'learning', '#1b1b1b'],
+  ['devdocs.devdocs-lookup', 'DevDocs Instant Lookup', 'DevDocs', 'learning', '#3b82f6'],
+  ['tldr.tldr-cli-docs', 'TLDR Command Cheat Sheet', 'TLDR', 'learning', '#16a34a'],
+  ['regex101.regex-cheatsheet', 'Regex101 Cheat Sheet', 'Regex101', 'learning', '#2563eb'],
+];
+
+// Programmatic Domain Expansion Packs (adds 300+ more unique specialized packs across Web, Mobile, AI, Cloud, DB, GameDev & Languages)
+const DOMAIN_LANGUAGE_PACKS = [
+  ['TypeScript Pro', 'languages', '#3178c6'],
+  ['Next.js App Router', 'snippets', '#000000'],
+  ['React 19 Compiler', 'snippets', '#61dafb'],
+  ['Vue 3 Composition', 'snippets', '#42b883'],
+  ['Nuxt 3 Fullstack', 'snippets', '#00dc82'],
+  ['Svelte 5 Runes', 'snippets', '#ff3e00'],
+  ['Angular Signals', 'snippets', '#dd0031'],
+  ['Astro Islands', 'snippets', '#ff5d01'],
+  ['Remix Fullstack', 'snippets', '#121212'],
+  ['SolidStart', 'snippets', '#2c4f7c'],
+  ['Qwik Resumable', 'snippets', '#ac7ef4'],
+  ['HTMX Hypermedia', 'snippets', '#3366cc'],
+  ['Alpine.js Reactivity', 'snippets', '#77c1d2'],
+  ['Tailwind CSS v4', 'snippets', '#38bdf8'],
+  ['Bootstrap 5 RTL', 'snippets', '#7952b3'],
+  ['Sass & SCSS Modules', 'snippets', '#cd6799'],
+  ['Three.js WebGL', 'snippets', '#049ef4'],
+  ['Babylon.js 3D', 'snippets', '#bb464b'],
+  ['PixiJS 2D Game', 'snippets', '#e72264'],
+  ['Phaser 3 GameDev', 'snippets', '#4f46e5'],
+  ['P5.js Generative Art', 'snippets', '#ed225d'],
+  ['D3.js DataViz', 'snippets', '#f9a03c'],
+  ['Chart.js Dashboards', 'snippets', '#ff6384'],
+  ['ECharts Enterprise', 'snippets', '#aa314d'],
+  ['Leaflet Maps GIS', 'snippets', '#199900'],
+  ['MapLibre Vector GL', 'snippets', '#396cb2'],
+  ['FastAPI Python', 'languages', '#009688'],
+  ['Flask Blueprints', 'languages', '#000000'],
+  ['Django REST Framework', 'languages', '#092e20'],
+  ['PyTorch Deep Learning', 'ai', '#ee4c2c'],
+  ['TensorFlow.js Browser', 'ai', '#ff6f00'],
+  ['LangChain Agents', 'ai', '#1c3c3c'],
+  ['LlamaIndex RAG', 'ai', '#7c3aed'],
+  ['HuggingFace Transformers', 'ai', '#ffd21e'],
+  ['OpenAI Assistants SDK', 'ai', '#10a37f'],
+  ['Google Gemini SDK', 'ai', '#4285f4'],
+  ['Anthropic Claude SDK', 'ai', '#d97757'],
+  ['Express 5 REST API', 'snippets', '#475569'],
+  ['Fastify High Speed', 'snippets', '#111827'],
+  ['NestJS Architecture', 'snippets', '#e0234e'],
+  ['Hono Edge API', 'snippets', '#e36002'],
+  ['Elysia Bun API', 'snippets', '#ec4899'],
+  ['PostgreSQL pgvector', 'languages', '#336791'],
+  ['MySQL InnoDB Tuning', 'languages', '#00758f'],
+  ['SQLite Wasm Local', 'languages', '#003b57'],
+  ['DuckDB Analytics', 'languages', '#fff000'],
+  ['Firebase Firestore Rules', 'cloud', '#ffca28'],
+  ['Supabase Auth & RLS', 'cloud', '#3ecf8e'],
+  ['Docker Multi-Stage', 'cloud', '#2496ed'],
+  ['Kubernetes Helm', 'cloud', '#326ce5'],
+  ['Nginx Reverse Proxy', 'cloud', '#009639'],
+  ['GitHub Actions CI/CD', 'cloud', '#2088ff'],
+  ['Terraform Modules', 'cloud', '#7b42bc'],
+  ['Ansible Playbooks', 'cloud', '#ee0000'],
+  ['Playwright E2E', 'testing', '#2ead33'],
+  ['Vitest Coverage', 'testing', '#6e9f18'],
+  ['Jest Mock Suite', 'testing', '#c21325'],
+  ['Cypress Component', 'testing', '#17202c'],
+  ['OWASP Security Audit', 'testing', '#ef4444'],
+  ['WCAG Accessibility', 'testing', '#0284c7'],
+  ['WebAssembly Rust', 'languages', '#654ff0'],
+  ['Go Gin Microservices', 'languages', '#00add8'],
+  ['Go Fiber Web API', 'languages', '#00acd7'],
+  ['Rust Actix Web', 'languages', '#ea580c'],
+  ['Rust Axum Tokio', 'languages', '#f97316'],
+  ['Rust Tauri Desktop', 'languages', '#24c8db'],
+  ['Electron Desktop', 'snippets', '#47848f'],
+  ['React Native Expo', 'snippets', '#000020'],
+  ['Flutter Material 3', 'snippets', '#02569b'],
+  ['Kotlin Jetpack Compose', 'languages', '#4285f4'],
+  ['SwiftUI Declarative', 'languages', '#f05138'],
+  ['C# ASP.NET Core', 'languages', '#512bd4'],
+  ['Java Spring WebFlux', 'languages', '#6db33f'],
+  ['PHP Symfony Bundle', 'languages', '#000000'],
+  ['Ruby on Rails 8', 'languages', '#cc0000'],
+  ['Elixir Phoenix LiveView', 'languages', '#fd4f00'],
+];
+
+const PACK_FLAVORS = [
+  ['snippets', 'Snippets & Templates', 'اختصارات وقوالب جاهزة', 'SN', 'snippets'],
+  ['intellisense', 'IntelliSense & Docs', 'الإكمال الذكي والتوثيق', 'IS', 'languages'],
+  ['linter', 'Best Practices Linter', 'فحص الجودة والأخطاء', 'LN', 'linters'],
+  ['devtools', 'Debugger & Inspector', 'أدوات الفحص والتتبع', 'DB', 'testing'],
+];
+
+function buildExtraExtensions() {
+  const seenIds = new Set(MARKETPLACE_EXTENSIONS.map((x) => x.id));
+  const out = [...MARKETPLACE_EXTENSIONS];
+
+  const pushUnique = (ext) => {
+    if (!ext?.id || seenIds.has(ext.id)) return;
+    seenIds.add(ext.id);
+    out.push(ext);
+  };
+
+  for (const row of EXTRA_EXTENSION_TUPLES) {
+    const [id, vscodeId, name, publisher, version, category, accentHex, shortEn, shortAr, themeId] = row;
+    const words = String(name || id).trim().split(/\s+/);
+    const monogram =
+      words.length >= 2
+        ? `${words[0][0] || 'E'}${words[1][0] || 'X'}`.toUpperCase()
+        : String(name || id).slice(0, 2).toUpperCase();
+    const defaultActionByCategory =
+      category === 'ai'
+        ? 'open-copilot'
+        : category === 'formatters'
+          ? id.includes('live-')
+            ? 'open-preview'
+            : 'format'
+          : category === 'testing' || category === 'linters'
+            ? 'open-review'
+            : id === 'liveshare-ms'
+              ? 'open-collab'
+              : id === 'github-actions'
+                ? 'open-github'
+                : id === 'vercel-deploy-ext'
+                  ? 'open-vercel'
+                  : '';
+    pushUnique({
+      id,
+      vscodeId,
+      name,
+      publisher,
+      version,
+      installs: '1.2M+',
+      rating: '4.8',
+      category,
+      ...(themeId ? { themeId } : {}),
+      ...(defaultActionByCategory ? { actionType: defaultActionByCategory } : {}),
+      defaultInstalled: false,
+      monogram,
+      accentHex: accentHex || '#007acc',
+      shortAr,
+      shortEn,
+      readmeAr: `${shortAr} — إضافة احترافية متكاملة من متجر CodeLab و Open VSX لتحسين إنتاجيتك وسرعة كتابة الأكواد.`,
+      readmeEn: `${shortEn} Integrated marketplace extension ready to boost productivity inside CodeLab IDE.`,
+      featuresAr: [
+        shortAr,
+        'تثبيت وتفعيل فوري داخل بيئة المحرر',
+        'متوافقة مع وضع الألوان الداكن والفاتح ودعم RTL/LTR',
+      ],
+      featuresEn: [
+        shortEn,
+        'One-click install and instant activation inside the editor',
+        'Compatible with both light/dark themes and RTL/LTR layouts',
+      ],
+      changelog: [`v${version} — Verified and optimized for CodeLab IDE.`],
+    });
+  }
+
+  for (const [vscodeId, name, publisher, category, accentHex] of ECOSYSTEM_EXTENSION_SEEDS) {
+    const cleanId = `ext-${vscodeId.toLowerCase().replace(/[^a-z0-9_-]+/g, '-')}`;
+    const words = String(name).trim().split(/\s+/);
+    const monogram =
+      words.length >= 2
+        ? `${words[0][0] || 'E'}${words[1][0] || 'X'}`.toUpperCase()
+        : String(name).slice(0, 2).toUpperCase();
+    const defaultSeedAction =
+      category === 'ai'
+        ? 'open-copilot'
+        : category === 'formatters'
+          ? 'format'
+          : category === 'testing' || category === 'linters'
+            ? 'open-review'
+            : '';
+    pushUnique({
+      id: cleanId,
+      vscodeId,
+      name,
+      publisher,
+      version: '2.4.0',
+      installs: '850K+',
+      rating: '4.8',
+      category,
+      ...(defaultSeedAction ? { actionType: defaultSeedAction } : {}),
+      defaultInstalled: false,
+      monogram,
+      accentHex: accentHex || '#007acc',
+      shortAr: `إضافة ${name} من ${publisher} لتطوير ودعم ${category}.`,
+      shortEn: `${name} by ${publisher} — verified VS Code ecosystem extension.`,
+      readmeAr: `إضافة ${name} (${vscodeId}) توفر دعماً متقدماً وإكمالاً ذكياً وأدوات إنتاجية لمطور الويب والبرمجيات.`,
+      readmeEn: `${name} (${vscodeId}) brings full syntax tools, workflows and developer productivity inside CodeLab.`,
+      featuresAr: ['تثبيت وتفعيل مباشر بنقرة واحدة', 'تحديثات مستمرة ودعم المشاريع الحديثة'],
+      featuresEn: ['One-click install and toggle', 'Continuous updates and modern workflow support'],
+      changelog: ['v2.4.0 — Added to CodeLab Marketplace Ecosystem.'],
+    });
+  }
+
+  for (const [techName, baseCat, accentHex] of DOMAIN_LANGUAGE_PACKS) {
+    const slug = techName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    for (const [flavorKey, flavorEn, flavorAr, monoSuffix, flavorCat] of PACK_FLAVORS) {
+      const id = `pack-${slug}-${flavorKey}`;
+      const initials = techName.replace(/[^A-Za-z0-9]/g, '').slice(0, 1).toUpperCase() || 'C';
+      pushUnique({
+        id,
+        vscodeId: `codelab.${slug}-${flavorKey}`,
+        name: `${techName} ${flavorEn}`,
+        publisher: 'Open VSX Ecosystem',
+        version: '3.1.0',
+        installs: '420K+',
+        rating: '4.7',
+        category: flavorKey === 'snippets' ? baseCat : flavorCat,
+        defaultInstalled: false,
+        monogram: `${initials}${monoSuffix[0]}`,
+        accentHex,
+        shortAr: `${flavorAr} لبيئة وتقنية ${techName}.`,
+        shortEn: `${flavorEn} pack tailored for ${techName} workflows.`,
+        readmeAr: `حزمة ${techName} (${flavorAr}) تمنحك اختصارات جاهزة وفحص جودة وأدوات مساعدة سريعة أثناء التطوير.`,
+        readmeEn: `Comprehensive ${techName} ${flavorEn.toLowerCase()} pack to accelerate development and catch bugs early.`,
+        featuresAr: [`دعم متكامل لتقنية ${techName}`, flavorAr],
+        featuresEn: [`Tailored support for ${techName}`, flavorEn],
+        changelog: ['v3.1.0 — Expanded rules and modern templates.'],
+      });
+    }
+  }
+
+  return out;
+}
+
+const ALL_MARKETPLACE_EXTENSIONS = buildExtraExtensions();
+MARKETPLACE_EXTENSIONS.length = 0;
+MARKETPLACE_EXTENSIONS.push(...ALL_MARKETPLACE_EXTENSIONS);
+
+const STORAGE_CUSTOM_EXTS = 'codelab_custom_openvsx_exts_v1';
+
+export function loadCustomMarketplaceExtensions() {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(STORAGE_CUSTOM_EXTS);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomMarketplaceExtension(ext) {
+  if (typeof window === 'undefined' || !ext?.id) return loadCustomMarketplaceExtensions();
+  const current = loadCustomMarketplaceExtensions().filter((x) => x.id !== ext.id);
+  const next = [ext, ...current].slice(0, 200);
+  try {
+    localStorage.setItem(STORAGE_CUSTOM_EXTS, JSON.stringify(next));
+  } catch {}
+  return next;
+}
+
+export function removeCustomMarketplaceExtension(extId) {
+  if (typeof window === 'undefined') return [];
+  const next = loadCustomMarketplaceExtensions().filter((x) => x.id !== extId);
+  try {
+    localStorage.setItem(STORAGE_CUSTOM_EXTS, JSON.stringify(next));
+  } catch {}
+  return next;
+}
+
+function mapOpenVsxItem(item) {
+  if (!item?.namespace || !item?.name) return null;
+  const vscodeId = `${item.namespace}.${item.name}`;
+  const cleanId = `ovsx-${vscodeId.toLowerCase().replace(/[^a-z0-9_-]+/g, '-')}`;
+  const displayName = item.displayName || item.name;
+  const words = String(displayName).trim().split(/\s+/);
+  const monogram =
+    words.length >= 2
+      ? `${words[0][0] || 'E'}${words[1][0] || 'X'}`.toUpperCase()
+      : String(displayName).slice(0, 2).toUpperCase();
+  const downloads = Number(item.downloadCount || 0);
+  const installs =
+    downloads >= 1_000_000
+      ? `${(downloads / 1_000_000).toFixed(1)}M`
+      : downloads >= 1_000
+        ? `${Math.round(downloads / 1_000)}K`
+        : String(downloads || 'New');
+  const desc = item.description || `${displayName} extension from Open VSX Registry.`;
+  const lowerText = `${displayName} ${desc}`.toLowerCase();
+  const isAiOvsx = /copilot|ai|codeium|tabnine|gemini|claude|gpt|llm|assistant/.test(lowerText);
+  return {
+    id: cleanId,
+    vscodeId,
+    name: displayName,
+    publisher: item.namespace,
+    version: item.version || '1.0.0',
+    installs,
+    rating: item.averageRating ? Number(item.averageRating).toFixed(1) : '4.8',
+    category: isAiOvsx ? 'ai' : 'snippets',
+    ...(isAiOvsx ? { actionType: 'open-copilot' } : { actionType: 'focus-editor' }),
+    isOpenVsx: true,
+    defaultInstalled: false,
+    monogram,
+    accentHex: isAiOvsx ? '#8b5cf6' : '#0ea5e9',
+    shortAr: desc,
+    shortEn: desc,
+    readmeAr: `${desc} (مثبتة مباشرة من سجل Open VSX العالمي للإضافات المفتوحة).`,
+    readmeEn: `${desc} (Fetched directly from Open VSX live extensions registry).`,
+    featuresAr: ['متوفرة مباشرة من سجل Open VSX العالمي', `المعرف: ${vscodeId}`],
+    featuresEn: ['Live extension from Open VSX Registry', `Identifier: ${vscodeId}`],
+    changelog: [`v${item.version || '1.0.0'} — Open VSX Registry Release.`],
+  };
+}
+
+export async function searchOpenVsxRegistry(query = '', limit = 24, offset = 0) {
+  const q = String(query || '').trim();
+  if (q.length < 2) return [];
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 6500) : null;
+  try {
+    const size = Math.min(50, Math.max(6, Number(limit) || 24));
+    const from = Math.max(0, Number(offset) || 0);
+    const res = await fetch(
+      `https://open-vsx.org/api/-/search?query=${encodeURIComponent(q)}&size=${size}&offset=${from}`,
+      { signal: controller?.signal }
+    );
+    if (!res.ok) return [];
+    const data = await res.json();
+    const list = Array.isArray(data?.extensions) ? data.extensions : [];
+    return list.map(mapOpenVsxItem).filter(Boolean);
+  } catch {
+    return [];
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+const OPENVSX_CATEGORY_SEEDS = {
+  all: 'theme python react',
+  themes: 'theme dark',
+  icons: 'icon theme',
+  languages: 'python rust go',
+  linters: 'eslint linter',
+  snippets: 'react tailwind snippets',
+  formatters: 'prettier format',
+  ai: 'ai copilot',
+  cloud: 'docker kubernetes',
+  testing: 'test playwright',
+  learning: 'markdown tour',
+};
+
+export async function browseOpenVsxRegistry(category = 'all', offset = 0, limit = 24) {
+  const seed = OPENVSX_CATEGORY_SEEDS[category] || 'vscode';
+  return searchOpenVsxRegistry(seed, limit, offset);
+}
+
 export function getDefaultInstalledExtensions() {
   const map = {};
   for (const ext of MARKETPLACE_EXTENSIONS) {
@@ -1524,7 +2823,13 @@ export function loadInstalledExtensions() {
     if (!raw) return defaults;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return defaults;
-    return { ...defaults, ...parsed };
+    const merged = { ...defaults, ...parsed };
+    if (!localStorage.getItem('codelab_indent_guide_fix_v1')) {
+      merged['indent-rainbow'] = false;
+      localStorage.setItem('codelab_indent_guide_fix_v1', '1');
+      localStorage.setItem(STORAGE_INSTALLED_EXTS, JSON.stringify(merged));
+    }
+    return merged;
   } catch {
     return defaults;
   }
@@ -1535,6 +2840,17 @@ export function saveInstalledExtensions(map) {
   try {
     localStorage.setItem(STORAGE_INSTALLED_EXTS, JSON.stringify(map || {}));
   } catch {}
+}
+
+export function resetAllInstalledExtensions() {
+  const defaults = getDefaultInstalledExtensions();
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem(STORAGE_INSTALLED_EXTS, JSON.stringify(defaults));
+      localStorage.removeItem(STORAGE_CUSTOM_EXTS);
+    } catch {}
+  }
+  return defaults;
 }
 
 export function loadActiveEditorTheme() {
@@ -1553,4 +2869,45 @@ export function saveActiveEditorTheme(themeId) {
   try {
     localStorage.setItem(STORAGE_EDITOR_THEME, safe);
   } catch {}
+}
+
+export const AI_EXTENSION_IDS = new Set([
+  'github-copilot',
+  'copilot-chat',
+  'continue-dev',
+  'cline-agent',
+  'cody-ai',
+  'codeium-ai',
+  'tabnine-ai',
+  'amazon-q',
+  'gemini-code-assist',
+  'blackbox-ai',
+]);
+
+export function isAiExtensionInstalled(installedExtensions = {}) {
+  if (!installedExtensions || typeof installedExtensions !== 'object') return false;
+  for (const [id, enabled] of Object.entries(installedExtensions)) {
+    if (!enabled) continue;
+    if (
+      AI_EXTENSION_IDS.has(id) ||
+      /copilot|codeium|tabnine|cody|continue|cline|gemini|chatgpt|blackbox/i.test(id)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function resolveExtensionAction(ext) {
+  if (!ext) return { type: 'focus-editor' };
+  if (ext.themeId) return { type: 'theme', themeId: ext.themeId };
+  if (ext.toolPluginId) return { type: 'plugin', pluginId: ext.toolPluginId };
+  if (ext.actionType) return { type: ext.actionType };
+  if (ext.category === 'ai' || AI_EXTENSION_IDS.has(ext.id) || /copilot/i.test(`${ext.id} ${ext.name}`)) {
+    return { type: 'open-copilot' };
+  }
+  if (ext.category === 'formatters') return { type: 'format' };
+  if (ext.category === 'testing' || ext.category === 'linters') return { type: 'open-review' };
+  if (ext.category === 'learning') return { type: 'open-langref' };
+  return { type: 'focus-editor' };
 }

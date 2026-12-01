@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
   BookOpen,
   BookOpenCheck,
   Braces,
@@ -19,6 +21,8 @@ import {
   Languages,
   Layers,
   Library,
+  Maximize2,
+  Minimize2,
   Play,
   Search,
   Shield,
@@ -43,6 +47,12 @@ import {
   loadDictionaryProgress,
   saveLanguageProgress,
 } from '../lib/storage';
+import {
+  issueLanguageCertificate,
+  loadUserCurriculumFromFirestore,
+  saveUserCurriculumToFirestore,
+  syncUserStatsToFirestore,
+} from '../lib/firebaseService';
 import LanguageIcon from './LanguageIcon';
 import W3BookView from './W3BookView';
 import LevelsMasteryView from './LevelsMasteryView';
@@ -56,6 +66,9 @@ export default function LanguageReferenceModal({
   initialLangId = 'html',
   workspaceFiles = {},
   requestedTab = null,
+  currentUser = null,
+  onOpenLeaderboard,
+  onCertificateIssued,
   onInsertCodeIntoEditor,
   onStartCapstoneProject,
 }) {
@@ -63,6 +76,8 @@ export default function LanguageReferenceModal({
   const isEn = locale === 'en';
 
   const [selectedId, setSelectedId] = useState(initialLangId || 'html');
+  const [mobilePane, setMobilePane] = useState('content'); // 'list' | 'content'
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [catFilter, setCatFilter] = useState('all');
   const [activeTab, setActiveTab] = useState('encyclopedia'); // 'encyclopedia' | 'book' | 'levels' | 'capstones'
@@ -88,8 +103,15 @@ export default function LanguageReferenceModal({
     let active = true;
     (async () => {
       const saved = await loadDictionaryProgress();
+      let merged = saved;
+      if (currentUser?.uid) {
+        const cloud = await loadUserCurriculumFromFirestore(currentUser.uid);
+        if (cloud && (cloud.meta?.xp || 0) >= (saved?.meta?.xp || 0)) {
+          merged = cloud;
+        }
+      }
       if (!active) return;
-      if (saved) setProgressData(saved);
+      if (merged) setProgressData(merged);
       setProgressLoaded(true);
     })();
     if (initialLangId) {
@@ -213,10 +235,45 @@ export default function LanguageReferenceModal({
           },
         };
         saveLanguageProgress(selectedId, nextLangRecord, nextMeta);
+        if (currentUser?.uid) {
+          saveUserCurriculumToFirestore(currentUser.uid, updated);
+          const totalCompleted = Object.values(updated.byLang || {}).reduce(
+            (sum, rec) => sum + (Array.isArray(rec?.completedLevels) ? rec.completedLevels.length : 0),
+            0
+          );
+          syncUserStatsToFirestore(currentUser.uid, {
+            xp: nextMeta.xp || 0,
+            levelsCompletedCount: totalCompleted,
+          });
+        }
         return updated;
       });
     },
-    [selectedId, currentLevelNum]
+    [selectedId, currentLevelNum, currentUser?.uid]
+  );
+
+  const checkAndIssueCertificate = useCallback(
+    async (completedLevelsArr, nextXp) => {
+      if (!currentUser?.uid) return;
+      if (!Array.isArray(completedLevelsArr) || completedLevelsArr.length < curriculumSummary.totalLevels) {
+        return;
+      }
+      try {
+        const cert = await issueLanguageCertificate({
+          uid: currentUser.uid,
+          userName: currentUser.displayName || 'Coder',
+          userPhoto: currentUser.photoURL || '',
+          langId: selectedId,
+          langLabel: currentLangMeta?.label || selectedId,
+          totalLevels: curriculumSummary.totalLevels,
+          xpEarned: nextXp,
+        });
+        if (cert) {
+          onCertificateIssued?.(cert);
+        }
+      } catch {}
+    },
+    [currentUser, curriculumSummary.totalLevels, selectedId, currentLangMeta?.label, onCertificateIssued]
   );
 
   const handleUpdateExerciseState = useCallback(
@@ -292,9 +349,10 @@ export default function LanguageReferenceModal({
 
       const nextXp = (progressData?.meta?.xp || 0) + (res.passed ? (activeLevel.isExam ? 60 : 25) : 0);
 
+      const completedArr = Array.from(prevCompleted).sort((a, b) => a - b);
       const nextRecord = {
         ...langProgress,
-        completedLevels: Array.from(prevCompleted).sort((a, b) => a - b),
+        completedLevels: completedArr,
         quickPassedLevels: Array.from(prevQuickPassed).sort((a, b) => a - b),
         explanationViewedLevels: Array.from(prevViewed).sort((a, b) => a - b),
         quickTestFailedLevels: Array.from(prevFailed).sort((a, b) => a - b),
@@ -310,9 +368,12 @@ export default function LanguageReferenceModal({
         capstoneSubmissions: langProgress.capstoneSubmissions || {},
       };
       persistLangState(nextRecord, { xp: nextXp });
+      if (res.passed) {
+        checkAndIssueCertificate(completedArr, nextXp);
+      }
       return res;
     },
-    [currentLevelNum, maxUnlockedLevel, langProgress, selectedId, activeLevel, locale, progressData?.meta?.xp, persistLangState]
+    [currentLevelNum, maxUnlockedLevel, langProgress, selectedId, activeLevel, locale, progressData?.meta?.xp, persistLangState, checkAndIssueCertificate]
   );
 
   const handleGradeFullLevel = useCallback(() => {
@@ -335,9 +396,10 @@ export default function LanguageReferenceModal({
     }
     const nextXp = (progressData?.meta?.xp || 0) + (res.passed && !wasAlreadyDone ? (activeLevel.isExam ? 60 : 25) : 0);
 
+    const completedArr = Array.from(prevCompleted).sort((a, b) => a - b);
     const nextRecord = {
       ...langProgress,
-      completedLevels: Array.from(prevCompleted).sort((a, b) => a - b),
+      completedLevels: completedArr,
       quickPassedLevels: langProgress.quickPassedLevels || [],
       explanationViewedLevels: langProgress.explanationViewedLevels || [],
       quickTestFailedLevels: langProgress.quickTestFailedLevels || [],
@@ -356,7 +418,10 @@ export default function LanguageReferenceModal({
       capstoneSubmissions: langProgress.capstoneSubmissions || {},
     };
     persistLangState(nextRecord, { xp: nextXp });
-  }, [selectedId, activeLevel, currentExerciseState, locale, langProgress, currentLevelNum, maxUnlockedLevel, isEn, progressData?.meta?.xp, persistLangState]);
+    if (res.passed) {
+      checkAndIssueCertificate(completedArr, nextXp);
+    }
+  }, [selectedId, activeLevel, currentExerciseState, locale, langProgress, currentLevelNum, maxUnlockedLevel, isEn, progressData?.meta?.xp, persistLangState, checkAndIssueCertificate]);
 
   const handleSelectLevel = useCallback(
     (num) => {
@@ -454,7 +519,9 @@ export default function LanguageReferenceModal({
   return (
     <div
       dir={dir}
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80"
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 ${
+        isFullscreen ? 'p-0' : 'p-0 sm:p-3'
+      }`}
       role="dialog"
       aria-modal="true"
       aria-label={t('langRefModalTitle')}
@@ -462,7 +529,11 @@ export default function LanguageReferenceModal({
     >
       <div
         data-testid="language-reference-modal"
-        className="w-full max-w-6xl h-[92vh] max-h-[880px] flex flex-col rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] shadow-2xl overflow-hidden"
+        className={`w-full flex flex-col bg-white dark:bg-[#0f172a] shadow-2xl overflow-hidden ${
+          isFullscreen
+            ? 'h-[100dvh] rounded-none border-0'
+            : 'h-[100dvh] sm:h-[93vh] sm:max-w-6xl sm:rounded-2xl border-0 sm:border border-slate-200 dark:border-slate-700'
+        }`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Header */}
@@ -479,17 +550,40 @@ export default function LanguageReferenceModal({
                 <span className="truncate">{t('langRefModalSubtitle', ALL_LANGUAGE_OPTIONS.length)}</span>
                 <span className="hidden sm:inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium shrink-0">
                   <Database className="w-3 h-3" />
-                  <span>{isEn ? 'Saved in Local DB' : 'محفوظ في قاعدة البيانات المحلية'}</span>
+                  <span>
+                    {currentUser
+                      ? isEn
+                        ? 'Synced with Firebase'
+                        : 'متزامن مع Firebase'
+                      : isEn
+                        ? 'Saved in Local DB'
+                        : 'محفوظ في قاعدة البيانات المحلية'}
+                  </span>
                 </span>
               </div>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 text-xs font-semibold">
+            {completionPct >= 100 && currentUser && (
+              <button
+                type="button"
+                onClick={() => checkAndIssueCertificate(langProgress.completedLevels || [], progressData?.meta?.xp || 0)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{isEn ? 'Claim Certificate' : 'عرض الشهادة'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onOpenLeaderboard?.()}
+              className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-xs font-semibold transition-colors"
+              title={isEn ? 'View Programmer Rankings' : 'ترتيب المتصدرين في المستويات'}
+            >
               <Trophy className="w-3.5 h-3.5" />
-              <span>{progressData?.meta?.xp || 0} XP</span>
-            </div>
+              <span>{progressData?.meta?.xp || 0} XP · {isEn ? 'Rankings' : 'المتصدرين'}</span>
+            </button>
 
             <div className="relative hidden sm:flex items-center w-52 md:w-64">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute start-2.5 pointer-events-none" />
@@ -513,11 +607,21 @@ export default function LanguageReferenceModal({
 
             <button
               type="button"
+              onClick={() => setIsFullscreen((v) => !v)}
+              title={isFullscreen ? (isEn ? 'Windowed' : 'تصغير') : isEn ? 'Fullscreen' : 'ملء الشاشة'}
+              className="hidden sm:inline-flex p-1.5 rounded-lg text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800"
+            >
+              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              data-testid="langref-close-btn"
               onClick={onClose}
               aria-label={t('closeAria')}
-              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-600 text-rose-500 hover:text-white text-xs font-bold transition-colors shrink-0"
             >
               <X className="w-4 h-4" />
+              <span className="hidden sm:inline">{isEn ? 'Exit' : 'خروج'}</span>
             </button>
           </div>
         </div>
@@ -554,8 +658,38 @@ export default function LanguageReferenceModal({
 
         {/* Body: Sidebar + Encyclopedia / Interactive Curriculum */}
         <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
+          {/* Mobile Language List / Content Switcher */}
+          <div className="md:hidden shrink-0 px-3 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/60 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setMobilePane('list')}
+              className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-bold ${
+                mobilePane === 'list'
+                  ? 'bg-sky-600 text-white'
+                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700'
+              }`}
+            >
+              {isEn ? `All Languages (${filteredLangs.length})` : `قائمة اللغات (${filteredLangs.length})`}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobilePane('content')}
+              className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-bold truncate ${
+                mobilePane === 'content'
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700'
+              }`}
+            >
+              {currentLangMeta.label}
+            </button>
+          </div>
+
           {/* Left Languages List Sidebar */}
-          <div className="md:w-72 shrink-0 border-b md:border-b-0 md:border-e border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0b1120] p-2 flex md:flex-col gap-1 overflow-x-auto md:overflow-y-auto sidebar-scroll">
+          <div
+            className={`${
+              mobilePane === 'list' ? 'flex flex-1 md:flex-none' : 'hidden md:flex'
+            } md:w-72 shrink-0 md:border-e border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0b1120] p-2 flex-col gap-1 overflow-y-auto sidebar-scroll`}
+          >
             {filteredLangs.map((lang) => {
               const isSelected = lang.id === selectedId;
               const doneCount = progressData?.byLang?.[lang.id]?.completedLevels?.length || 0;
@@ -564,7 +698,10 @@ export default function LanguageReferenceModal({
                   key={lang.id}
                   type="button"
                   data-testid={`lang-ref-item-${lang.id}`}
-                  onClick={() => setSelectedId(lang.id)}
+                  onClick={() => {
+                    setSelectedId(lang.id);
+                    setMobilePane('content');
+                  }}
                   className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-start text-xs font-medium transition-colors shrink-0 ${
                     isSelected
                       ? 'bg-sky-600 text-white shadow-sm'
@@ -602,7 +739,11 @@ export default function LanguageReferenceModal({
           </div>
 
           {/* Right Pane */}
-          <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-white dark:bg-[#0f172a]">
+          <div
+            className={`${
+              mobilePane === 'content' ? 'flex' : 'hidden md:flex'
+            } flex-1 min-h-0 flex-col overflow-hidden bg-white dark:bg-[#0f172a]`}
+          >
             {/* Sub-header Navigation Tabs */}
             <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40">
               <div className="flex flex-wrap items-center gap-1.5">

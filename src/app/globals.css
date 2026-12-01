@@ -82,11 +82,11 @@ body {
 /* Subtle VS Code indentation guides */
 .cm-indent-guide {
   display: inline-block;
-  box-shadow: inset 1px 0 0 0 rgba(128, 128, 128, 0.22);
+  box-shadow: inset 1px 0 0 0 rgba(100, 116, 139, 0.32);
 }
 
 .dark .cm-indent-guide {
-  box-shadow: inset 1px 0 0 0 rgba(255, 255, 255, 0.12);
+  box-shadow: inset 1px 0 0 0 rgba(255, 255, 255, 0.18);
 }
 
 /* VS Code Find & Replace panel */
@@ -310,11 +310,11 @@ body {
   color: #fcd34d;
 }
 
-/* Indent Rainbow Extension */
-.cm-indent-rainbow-0 { background-color: rgba(255, 255, 64, 0.08); }
-.cm-indent-rainbow-1 { background-color: rgba(127, 255, 127, 0.08); }
-.cm-indent-rainbow-2 { background-color: rgba(255, 127, 255, 0.08); }
-.cm-indent-rainbow-3 { background-color: rgba(79, 236, 236, 0.08); }
+/* Indent Rainbow Extension (subtle guide lines, no yellow blocks) */
+.cm-indent-rainbow-0 { box-shadow: inset 1px 0 0 0 rgba(56, 189, 248, 0.32); }
+.cm-indent-rainbow-1 { box-shadow: inset 1px 0 0 0 rgba(52, 211, 153, 0.32); }
+.cm-indent-rainbow-2 { box-shadow: inset 1px 0 0 0 rgba(167, 139, 250, 0.32); }
+.cm-indent-rainbow-3 { box-shadow: inset 1px 0 0 0 rgba(244, 114, 182, 0.32); }
 
 /* Ergonomic Draggable Sidebar Scrollbar (Easy Up/Down Drag & Touch Scroll) */
 .sidebar-scroll {

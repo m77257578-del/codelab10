@@ -1,13 +1,13 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { detectLang } from '../lib/workspaces';
 import LanguageIcon from './LanguageIcon';
 import { useI18n } from '../lib/LocaleContext';
 
 export default function QuickOpenModal({ open, onClose, files, onSelectFile }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
 
@@ -54,12 +54,12 @@ export default function QuickOpenModal({ open, onClose, files, onSelectFile }) {
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 bg-slate-950/60" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center p-0 sm:pt-20 sm:px-4 bg-slate-950/60" onClick={onClose}>
       <div
-        className="w-full max-w-lg rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] shadow-2xl overflow-hidden"
+        className="w-full sm:max-w-lg h-[100dvh] sm:h-auto sm:max-h-[75vh] rounded-none sm:rounded-xl border-0 sm:border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] shadow-2xl overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-2 px-3.5 py-3 border-b border-slate-200 dark:border-slate-800">
+        <div className="shrink-0 flex items-center gap-2 px-3.5 py-3 border-b border-slate-200 dark:border-slate-800">
           <Search className="w-4 h-4 text-sky-500 shrink-0" />
           <input
             autoFocus
@@ -70,12 +70,20 @@ export default function QuickOpenModal({ open, onClose, files, onSelectFile }) {
               setSelectedIndex(0);
             }}
             placeholder={t('quickOpenPlaceholder')}
-            className="flex-1 bg-transparent text-sm font-mono text-slate-900 dark:text-slate-100 outline-none"
+            className="flex-1 min-w-0 bg-transparent text-sm font-mono text-slate-900 dark:text-slate-100 outline-none"
           />
-          <span className="text-[11px] font-mono text-slate-400">Ctrl+P</span>
+          <span className="hidden sm:inline text-[11px] font-mono text-slate-400">Ctrl+P</span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/30 text-xs font-semibold shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+            <span>{locale === 'en' ? 'Exit' : 'خروج'}</span>
+          </button>
         </div>
 
-        <div className="max-h-80 overflow-auto p-1.5 space-y-0.5" dir="ltr">
+        <div className="flex-1 min-h-0 sm:max-h-80 overflow-auto p-1.5 space-y-0.5" dir="ltr">
           {fileItems.length ? (
             fileItems.map((item, idx) => (
               <button

@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
   ArrowRightLeft,
   BookMarked,
   Check,
@@ -19,7 +21,9 @@ import {
   GitCompare,
   KeyRound,
   Layers,
+  Maximize2,
   MessageSquareCode,
+  Minimize2,
   PackagePlus,
   Pause,
   Play,
@@ -55,6 +59,7 @@ import {
 import {
   CDN_CATALOG,
   CDN_CATEGORIES,
+  browseNpmEcosystem,
   buildCustomCdnPackage,
   detectInstalledCdnPackages,
   injectCdnPackageIntoFiles,
@@ -110,6 +115,8 @@ export default function PluginsHubModal({
   const dir = isEn ? 'ltr' : 'rtl';
 
   const [selectedPlugin, setSelectedPlugin] = useState(initialPluginId || 'ai-autofixer');
+  const [mobilePane, setMobilePane] = useState('tool'); // 'list' | 'tool'
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [showManager, setShowManager] = useState(false);
 
   // Multi-provider BYOK AI API Key state (zero manual model selector)
@@ -167,6 +174,8 @@ export default function PluginsHubModal({
   const [syncPackageJson, setSyncPackageJson] = useState(true);
   const [npmResults, setNpmResults] = useState([]);
   const [npmLoading, setNpmLoading] = useState(false);
+  const [npmOffset, setNpmOffset] = useState(0);
+  const [visibleCdnCount, setVisibleCdnCount] = useState(60);
   const [cdnStatusMsg, setCdnStatusMsg] = useState('');
 
   // 10. Code Translator state
@@ -209,24 +218,31 @@ export default function PluginsHubModal({
     setTransSourceCode((prev) => prev || activeCode || '');
   }, [open, initialPluginId, initialErrorContext, activeFile, activeLang, activeCode, problems]);
 
+  useEffect(() => {
+    setVisibleCdnCount(60);
+  }, [cdnQuery, cdnCategory]);
+
   // Live debounced npm search when using CDN & npm Manager
   useEffect(() => {
     if (!open || selectedPlugin !== 'cdn-manager') return;
     const q = cdnQuery.trim();
     if (q.length < 2) {
       setNpmResults([]);
+      setNpmOffset(0);
       setNpmLoading(false);
       return;
     }
     let cancelled = false;
     setNpmLoading(true);
+    setNpmOffset(0);
     const timer = setTimeout(async () => {
-      const list = await searchNpmRegistry(q, 12);
+      const list = await searchNpmRegistry(q, 24, 0);
       if (!cancelled) {
         setNpmResults(list);
+        setNpmOffset(list.length);
         setNpmLoading(false);
       }
-    }, 350);
+    }, 320);
     return () => {
       cancelled = true;
       clearTimeout(timer);
@@ -305,6 +321,21 @@ export default function PluginsHubModal({
       );
     });
   }, [cdnQuery, cdnCategory]);
+
+  const handleLoadMoreNpm = async () => {
+    setNpmLoading(true);
+    const q = cdnQuery.trim();
+    const batch =
+      q.length >= 2
+        ? await searchNpmRegistry(q, 24, npmOffset)
+        : await browseNpmEcosystem(cdnCategory, npmOffset, 24);
+    setNpmResults((prev) => {
+      const seen = new Set(prev.map((x) => x.id));
+      return [...prev, ...batch.filter((x) => !seen.has(x.id))];
+    });
+    setNpmOffset((prev) => prev + batch.length);
+    setNpmLoading(false);
+  };
 
   if (!open) return null;
 
@@ -522,31 +553,81 @@ export default function PluginsHubModal({
   return (
     <div
       dir={dir}
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/75"
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 ${
+        isFullscreen ? 'p-0' : 'p-0 sm:p-4'
+      }`}
       role="dialog"
       aria-modal="true"
       aria-label={isEn ? 'CodeLab Plugins Hub' : 'مركز الإضافات والذكاء الاصطناعي'}
     >
-      <div className="w-full max-w-6xl h-[92vh] flex flex-col rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] text-slate-900 dark:text-slate-100 shadow-2xl overflow-hidden">
-        {/* Top Modal Header */}
-        <header className="shrink-0 px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0b1120] flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-sky-600 text-white flex items-center justify-center shrink-0">
-              <Puzzle className="w-5 h-5" />
+      <div
+        data-testid="plugins-hub-modal"
+        className={`w-full flex flex-col bg-white dark:bg-[#0f172a] text-slate-900 dark:text-slate-100 shadow-2xl overflow-hidden ${
+          isFullscreen
+            ? 'h-[100dvh] rounded-none border-0'
+            : 'h-[100dvh] sm:h-[92vh] sm:max-w-6xl sm:rounded-2xl border-0 sm:border border-slate-200 dark:border-slate-800'
+        }`}
+      >
+        {/* Top Modal Header — Pinned Exit Button Always on Title Row */}
+        <header className="shrink-0 px-3 sm:px-4 py-2.5 sm:py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0b1120] flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-sky-600 text-white flex items-center justify-center shrink-0">
+                <Puzzle className="w-4 h-4 sm:w-5 sm:h-5" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-xs sm:text-sm font-bold truncate">
+                  {isEn ? 'CodeLab Plugins & AI Coach' : 'مركز إضافات الذكاء الاصطناعي والتعلم التفاعلي'}
+                </h2>
+                <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  {isEn
+                    ? '8 AI Providers (Auto-Model Detection) · Runs directly from your browser with your own key'
+                    : 'يدعم 8 أدوات ذكاء اصطناعي (اكتشاف تلقائي للنموذج) · يعمل من متصفحك بمفتاحك الشخصي'}
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <h2 className="text-sm font-bold truncate">
-                {isEn ? 'CodeLab Plugins & AI Coach' : 'مركز إضافات الذكاء الاصطناعي والتعلم التفاعلي'}
-              </h2>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                {isEn
-                  ? '8 AI Providers (Auto-Model Detection) · Runs directly from your browser with your own key'
-                  : 'يدعم 8 أدوات ذكاء اصطناعي (اكتشاف تلقائي للنموذج) · يعمل من متصفحك بمفتاحك الشخصي'}
-              </p>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsFullscreen((v) => !v)}
+                title={isFullscreen ? (isEn ? 'Windowed' : 'تصغير') : isEn ? 'Fullscreen' : 'ملء الشاشة'}
+                className="hidden sm:inline-flex p-1.5 rounded-lg text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800"
+              >
+                {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+              </button>
+              <button
+                type="button"
+                data-testid="plugins-close-btn"
+                onClick={onClose}
+                aria-label={isEn ? 'Close' : 'إغلاق'}
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-600 text-rose-500 hover:text-white text-xs font-bold transition-colors shrink-0"
+              >
+                <X className="w-4 h-4" />
+                <span>{isEn ? 'Exit' : 'خروج'}</span>
+              </button>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+            <button
+              type="button"
+              onClick={() => setMobilePane((p) => (p === 'list' ? 'tool' : 'list'))}
+              className="md:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 text-sky-600 dark:text-sky-300 text-xs font-bold whitespace-nowrap shrink-0"
+            >
+              {mobilePane === 'list' ? (
+                <>
+                  <span>{isEn ? 'Open Tool' : 'عرض الأداة'}</span>
+                  {isEn ? <ArrowRight className="w-3.5 h-3.5" /> : <ArrowLeft className="w-3.5 h-3.5" />}
+                </>
+              ) : (
+                <>
+                  {isEn ? <ArrowLeft className="w-3.5 h-3.5" /> : <ArrowRight className="w-3.5 h-3.5" />}
+                  <span>{isEn ? 'All Tools' : 'كل الأدوات'}</span>
+                </>
+              )}
+            </button>
+
             <button
               type="button"
               data-testid="plugins-byok-toggle"
@@ -573,7 +654,10 @@ export default function PluginsHubModal({
 
             <button
               type="button"
-              onClick={() => setShowManager((v) => !v)}
+              onClick={() => {
+                setShowManager((v) => !v);
+                setMobilePane('tool');
+              }}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                 showManager
                   ? 'border-sky-500 bg-sky-600 text-white'
@@ -582,15 +666,6 @@ export default function PluginsHubModal({
             >
               <Plug className="w-3.5 h-3.5" />
               <span>{isEn ? 'Manage Plugins' : 'إدارة الإضافات'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={isEn ? 'Close' : 'إغلاق'}
-              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800"
-            >
-              <X className="w-4 h-4" />
             </button>
           </div>
         </header>
@@ -702,7 +777,11 @@ export default function PluginsHubModal({
         {/* Body Layout: Sidebar + Main Workspace */}
         <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
           {/* Plugin List Sidebar */}
-          <aside className="w-full md:w-72 shrink-0 border-b md:border-b-0 md:border-e border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0b1120] overflow-y-auto sidebar-scroll p-3 space-y-4 max-h-56 md:max-h-none">
+          <aside
+            className={`${
+              mobilePane === 'list' ? 'block flex-1 md:flex-none' : 'hidden md:block'
+            } w-full md:w-72 shrink-0 md:border-e border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0b1120] overflow-y-auto sidebar-scroll p-3 space-y-4`}
+          >
             {PLUGIN_CATEGORIES.map((cat) => {
               const items = PLUGIN_DEFINITIONS.filter(
                 (p) => p.category === cat.id && (showManager || enabledPlugins[p.id] !== false)
@@ -726,6 +805,7 @@ export default function PluginsHubModal({
                           onClick={() => {
                             setShowManager(false);
                             setSelectedPlugin(plugin.id);
+                            setMobilePane('tool');
                           }}
                           className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-start text-xs transition-colors ${
                             isActive
@@ -765,7 +845,11 @@ export default function PluginsHubModal({
           </aside>
 
           {/* Active Plugin Panel */}
-          <main className="flex-1 min-w-0 min-h-0 overflow-y-auto sidebar-scroll p-4 sm:p-6 space-y-5">
+          <main
+            className={`${
+              mobilePane === 'tool' ? 'block' : 'hidden md:block'
+            } flex-1 min-w-0 min-h-0 overflow-y-auto sidebar-scroll p-4 sm:p-6 space-y-5`}
+          >
             {showManager ? (
               <div className="space-y-4">
                 <div>
@@ -1799,8 +1883,16 @@ export default function PluginsHubModal({
                       </div>
                     )}
 
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                      <span>
+                        {isEn
+                          ? `Showing ${Math.min(visibleCdnCount, filteredCdnPackages.length)} of ${filteredCdnPackages.length} curated packages (+ Unlimited Live npm)`
+                          : `عرض ${Math.min(visibleCdnCount, filteredCdnPackages.length)} من أصل ${filteredCdnPackages.length} حزمة جاهزة (+ سجل npm بلا حدود)`}
+                      </span>
+                    </div>
+
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      {filteredCdnPackages.map((pkg) => {
+                      {filteredCdnPackages.slice(0, visibleCdnCount).map((pkg) => {
                         const installed = installedCdnIds.has(pkg.id) || (pkg.npmName && installedCdnIds.has(pkg.npmName));
                         return (
                           <div
@@ -1867,54 +1959,90 @@ export default function PluginsHubModal({
                       })}
                     </div>
 
-                    {/* Live npm Registry Search Results */}
-                    {cdnQuery.trim().length >= 2 && (
-                      <div className="space-y-2.5 pt-3 border-t border-slate-200 dark:border-slate-800">
-                        <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-200">
-                          <span>{isEn ? 'Live npm Registry Results' : 'نتائج سجل npm المباشر'}</span>
-                          {npmLoading && <span className="text-[11px] font-normal text-sky-500">{isEn ? 'Searching npm...' : 'جارٍ البحث...'}</span>}
-                        </div>
-                        {npmResults.length > 0 ? (
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                            {npmResults.map((pkg) => {
-                              const installed = installedCdnIds.has(pkg.id) || installedCdnIds.has(pkg.npmName);
-                              return (
-                                <div
-                                  key={pkg.id}
-                                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-3 flex flex-col justify-between gap-2.5"
-                                >
-                                  <div className="space-y-1">
-                                    <div className="flex items-center justify-between gap-2">
-                                      <span dir="ltr" className="text-xs font-mono font-bold truncate">{pkg.npmName}</span>
-                                      <span className="font-mono text-[10px] text-slate-500 tabular-nums shrink-0">v{pkg.version}</span>
-                                    </div>
-                                    <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">
-                                      {pkg.descEn}
-                                    </p>
-                                  </div>
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="text-[10px] text-slate-400 truncate">{pkg.publisher}</span>
-                                    <button
-                                      type="button"
-                                      onClick={() => (installed ? handleUninstallCdn(pkg) : handleInjectCdn(pkg))}
-                                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap ${
-                                        installed
-                                          ? 'border border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10'
-                                          : 'bg-sky-600 hover:bg-sky-500 text-white'
-                                      }`}
-                                    >
-                                      {installed ? (isEn ? 'Uninstall' : 'إزالة') : isEn ? 'Install' : 'تثبيت'}
-                                    </button>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        ) : !npmLoading ? (
-                          <div className="text-xs text-slate-500">{isEn ? 'No matching npm packages found.' : 'لا توجد نتائج مطابقة في سجل npm.'}</div>
-                        ) : null}
+                    {filteredCdnPackages.length > visibleCdnCount && (
+                      <div className="flex items-center justify-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setVisibleCdnCount((n) => n + 80)}
+                          className="px-4 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold"
+                        >
+                          {isEn
+                            ? `Load 80 More Packages (${filteredCdnPackages.length - visibleCdnCount} remaining)`
+                            : `عرض 80 حزمة إضافية (متبقي ${filteredCdnPackages.length - visibleCdnCount})`}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setVisibleCdnCount(filteredCdnPackages.length)}
+                          className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium"
+                        >
+                          {isEn ? 'Show All' : 'عرض الكل'}
+                        </button>
                       </div>
                     )}
+
+                    {/* Unlimited Live npm Registry Browse & Search Results */}
+                    <div className="space-y-2.5 pt-3 border-t border-slate-200 dark:border-slate-800">
+                      <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
+                        <span>{isEn ? 'Live npm Registry (Unlimited Ecosystem)' : 'سجل npm العالمي المباشر (ملايين الحزم)'}</span>
+                        <button
+                          type="button"
+                          onClick={handleLoadMoreNpm}
+                          disabled={npmLoading}
+                          className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold disabled:opacity-50"
+                        >
+                          {npmLoading
+                            ? isEn
+                              ? 'Loading npm...'
+                              : 'جارٍ التحميل...'
+                            : npmResults.length > 0
+                              ? isEn
+                                ? 'Load More npm +'
+                                : 'تحميل المزيد من npm +'
+                              : isEn
+                                ? 'Browse Live npm'
+                                : 'تصفح npm مباشرة'}
+                        </button>
+                      </div>
+                      {npmResults.length > 0 ? (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                          {npmResults.map((pkg) => {
+                            const installed = installedCdnIds.has(pkg.id) || installedCdnIds.has(pkg.npmName);
+                            return (
+                              <div
+                                key={pkg.id}
+                                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-3 flex flex-col justify-between gap-2.5"
+                              >
+                                <div className="space-y-1">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span dir="ltr" className="text-xs font-mono font-bold truncate">{pkg.npmName}</span>
+                                    <span className="font-mono text-[10px] text-slate-500 tabular-nums shrink-0">v{pkg.version}</span>
+                                  </div>
+                                  <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">
+                                    {pkg.descEn}
+                                  </p>
+                                </div>
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[10px] text-slate-400 truncate">{pkg.publisher}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => (installed ? handleUninstallCdn(pkg) : handleInjectCdn(pkg))}
+                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap ${
+                                      installed
+                                        ? 'border border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10'
+                                        : 'bg-sky-600 hover:bg-sky-500 text-white'
+                                    }`}
+                                  >
+                                    {installed ? (isEn ? 'Uninstall' : 'إزالة') : isEn ? 'Install' : 'تثبيت'}
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : !npmLoading && cdnQuery.trim().length >= 2 ? (
+                        <div className="text-xs text-slate-500">{isEn ? 'No matching npm packages found.' : 'لا توجد نتائج مطابقة في سجل npm.'}</div>
+                      ) : null}
+                    </div>
                   </div>
                 )}
 

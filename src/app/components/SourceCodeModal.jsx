@@ -196,7 +196,7 @@ export default function SourceCodeModal({
   return (
     <div
       dir={dir}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/75"
+      className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-slate-950/75"
       role="dialog"
       aria-modal="true"
       aria-label={t('sourceModalTitle')}
@@ -204,11 +204,11 @@ export default function SourceCodeModal({
     >
       <div
         data-testid="source-code-modal"
-        className="w-full max-w-5xl h-[88vh] max-h-[820px] flex flex-col rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] shadow-2xl overflow-hidden"
+        className="w-full h-[100dvh] sm:h-[90vh] sm:max-w-5xl flex flex-col rounded-none sm:rounded-2xl border-0 sm:border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="shrink-0 flex items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#161f33]">
+        <div className="shrink-0 flex items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#161f33]">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
               <FileCode2 className="w-5 h-5" />
@@ -224,11 +224,13 @@ export default function SourceCodeModal({
           </div>
           <button
             type="button"
+            data-testid="source-close-btn"
             onClick={onClose}
             aria-label={t('closeAria')}
-            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-600 text-rose-500 hover:text-white text-xs font-bold transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
+            <span>{locale === 'en' ? 'Exit' : 'خروج'}</span>
           </button>
         </div>
 

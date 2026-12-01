@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   Blocks,
   Check,
@@ -14,6 +16,8 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  Maximize2,
+  Minimize2,
   Package,
   PackagePlus,
   Palette,
@@ -28,10 +32,18 @@ import {
   EDITOR_THEMES,
   MARKETPLACE_CATEGORIES,
   MARKETPLACE_EXTENSIONS,
+  browseOpenVsxRegistry,
+  loadCustomMarketplaceExtensions,
+  removeCustomMarketplaceExtension,
+  resetAllInstalledExtensions,
+  resolveExtensionAction,
+  saveCustomMarketplaceExtension,
+  searchOpenVsxRegistry,
 } from '../lib/marketplaceCatalog';
 import {
   CDN_CATALOG,
   CDN_CATEGORIES,
+  browseNpmEcosystem,
   buildCustomCdnPackage,
   detectInstalledCdnPackages,
   injectCdnPackageIntoFiles,
@@ -63,11 +75,14 @@ export default function MarketplaceModal({
   onOpenToolPlugin,
   onInjectCdnResult,
   onUninstallCdnPackage,
+  onResetAllInstalled,
 }) {
   const isEn = locale === 'en';
   const dir = isEn ? 'ltr' : 'rtl';
 
   const [modeTab, setModeTab] = useState(initialTab || 'extensions');
+  const [mobilePane, setMobilePane] = useState('list'); // 'list' | 'detail'
+  const [isFullscreen, setIsFullscreen] = useState(true);
   const [query, setQuery] = useState('');
   const [extCategory, setExtCategory] = useState('all');
   const [pkgCategory, setPkgCategory] = useState('all');
@@ -78,6 +93,12 @@ export default function MarketplaceModal({
   const [customPkgInput, setCustomPkgInput] = useState('');
   const [npmResults, setNpmResults] = useState([]);
   const [npmLoading, setNpmLoading] = useState(false);
+  const [npmOffset, setNpmOffset] = useState(0);
+  const [customExtensions, setCustomExtensions] = useState([]);
+  const [openVsxResults, setOpenVsxResults] = useState([]);
+  const [openVsxLoading, setOpenVsxLoading] = useState(false);
+  const [openVsxOffset, setOpenVsxOffset] = useState(0);
+  const [visibleCount, setVisibleCount] = useState(80);
   const [statusNotice, setStatusNotice] = useState('');
   const [copiedId, setCopiedId] = useState('');
 
@@ -128,6 +149,9 @@ export default function MarketplaceModal({
   useEffect(() => {
     if (!open) return;
     setModeTab(initialTab || 'extensions');
+    setMobilePane('list');
+    setIsFullscreen(true);
+    setCustomExtensions(loadCustomMarketplaceExtensions());
     const creds = loadUserAiCredentials();
     const map = loadAiKeysMap();
     const prov = creds.provider || loadActiveAiProvider();
@@ -135,6 +159,10 @@ export default function MarketplaceModal({
     setKeysMap(map);
     setKeyInput(map[prov] || creds.apiKey || '');
   }, [open, initialTab]);
+
+  useEffect(() => {
+    setVisibleCount(80);
+  }, [modeTab, query, extCategory, pkgCategory]);
 
   useEffect(() => {
     if (!open) return;
@@ -154,16 +182,46 @@ export default function MarketplaceModal({
     const q = query.trim();
     if (q.length < 2) {
       setNpmResults([]);
+      setNpmOffset(0);
       setNpmLoading(false);
       return;
     }
     let cancelled = false;
     setNpmLoading(true);
+    setNpmOffset(0);
     const timer = setTimeout(async () => {
-      const list = await searchNpmRegistry(q, 14);
+      const list = await searchNpmRegistry(q, 24, 0);
       if (!cancelled) {
         setNpmResults(list);
+        setNpmOffset(list.length);
         setNpmLoading(false);
+      }
+    }, 320);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [open, modeTab, query]);
+
+  // Live Open VSX registry search when inside extensions tab
+  useEffect(() => {
+    if (!open || modeTab !== 'extensions') return;
+    const q = query.trim();
+    if (q.length < 2) {
+      setOpenVsxResults([]);
+      setOpenVsxOffset(0);
+      setOpenVsxLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setOpenVsxLoading(true);
+    setOpenVsxOffset(0);
+    const timer = setTimeout(async () => {
+      const list = await searchOpenVsxRegistry(q, 24, 0);
+      if (!cancelled) {
+        setOpenVsxResults(list);
+        setOpenVsxOffset(list.length);
+        setOpenVsxLoading(false);
       }
     }, 350);
     return () => {
@@ -174,10 +232,17 @@ export default function MarketplaceModal({
 
   const installedCdnIds = useMemo(() => detectInstalledCdnPackages(files), [files]);
 
+  const allAvailableExtensions = useMemo(() => {
+    if (!customExtensions.length) return MARKETPLACE_EXTENSIONS;
+    const seen = new Set(MARKETPLACE_EXTENSIONS.map((e) => e.id));
+    const extras = customExtensions.filter((e) => e?.id && !seen.has(e.id));
+    return [...extras, ...MARKETPLACE_EXTENSIONS];
+  }, [customExtensions]);
+
   const filteredExtensions = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return MARKETPLACE_EXTENSIONS.filter((ext) => {
-      const isInst = installedExtensions[ext.id] !== false;
+    return allAvailableExtensions.filter((ext) => {
+      const isInst = installedExtensions[ext.id] !== false && (ext.isOpenVsx ? Boolean(installedExtensions[ext.id]) : true);
       if (modeTab === 'installed' && !isInst) return false;
       if (extCategory === 'installed' && !isInst) return false;
       if (extCategory !== 'all' && extCategory !== 'installed' && ext.category !== extCategory) {
@@ -192,7 +257,7 @@ export default function MarketplaceModal({
         ext.shortEn.toLowerCase().includes(q)
       );
     });
-  }, [query, extCategory, modeTab, installedExtensions]);
+  }, [allAvailableExtensions, query, extCategory, modeTab, installedExtensions]);
 
   const filteredCuratedPkgs = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -212,11 +277,12 @@ export default function MarketplaceModal({
   const activeExtension = useMemo(() => {
     return (
       filteredExtensions.find((e) => e.id === selectedExtId) ||
-      MARKETPLACE_EXTENSIONS.find((e) => e.id === selectedExtId) ||
+      openVsxResults.find((e) => e.id === selectedExtId) ||
+      allAvailableExtensions.find((e) => e.id === selectedExtId) ||
       filteredExtensions[0] ||
-      MARKETPLACE_EXTENSIONS[0]
+      allAvailableExtensions[0]
     );
-  }, [filteredExtensions, selectedExtId]);
+  }, [filteredExtensions, openVsxResults, allAvailableExtensions, selectedExtId]);
 
   const activePackage = useMemo(() => {
     if (selectedPkg) return selectedPkg;
@@ -262,8 +328,78 @@ export default function MarketplaceModal({
     showToast(isEn ? `Uninstalled ${pkg.name}` : `تمت إزالة ${pkg.name} من المشروع`);
   };
 
-  const installedExtCount = MARKETPLACE_EXTENSIONS.filter(
-    (e) => installedExtensions[e.id] !== false
+  const handleLoadMoreNpm = async () => {
+    setNpmLoading(true);
+    const q = query.trim();
+    const batch =
+      q.length >= 2
+        ? await searchNpmRegistry(q, 24, npmOffset)
+        : await browseNpmEcosystem(pkgCategory, npmOffset, 24);
+    setNpmResults((prev) => {
+      const seen = new Set(prev.map((x) => x.id));
+      return [...prev, ...batch.filter((x) => !seen.has(x.id))];
+    });
+    setNpmOffset((prev) => prev + batch.length);
+    setNpmLoading(false);
+  };
+
+  const handleLoadMoreOpenVsx = async () => {
+    setOpenVsxLoading(true);
+    const q = query.trim();
+    const batch =
+      q.length >= 2
+        ? await searchOpenVsxRegistry(q, 24, openVsxOffset)
+        : await browseOpenVsxRegistry(extCategory, openVsxOffset, 24);
+    setOpenVsxResults((prev) => {
+      const seen = new Set(prev.map((x) => x.id));
+      return [...prev, ...batch.filter((x) => !seen.has(x.id))];
+    });
+    setOpenVsxOffset((prev) => prev + batch.length);
+    setOpenVsxLoading(false);
+  };
+
+  const handleToggleExtItem = (ext) => {
+    const wasInstalled =
+      installedExtensions[ext.id] !== false &&
+      (ext.isOpenVsx ? Boolean(installedExtensions[ext.id]) : true);
+    if (ext?.isOpenVsx) {
+      if (wasInstalled) {
+        setCustomExtensions(removeCustomMarketplaceExtension(ext.id));
+      } else {
+        setCustomExtensions(saveCustomMarketplaceExtension(ext));
+      }
+    }
+    onToggleExtension?.(ext.id);
+    if (!wasInstalled) {
+      const resolved = resolveExtensionAction(ext);
+      showToast(
+        resolved.type === 'open-copilot'
+          ? isEn
+            ? `${ext.name} installed! Click "Open Copilot" below or the Copilot ✨ icon on the editor bar.`
+            : `تم تثبيت ${ext.name}! اضغط «فتح» بالأسفل أو أيقونة Copilot ✨ في شريط المحرر بالأعلى لاستخدامه فوراً.`
+          : isEn
+            ? `${ext.name} installed and activated in your IDE!`
+            : `تم تثبيت وتفعيل ${ext.name} داخل المحرر بنجاح!`
+      );
+    }
+  };
+
+  const handleUseInstalledExtension = (ext) => {
+    const resolved = resolveExtensionAction(ext);
+    if (resolved.type === 'theme') {
+      const isCurrentTheme = editorThemeId === resolved.themeId;
+      onSelectEditorTheme?.(isCurrentTheme ? 'default' : resolved.themeId);
+      return;
+    }
+    if (resolved.type === 'plugin') {
+      onOpenToolPlugin?.(resolved.pluginId);
+      return;
+    }
+    onRunExtensionAction?.(resolved.type, ext);
+  };
+
+  const installedExtCount = allAvailableExtensions.filter(
+    (e) => installedExtensions[e.id] !== false && (e.isOpenVsx ? Boolean(installedExtensions[e.id]) : true)
   ).length;
   const installedPkgCount = CDN_CATALOG.filter(
     (p) => installedCdnIds.has(p.id) || (p.npmName && installedCdnIds.has(p.npmName))
@@ -276,7 +412,9 @@ export default function MarketplaceModal({
   return (
     <div
       dir={dir}
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/75"
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 ${
+        isFullscreen ? 'p-0' : 'p-0 sm:p-4'
+      }`}
       role="dialog"
       aria-modal="true"
       aria-label={isEn ? 'VS Code Extensions & Packages Marketplace' : 'متجر الإضافات والحزم'}
@@ -285,11 +423,15 @@ export default function MarketplaceModal({
       <div
         data-testid="vscode-marketplace-modal"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-6xl h-[92vh] flex flex-col rounded-xl border border-[#d4d4d4] dark:border-[#2d2d30] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] shadow-2xl overflow-hidden"
+        className={`w-full flex flex-col bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] shadow-2xl overflow-hidden ${
+          isFullscreen
+            ? 'h-[100dvh] rounded-none border-0'
+            : 'h-[100dvh] sm:h-[92vh] sm:max-w-6xl sm:rounded-xl border-0 sm:border border-[#d4d4d4] dark:border-[#2d2d30]'
+        }`}
       >
-        {/* Top Marketplace Bar */}
-        <header className="shrink-0 px-4 py-3 border-b border-[#e5e5e5] dark:border-[#2b2b2b] bg-[#f3f3f3] dark:bg-[#252526] flex flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        {/* Top Marketplace Bar — Title + Pinned Exit Button Always on Top Row */}
+        <header className="shrink-0 px-3 sm:px-4 py-2.5 sm:py-3 border-b border-[#e5e5e5] dark:border-[#2b2b2b] bg-[#f3f3f3] dark:bg-[#252526] flex flex-col gap-2.5">
+          <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-lg bg-[#007acc] text-white flex items-center justify-center shrink-0">
                 <Blocks className="w-4 h-4" />
@@ -300,59 +442,74 @@ export default function MarketplaceModal({
                 </h2>
                 <p className="text-[11px] text-[#616161] dark:text-[#9d9d9d] truncate tabular-nums">
                   {isEn
-                    ? `${MARKETPLACE_EXTENSIONS.length} Extensions · ${CDN_CATALOG.length}+ Curated & Live npm Packages · 8 AI Providers`
-                    : `${MARKETPLACE_EXTENSIONS.length} إضافة محرر وسمات · ${CDN_CATALOG.length}+ مكتبة وحزم npm مباشرة · 8 أدوات AI`}
+                    ? `${allAvailableExtensions.length}+ Extensions + Unlimited Open VSX · ${CDN_CATALOG.length}+ Packages + Unlimited npm`
+                    : `${allAvailableExtensions.length}+ إضافة + Open VSX بلا حدود · ${CDN_CATALOG.length}+ حزمة + سجل npm بلا حدود`}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 flex-wrap shrink-0">
-              {[
-                {
-                  id: 'extensions',
-                  ar: `الإضافات (${MARKETPLACE_EXTENSIONS.length})`,
-                  en: `Extensions (${MARKETPLACE_EXTENSIONS.length})`,
-                },
-                {
-                  id: 'packages',
-                  ar: 'حزم npm و CDN',
-                  en: 'npm / CDN Packages',
-                },
-                {
-                  id: 'installed',
-                  ar: `المثبتة (${installedExtCount + installedPkgCount})`,
-                  en: `Installed (${installedExtCount + installedPkgCount})`,
-                },
-                {
-                  id: 'ai-keys',
-                  ar: `مفاتيح AI (${connectedProviderCount}/8)`,
-                  en: `AI Keys (${connectedProviderCount}/8)`,
-                },
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  data-testid={`marketplace-tab-${tab.id}`}
-                  onClick={() => setModeTab(tab.id)}
-                  className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
-                    modeTab === tab.id
-                      ? 'bg-[#007acc] text-white font-semibold'
-                      : 'bg-white dark:bg-[#2d2d30] text-[#444444] dark:text-[#cccccc] border border-[#dcdcdc] dark:border-[#3c3c3c] hover:border-[#007acc]'
-                  }`}
-                >
-                  {isEn ? tab.en : tab.ar}
-                </button>
-              ))}
-
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
+                onClick={() => setIsFullscreen((v) => !v)}
+                title={isFullscreen ? (isEn ? 'Windowed Mode' : 'تصغير النافذة') : isEn ? 'Fullscreen' : 'ملء الشاشة'}
+                className="hidden sm:inline-flex p-1.5 rounded-md text-[#616161] dark:text-[#cccccc] hover:bg-black/10 dark:hover:bg-white/10"
+              >
+                {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+              </button>
+              <button
+                type="button"
+                data-testid="marketplace-close-btn"
                 onClick={onClose}
-                aria-label={isEn ? 'Close' : 'إغلاق'}
-                className="p-1.5 rounded-md text-[#616161] dark:text-[#cccccc] hover:bg-black/10 dark:hover:bg-white/10"
+                aria-label={isEn ? 'Close Marketplace' : 'إغلاق المتجر'}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-600 text-rose-500 hover:text-white text-xs font-bold transition-colors shrink-0"
               >
                 <X className="w-4 h-4" />
+                <span>{isEn ? 'Exit' : 'خروج'}</span>
               </button>
             </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            {[
+              {
+                id: 'extensions',
+                ar: `الإضافات (${allAvailableExtensions.length}+)`,
+                en: `Extensions (${allAvailableExtensions.length}+)`,
+              },
+              {
+                id: 'packages',
+                ar: `حزم npm و CDN (${CDN_CATALOG.length}+)`,
+                en: `npm / CDN (${CDN_CATALOG.length}+)`,
+              },
+              {
+                id: 'installed',
+                ar: `المثبتة (${installedExtCount + installedPkgCount})`,
+                en: `Installed (${installedExtCount + installedPkgCount})`,
+              },
+              {
+                id: 'ai-keys',
+                ar: `مفاتيح AI (${connectedProviderCount}/8)`,
+                en: `AI Keys (${connectedProviderCount}/8)`,
+              },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                data-testid={`marketplace-tab-${tab.id}`}
+                onClick={() => {
+                  setModeTab(tab.id);
+                  setMobilePane('list');
+                }}
+                className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                  modeTab === tab.id
+                    ? 'bg-[#007acc] text-white font-semibold'
+                    : 'bg-white dark:bg-[#2d2d30] text-[#444444] dark:text-[#cccccc] border border-[#dcdcdc] dark:border-[#3c3c3c] hover:border-[#007acc]'
+                }`}
+              >
+                {isEn ? tab.en : tab.ar}
+              </button>
+            ))}
           </div>
 
           {/* Search & Quick Filter Row */}
@@ -565,10 +722,14 @@ export default function MarketplaceModal({
             </div>
           </div>
         ) : (
-          /* SPLIT-PANE VS CODE MARKETPLACE LAYOUT */
+          /* SPLIT-PANE VS CODE MARKETPLACE LAYOUT (Full-pane switcher on mobile) */
           <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
             {/* SIDEBAR (Right side in Arabic RTL): WRAPPED FILTERS + SMOOTH SCROLLABLE LIST + QUICK UP/DOWN BAR */}
-            <aside className="w-full md:w-[380px] lg:w-[420px] shrink-0 border-b md:border-b-0 md:border-e border-[#e5e5e5] dark:border-[#2b2b2b] bg-[#f8f8f8] dark:bg-[#252526] flex flex-col min-h-0 max-h-[42vh] md:max-h-none">
+            <aside
+              className={`${
+                mobilePane === 'list' ? 'flex flex-1 md:flex-none' : 'hidden md:flex'
+              } w-full md:w-[380px] lg:w-[420px] shrink-0 md:border-e border-[#e5e5e5] dark:border-[#2b2b2b] bg-[#f8f8f8] dark:bg-[#252526] flex-col min-h-0`}
+            >
               {/* Category Filter Strip */}
               <div className="shrink-0 p-2 border-b border-[#e5e5e5] dark:border-[#2b2b2b] flex flex-wrap items-center gap-1">
                 {(modeTab === 'packages' ? CDN_CATEGORIES : MARKETPLACE_CATEGORIES).map((cat) => {
@@ -600,9 +761,110 @@ export default function MarketplaceModal({
                 data-testid="marketplace-sidebar-list"
                 className="flex-1 min-h-0 overflow-y-auto sidebar-scroll divide-y divide-[#ececec] dark:divide-[#2e2e32]"
               >
-                {modeTab === 'packages' ? (
+                {modeTab === 'installed' ? (
+                  <div className="p-4 space-y-6">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+                      <div className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                        {isEn ? 'Manage & Uninstall Installed Extensions & Packages' : 'إدارة وإزالة الإضافات والحزم المثبتة في المشروع'}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onResetAllInstalled?.();
+                          showToast(isEn ? 'All extensions and packages reset to default' : 'تمت إعادة تعيين جميع الإضافات والحزم للوضع الافتراضي');
+                        }}
+                        className="px-3.5 py-1.5 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 text-xs font-bold hover:bg-amber-500/25 transition-colors whitespace-nowrap"
+                      >
+                        {isEn ? 'Reset All to Default' : 'إعادة ضبط كافة الإضافات للافتراضي'}
+                      </button>
+                    </div>
+                    {/* Installed Extensions Section */}
+                    <div className="space-y-2.5">
+                      <div className="text-[11px] font-bold text-[#007acc] uppercase tracking-wider">
+                        {isEn ? 'Extensions' : 'الإضافات'} ({installedExtCount})
+                      </div>
+                      {installedExtCount === 0 ? (
+                        <div className="p-4 text-center text-xs text-slate-500 rounded-lg border border-dashed border-slate-300 dark:border-slate-700">
+                          {isEn ? 'No extensions installed yet.' : 'لا توجد إضافات مثبتة حالياً.'}
+                        </div>
+                      ) : (
+                        allAvailableExtensions
+                          .filter((ext) => installedExtensions[ext.id] !== false && (ext.isOpenVsx ? Boolean(installedExtensions[ext.id]) : true))
+                          .map((ext) => (
+                            <div
+                              key={ext.id}
+                              className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1e1e1e] flex items-center justify-between gap-3 shadow-sm"
+                            >
+                              <div className="min-w-0 flex items-center gap-3">
+                                <div
+                                  className="w-9 h-9 rounded-lg text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-sm"
+                                  style={{ backgroundColor: ext.accentHex || '#007acc' }}
+                                >
+                                  {ext.monogram}
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="font-bold text-xs text-slate-900 dark:text-white truncate">{ext.name}</div>
+                                  <div className="text-[11px] text-slate-500 truncate">{isEn ? ext.shortEn : ext.shortAr}</div>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleToggleExtItem(ext);
+                                }}
+                                className="px-3 py-1.5 rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30 text-xs font-bold hover:bg-rose-500/25 whitespace-nowrap shrink-0 transition-colors"
+                              >
+                                {isEn ? 'Uninstall' : 'إزالة / إلغاء التثبيت'}
+                              </button>
+                            </div>
+                          ))
+                      )}
+                    </div>
+                    {/* Installed Packages Section */}
+                    <div className="space-y-2.5 pt-2">
+                      <div className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
+                        {isEn ? 'npm & CDN Packages' : 'حزم npm و CDN'} ({installedPkgCount})
+                      </div>
+                      {installedPkgCount === 0 ? (
+                        <div className="p-4 text-center text-xs text-slate-500 rounded-lg border border-dashed border-slate-300 dark:border-slate-700">
+                          {isEn ? 'No packages installed yet.' : 'لا توجد حزم مثبتة حالياً.'}
+                        </div>
+                      ) : (
+                        CDN_CATALOG
+                          .filter((pkg) => installedCdnIds.has(pkg.id) || (pkg.npmName && installedCdnIds.has(pkg.npmName)))
+                          .map((pkg) => (
+                            <div
+                              key={pkg.id}
+                              className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1e1e1e] flex items-center justify-between gap-3 shadow-sm"
+                            >
+                              <div className="min-w-0 flex items-center gap-3">
+                                <div className="w-9 h-9 rounded-lg bg-emerald-500/15 text-emerald-600 flex items-center justify-center font-mono font-bold text-xs shrink-0 shadow-sm">
+                                  pkg
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="font-bold text-xs text-slate-900 dark:text-white truncate font-mono">{pkg.name}</div>
+                                  <div className="text-[11px] text-slate-500 truncate">{isEn ? pkg.descEn : pkg.descAr}</div>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleRemovePkg(pkg);
+                                }}
+                                className="px-3 py-1.5 rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30 text-xs font-bold hover:bg-rose-500/25 whitespace-nowrap shrink-0 transition-colors"
+                              >
+                                {isEn ? 'Uninstall' : 'إزالة / إلغاء التثبيت'}
+                              </button>
+                            </div>
+                          ))
+                      )}
+                    </div>
+                  </div>
+                ) : modeTab === 'packages' ? (
                   <>
-                    {filteredCuratedPkgs.map((pkg) => {
+                    {filteredCuratedPkgs.slice(0, visibleCount).map((pkg) => {
                       const isSel = activePackage?.id === pkg.id;
                       const isInstalled =
                         installedCdnIds.has(pkg.id) ||
@@ -610,7 +872,10 @@ export default function MarketplaceModal({
                       return (
                         <div
                           key={pkg.id}
-                          onClick={() => setSelectedPkg(pkg)}
+                          onClick={() => {
+                            setSelectedPkg(pkg);
+                            setMobilePane('detail');
+                          }}
                           className={`px-3 py-2.5 flex items-start gap-2.5 cursor-pointer transition-colors ${
                             isSel
                               ? 'bg-[#094771]/12 dark:bg-[#094771]/45'
@@ -651,13 +916,49 @@ export default function MarketplaceModal({
                       );
                     })}
 
-                    {/* Live npm Registry Search Section */}
-                    {query.trim().length >= 2 && (
-                      <div className="px-3 py-2 bg-[#f0f0f0] dark:bg-[#1e1e1e] text-[10px] font-bold uppercase tracking-wider text-[#616161] dark:text-[#9d9d9d] flex items-center justify-between">
-                        <span>{isEn ? 'Live npm Registry' : 'نتائج سجل npm المباشر'}</span>
-                        {npmLoading && <span className="text-[#007acc]">{isEn ? 'Searching...' : 'جارٍ البحث...'}</span>}
+                    {filteredCuratedPkgs.length > visibleCount && (
+                      <div className="p-2.5 flex items-center justify-center gap-2 bg-[#f3f3f3] dark:bg-[#1f1f23]">
+                        <button
+                          type="button"
+                          onClick={() => setVisibleCount((n) => n + 100)}
+                          className="px-3 py-1 rounded bg-[#007acc] hover:bg-[#1f8ad2] text-white text-[11px] font-semibold"
+                        >
+                          {isEn
+                            ? `Show 100 More (${filteredCuratedPkgs.length - visibleCount} left)`
+                            : `عرض 100 حزمة إضافية (متبقي ${filteredCuratedPkgs.length - visibleCount})`}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setVisibleCount(filteredCuratedPkgs.length)}
+                          className="px-2.5 py-1 rounded border border-[#cecece] dark:border-[#3c3c3c] text-[11px]"
+                        >
+                          {isEn ? 'Show All' : 'عرض الكل'}
+                        </button>
                       </div>
                     )}
+
+                    {/* Unlimited Live npm Registry Section */}
+                    <div className="px-3 py-2 bg-[#f0f0f0] dark:bg-[#1e1e1e] text-[10px] font-bold uppercase tracking-wider text-[#616161] dark:text-[#9d9d9d] flex items-center justify-between gap-2">
+                      <span>{isEn ? 'Live npm Registry (Unlimited)' : 'سجل npm العالمي المباشر (غير محدود)'}</span>
+                      <button
+                        type="button"
+                        onClick={handleLoadMoreNpm}
+                        disabled={npmLoading}
+                        className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-semibold disabled:opacity-50"
+                      >
+                        {npmLoading
+                          ? isEn
+                            ? 'Loading...'
+                            : 'جاري التحميل...'
+                          : npmResults.length > 0
+                            ? isEn
+                              ? 'Load More npm +'
+                              : 'تحميل المزيد من npm +'
+                            : isEn
+                              ? 'Browse Live npm'
+                              : 'تصفح npm مباشرة'}
+                      </button>
+                    </div>
 
                     {npmResults.map((pkg) => {
                       const isSel = activePackage?.id === pkg.id;
@@ -666,7 +967,10 @@ export default function MarketplaceModal({
                       return (
                         <div
                           key={pkg.id}
-                          onClick={() => setSelectedPkg(pkg)}
+                          onClick={() => {
+                            setSelectedPkg(pkg);
+                            setMobilePane('detail');
+                          }}
                           className={`px-3 py-2.5 flex items-start gap-2.5 cursor-pointer transition-colors ${
                             isSel
                               ? 'bg-[#094771]/12 dark:bg-[#094771]/45'
@@ -707,86 +1011,207 @@ export default function MarketplaceModal({
                       );
                     })}
                   </>
-                ) : filteredExtensions.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-[#858585]">
-                    {isEn ? 'No matching extensions found.' : 'لا توجد إضافات مطابقة للبحث.'}
-                  </div>
                 ) : (
-                  filteredExtensions.map((ext) => {
-                    const isSel = activeExtension?.id === ext.id;
-                    const isInst = installedExtensions[ext.id] !== false;
-                    const isCurrentTheme = ext.themeId && editorThemeId === ext.themeId;
-                    return (
-                      <div
-                        key={ext.id}
-                        data-testid={`marketplace-ext-row-${ext.id}`}
-                        onClick={() => setSelectedExtId(ext.id)}
-                        className={`px-3 py-2.5 flex items-start gap-2.5 cursor-pointer transition-colors ${
-                          isSel
-                            ? 'bg-[#094771]/12 dark:bg-[#094771]/45'
-                            : 'hover:bg-black/5 dark:hover:bg-white/5'
-                        }`}
-                      >
-                        <div
-                          className="w-9 h-9 rounded-md text-white flex items-center justify-center shrink-0 font-mono text-xs font-bold shadow-sm"
-                          style={{ backgroundColor: ext.accentHex || '#007acc' }}
-                        >
-                          {ext.monogram}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-[#1e1e1e] dark:text-white truncate">
-                              {ext.name}
-                            </span>
-                            {ext.themeId ? (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (!isInst) onToggleExtension?.(ext.id);
-                                  onSelectEditorTheme?.(isCurrentTheme ? 'default' : ext.themeId);
-                                }}
-                                className={`px-2 py-0.5 rounded text-[10px] font-semibold whitespace-nowrap shrink-0 ${
-                                  isCurrentTheme
-                                    ? 'bg-emerald-600 text-white'
-                                    : 'bg-[#007acc] hover:bg-[#1f8ad2] text-white'
-                                }`}
-                              >
-                                {isCurrentTheme
-                                  ? isEn
-                                    ? 'Active'
-                                    : 'مفعّلة'
-                                  : isEn
-                                    ? 'Apply'
-                                    : 'تطبيق'}
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onToggleExtension?.(ext.id);
-                                }}
-                                className={`px-2 py-0.5 rounded text-[10px] font-semibold whitespace-nowrap shrink-0 ${
-                                  isInst
-                                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
-                                    : 'bg-[#007acc] hover:bg-[#1f8ad2] text-white'
-                                }`}
-                              >
-                                {isInst ? (isEn ? 'Installed' : 'مُثبّتة') : isEn ? 'Install' : 'تثبيت'}
-                              </button>
-                            )}
-                          </div>
-                          <p className="text-[11px] text-[#616161] dark:text-[#9d9d9d] truncate mt-0.5">
-                            {isEn ? ext.shortEn : ext.shortAr}
-                          </p>
-                          <div className="text-[10px] text-[#858585] font-mono tabular-nums mt-1 truncate">
-                            {ext.publisher} · v{ext.version} · {ext.installs} · ★ {ext.rating}
-                          </div>
-                        </div>
+                  <>
+                    {filteredExtensions.length === 0 && openVsxResults.length === 0 ? (
+                      <div className="p-6 text-center text-xs text-[#858585]">
+                        {isEn ? 'No matching extensions found.' : 'لا توجد إضافات مطابقة للبحث.'}
                       </div>
-                    );
-                  })
+                    ) : (
+                      filteredExtensions.slice(0, visibleCount).map((ext) => {
+                        const isSel = activeExtension?.id === ext.id;
+                        const isInst =
+                          installedExtensions[ext.id] !== false &&
+                          (ext.isOpenVsx ? Boolean(installedExtensions[ext.id]) : true);
+                        const isCurrentTheme = ext.themeId && editorThemeId === ext.themeId;
+                        return (
+                          <div
+                            key={ext.id}
+                            data-testid={`marketplace-ext-row-${ext.id}`}
+                            onClick={() => {
+                              setSelectedExtId(ext.id);
+                              setMobilePane('detail');
+                            }}
+                            className={`px-3 py-2.5 flex items-start gap-2.5 cursor-pointer transition-colors ${
+                              isSel
+                                ? 'bg-[#094771]/12 dark:bg-[#094771]/45'
+                                : 'hover:bg-black/5 dark:hover:bg-white/5'
+                            }`}
+                          >
+                            <div
+                              className="w-9 h-9 rounded-md text-white flex items-center justify-center shrink-0 font-mono text-xs font-bold shadow-sm"
+                              style={{ backgroundColor: ext.accentHex || '#007acc' }}
+                            >
+                              {ext.monogram}
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-[#1e1e1e] dark:text-white truncate">
+                                  {ext.name}
+                                </span>
+                                {ext.themeId ? (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (!isInst) handleToggleExtItem(ext);
+                                      onSelectEditorTheme?.(isCurrentTheme ? 'default' : ext.themeId);
+                                    }}
+                                    className={`px-2 py-0.5 rounded text-[10px] font-semibold whitespace-nowrap shrink-0 ${
+                                      isCurrentTheme
+                                        ? 'bg-emerald-600 text-white'
+                                        : 'bg-[#007acc] hover:bg-[#1f8ad2] text-white'
+                                    }`}
+                                  >
+                                    {isCurrentTheme
+                                      ? isEn
+                                        ? 'Active'
+                                        : 'مفعّلة'
+                                      : isEn
+                                        ? 'Apply'
+                                        : 'تطبيق'}
+                                  </button>
+                                ) : (
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    {isInst && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleUseInstalledExtension(ext);
+                                        }}
+                                        className="px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap bg-violet-600 hover:bg-violet-500 text-white"
+                                      >
+                                        {isEn ? 'Open' : 'فتح'}
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleToggleExtItem(ext);
+                                      }}
+                                      className={`px-2 py-0.5 rounded text-[10px] font-semibold whitespace-nowrap ${
+                                        isInst
+                                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                                          : 'bg-[#007acc] hover:bg-[#1f8ad2] text-white'
+                                      }`}
+                                    >
+                                      {isInst ? (isEn ? 'Installed' : 'مُثبّتة') : isEn ? 'Install' : 'تثبيت'}
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-[#616161] dark:text-[#9d9d9d] truncate mt-0.5">
+                                {isEn ? ext.shortEn : ext.shortAr}
+                              </p>
+                              <div className="text-[10px] text-[#858585] font-mono tabular-nums mt-1 truncate">
+                                {ext.publisher} · v{ext.version} · {ext.installs} · ★ {ext.rating}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+
+                    {filteredExtensions.length > visibleCount && (
+                      <div className="p-2.5 flex items-center justify-center gap-2 bg-[#f3f3f3] dark:bg-[#1f1f23]">
+                        <button
+                          type="button"
+                          onClick={() => setVisibleCount((n) => n + 100)}
+                          className="px-3 py-1 rounded bg-[#007acc] hover:bg-[#1f8ad2] text-white text-[11px] font-semibold"
+                        >
+                          {isEn
+                            ? `Show 100 More (${filteredExtensions.length - visibleCount} left)`
+                            : `عرض 100 إضافة إضافية (متبقي ${filteredExtensions.length - visibleCount})`}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setVisibleCount(filteredExtensions.length)}
+                          className="px-2.5 py-1 rounded border border-[#cecece] dark:border-[#3c3c3c] text-[11px]"
+                        >
+                          {isEn ? 'Show All' : 'عرض الكل'}
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Unlimited Live Open VSX Extensions Registry */}
+                    {modeTab === 'extensions' && (
+                      <>
+                        <div className="px-3 py-2 bg-[#f0f0f0] dark:bg-[#1e1e1e] text-[10px] font-bold uppercase tracking-wider text-[#616161] dark:text-[#9d9d9d] flex items-center justify-between gap-2">
+                          <span>{isEn ? 'Open VSX Live Registry (Unlimited)' : 'سجل Open VSX العالمي (غير محدود)'}</span>
+                          <button
+                            type="button"
+                            onClick={handleLoadMoreOpenVsx}
+                            disabled={openVsxLoading}
+                            className="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-semibold disabled:opacity-50"
+                          >
+                            {openVsxLoading
+                              ? isEn
+                                ? 'Loading...'
+                                : 'جاري التحميل...'
+                              : openVsxResults.length > 0
+                                ? isEn
+                                  ? 'Load More Open VSX +'
+                                  : 'تحميل المزيد Open VSX +'
+                                : isEn
+                                  ? 'Browse Open VSX'
+                                  : 'تصفح Open VSX'}
+                          </button>
+                        </div>
+
+                        {openVsxResults.map((ext) => {
+                          const isSel = activeExtension?.id === ext.id;
+                          const isInst = Boolean(installedExtensions[ext.id]);
+                          return (
+                            <div
+                              key={ext.id}
+                              onClick={() => {
+                                setSelectedExtId(ext.id);
+                                setMobilePane('detail');
+                              }}
+                              className={`px-3 py-2.5 flex items-start gap-2.5 cursor-pointer transition-colors ${
+                                isSel
+                                  ? 'bg-[#094771]/12 dark:bg-[#094771]/45'
+                                  : 'hover:bg-black/5 dark:hover:bg-white/5'
+                              }`}
+                            >
+                              <div className="w-9 h-9 rounded-md bg-sky-600 text-white flex items-center justify-center shrink-0 font-mono text-[10px] font-bold shadow-sm">
+                                {ext.monogram}
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-xs font-bold text-[#1e1e1e] dark:text-white truncate">
+                                    {ext.name}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleToggleExtItem(ext);
+                                    }}
+                                    className={`px-2 py-0.5 rounded text-[10px] font-semibold whitespace-nowrap shrink-0 ${
+                                      isInst
+                                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                                        : 'bg-[#007acc] hover:bg-[#1f8ad2] text-white'
+                                    }`}
+                                  >
+                                    {isInst ? (isEn ? 'Installed' : 'مُثبّتة') : isEn ? 'Install' : 'تثبيت'}
+                                  </button>
+                                </div>
+                                <p className="text-[11px] text-[#616161] dark:text-[#9d9d9d] truncate mt-0.5">
+                                  {ext.shortEn}
+                                </p>
+                                <div className="text-[10px] text-[#858585] font-mono tabular-nums mt-1 truncate">
+                                  Open VSX · {ext.publisher} · v{ext.version} · {ext.installs}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </>
+                    )}
+                  </>
                 )}
               </div>
 
@@ -795,11 +1220,11 @@ export default function MarketplaceModal({
                 <span className="font-mono tabular-nums text-[#616161] dark:text-[#9d9d9d]">
                   {modeTab === 'packages'
                     ? isEn
-                      ? `${filteredCuratedPkgs.length + npmResults.length} pkgs`
-                      : `${filteredCuratedPkgs.length + npmResults.length} حزمة`
+                      ? `${filteredCuratedPkgs.length + npmResults.length}+ pkgs (∞ npm)`
+                      : `${filteredCuratedPkgs.length + npmResults.length}+ حزمة (∞ npm)`
                     : isEn
-                      ? `${filteredExtensions.length} extensions`
-                      : `${filteredExtensions.length} إضافة`}
+                      ? `${filteredExtensions.length + openVsxResults.length}+ exts (∞ Open VSX)`
+                      : `${filteredExtensions.length + openVsxResults.length}+ إضافة (∞ Open VSX)`}
                 </span>
                 <div className="flex items-center gap-1">
                   <button
@@ -847,7 +1272,30 @@ export default function MarketplaceModal({
             </aside>
 
             {/* RIGHT DETAIL PANE */}
-            <main className="flex-1 min-w-0 min-h-0 overflow-y-auto sidebar-scroll p-5 sm:p-7 bg-white dark:bg-[#1e1e1e]">
+            <main
+              className={`${
+                mobilePane === 'detail' ? 'block' : 'hidden md:block'
+              } flex-1 min-w-0 min-h-0 overflow-y-auto sidebar-scroll p-4 sm:p-7 bg-white dark:bg-[#1e1e1e]`}
+            >
+              <div className="md:hidden mb-4 pb-3 border-b border-[#e5e5e5] dark:border-[#2b2b2b] flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  data-testid="marketplace-mobile-back-btn"
+                  onClick={() => setMobilePane('list')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#007acc]/15 text-[#007acc] dark:text-sky-400 text-xs font-bold"
+                >
+                  {isEn ? <ArrowLeft className="w-3.5 h-3.5" /> : <ArrowRight className="w-3.5 h-3.5" />}
+                  <span>{isEn ? 'Back to List' : 'رجوع للقائمة'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/15 text-rose-500 text-xs font-bold"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Exit' : 'خروج'}</span>
+                </button>
+              </div>
               {modeTab === 'packages' && activePackage ? (
                 <div className="max-w-3xl space-y-6">
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-[#e5e5e5] dark:border-[#2b2b2b]">
@@ -989,7 +1437,9 @@ export default function MarketplaceModal({
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                       {(() => {
-                        const isInst = installedExtensions[activeExtension.id] !== false;
+                        const isInst =
+                          installedExtensions[activeExtension.id] !== false &&
+                          (activeExtension.isOpenVsx ? Boolean(installedExtensions[activeExtension.id]) : true);
                         const isCurrentTheme =
                           activeExtension.themeId && editorThemeId === activeExtension.themeId;
 
@@ -999,7 +1449,7 @@ export default function MarketplaceModal({
                               <button
                                 type="button"
                                 onClick={() => {
-                                  if (!isInst) onToggleExtension?.(activeExtension.id);
+                                  if (!isInst) handleToggleExtItem(activeExtension);
                                   onSelectEditorTheme?.(
                                     isCurrentTheme ? 'default' : activeExtension.themeId
                                   );
@@ -1035,8 +1485,9 @@ export default function MarketplaceModal({
                             {activeExtension.toolPluginId && (
                               <button
                                 type="button"
+                                data-testid="marketplace-use-ext-btn"
                                 onClick={() => {
-                                  if (!isInst) onToggleExtension?.(activeExtension.id);
+                                  if (!isInst) handleToggleExtItem(activeExtension);
                                   onOpenToolPlugin?.(activeExtension.toolPluginId);
                                 }}
                                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#007acc] hover:bg-[#1f8ad2] text-white text-xs font-semibold whitespace-nowrap"
@@ -1046,23 +1497,48 @@ export default function MarketplaceModal({
                               </button>
                             )}
 
-                            {activeExtension.actionType && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (!isInst) onToggleExtension?.(activeExtension.id);
-                                  onRunExtensionAction?.(activeExtension.actionType, activeExtension);
-                                }}
-                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#007acc] hover:bg-[#1f8ad2] text-white text-xs font-semibold whitespace-nowrap"
-                              >
-                                <Play className="w-3.5 h-3.5" />
-                                <span>{isEn ? 'Run Extension Action' : 'تشغيل وظيفة الإضافة'}</span>
-                              </button>
-                            )}
+                            {!activeExtension.toolPluginId && !activeExtension.themeId && (() => {
+                              const resolved = resolveExtensionAction(activeExtension);
+                              const actionLabel =
+                                resolved.type === 'open-copilot'
+                                  ? isEn
+                                    ? 'Open Copilot Assistant'
+                                    : 'فتح مساعد Copilot الآن'
+                                  : resolved.type === 'format'
+                                    ? isEn
+                                      ? 'Run Formatter Now'
+                                      : 'تنسيق الكود الآن'
+                                    : resolved.type === 'open-review'
+                                      ? isEn
+                                        ? 'Run Code Check'
+                                        : 'فحص الأكواد الآن'
+                                      : resolved.type === 'open-preview'
+                                        ? isEn
+                                          ? 'Open Live Preview'
+                                          : 'فتح المعاينة الحية'
+                                        : isEn
+                                          ? 'Use in Editor'
+                                          : 'استخدام في المحرر';
+                              return (
+                                <button
+                                  type="button"
+                                  data-testid="marketplace-use-ext-btn"
+                                  onClick={() => {
+                                    if (!isInst) handleToggleExtItem(activeExtension);
+                                    onRunExtensionAction?.(resolved.type, activeExtension);
+                                  }}
+                                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold whitespace-nowrap shadow-sm"
+                                >
+                                  <Play className="w-3.5 h-3.5" />
+                                  <span>{actionLabel}</span>
+                                </button>
+                              );
+                            })()}
 
                             <button
                               type="button"
-                              onClick={() => onToggleExtension?.(activeExtension.id)}
+                              data-testid="marketplace-install-ext-btn"
+                              onClick={() => handleToggleExtItem(activeExtension)}
                               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold whitespace-nowrap border ${
                                 isInst
                                   ? 'border-rose-500/35 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10'

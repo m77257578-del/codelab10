@@ -142,6 +142,66 @@ export function rgbToHsl(r, g, b) {
   };
 }
 
+export function rgbToHsv(r, g, b) {
+  const rn = clamp(r, 0, 255) / 255;
+  const gn = clamp(g, 0, 255) / 255;
+  const bn = clamp(b, 0, 255) / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const d = max - min;
+  let h = 0;
+  if (d !== 0) {
+    if (max === rn) h = ((gn - bn) / d) % 6;
+    else if (max === gn) h = (bn - rn) / d + 2;
+    else h = (rn - gn) / d + 4;
+    h = Math.round(h * 60);
+    if (h < 0) h += 360;
+  }
+  const s = max === 0 ? 0 : Math.round((d / max) * 100);
+  const v = Math.round(max * 100);
+  return { h, s, v };
+}
+
+export function hsvToRgb(h, s, v) {
+  const hn = ((Number(h) || 0) % 360 + 360) % 360;
+  const sn = clamp(Number(s) || 0, 0, 100) / 100;
+  const vn = clamp(Number(v) || 0, 0, 100) / 100;
+  const c = vn * sn;
+  const x = c * (1 - Math.abs(((hn / 60) % 2) - 1));
+  const m = vn - c;
+  let rp = 0;
+  let gp = 0;
+  let bp = 0;
+  if (hn < 60) [rp, gp, bp] = [c, x, 0];
+  else if (hn < 120) [rp, gp, bp] = [x, c, 0];
+  else if (hn < 180) [rp, gp, bp] = [0, c, x];
+  else if (hn < 240) [rp, gp, bp] = [0, x, c];
+  else if (hn < 300) [rp, gp, bp] = [x, 0, c];
+  else [rp, gp, bp] = [c, 0, x];
+  return {
+    r: Math.round((rp + m) * 255),
+    g: Math.round((gp + m) * 255),
+    b: Math.round((bp + m) * 255),
+  };
+}
+
+export function hsvToHex(h, s, v) {
+  const { r, g, b } = hsvToRgb(h, s, v);
+  return rgbToHex(r, g, b);
+}
+
+export function hexToHsv(hex) {
+  const rgba = hexToRgba(hex) || { r: 0, g: 0, b: 0, a: 1 };
+  return rgbToHsv(rgba.r, rgba.g, rgba.b);
+}
+
+export function getContrastTextColor(hex, alpha = 1) {
+  if (Number(alpha) < 0.45) return '#e5e7eb';
+  const rgba = hexToRgba(hex) || { r: 0, g: 0, b: 0 };
+  const luminance = (0.299 * rgba.r + 0.587 * rgba.g + 0.114 * rgba.b) / 255;
+  return luminance > 0.56 ? '#111827' : '#f9fafb';
+}
+
 export function parseColorToken(raw = '') {
   const text = String(raw || '').trim();
   if (!text) return null;
@@ -272,17 +332,16 @@ class ColorSwatchWidget extends WidgetType {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'cm-color-swatch';
-    btn.title = `${this.rawText} — اضغط لتعديل اللون`;
+    btn.title = `${this.rawText} — Click to pick color`;
     btn.setAttribute('aria-label', `Color picker for ${this.rawText}`);
     btn.style.display = 'inline-block';
-    btn.style.width = '11px';
-    btn.style.height = '11px';
+    btn.style.width = '10px';
+    btn.style.height = '10px';
     btn.style.marginRight = '4px';
     btn.style.marginLeft = '1px';
     btn.style.verticalAlign = 'middle';
-    btn.style.borderRadius = '2px';
-    btn.style.border = '1px solid rgba(148, 163, 184, 0.85)';
-    btn.style.boxShadow = '0 0 0 1px rgba(15, 23, 42, 0.35)';
+    btn.style.borderRadius = '1px';
+    btn.style.border = '1px solid rgba(156, 163, 175, 0.72)';
     btn.style.backgroundColor = this.cssValue;
     btn.style.cursor = 'pointer';
     btn.style.padding = '0';

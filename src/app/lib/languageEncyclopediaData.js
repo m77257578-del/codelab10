@@ -787,7 +787,7 @@ export const FAMILY_DEEP_DATA = {
 
   markup: {
     ar: makeProfile({
-      creator: 'Tim Berners-Lee (W3C / WHATWG Living Standard) وأطر المكونات الحديثة',
+      creator: 'Tim Berners-Lee (W3C / WHATWG Living Standard) ومكتبات المكونات الحديثة',
       year: '1993 (HTML5 في 2014، وتطور Vue/Svelte/Astro)',
       typing: 'بنية شجرية إعلانية (DOM Tree & Attributes / Component Props)',
       memory: 'يُدار عبر شجرة DOM في المتصفح (احذر إزالة العقد دون تنظيف المستمعين)',
@@ -799,7 +799,7 @@ export const FAMILY_DEEP_DATA = {
       packageManager: 'npm / CDN ESM',
       configFiles: 'index.html, manifest.webmanifest, robots.txt, sitemap.xml',
       encoding: '<meta charset="UTF-8"> في أول سطور <head>',
-      overview: 'أساس كل واجهة ويب؛ يجمع بين الوسوم الدلالية لمحركات البحث وقارئات الشاشة، النماذج المدمجة للتحقق، وأطر القوالب الحديثة مثل Vue وSvelte وAstro وHTMX.',
+      overview: 'أساس كل واجهة ويب؛ يجمع بين الوسوم الدلالية لمحركات البحث وقارئات الشاشة، النماذج المدمجة للتحقق، ومكتبات القوالب الحديثة مثل Vue وSvelte وAstro وHTMX.',
       useCases: [
         'بناء صفحات ويب دلالية متوافقة مع SEO والوصولية ARIA',
         'تصميم نماذج إدخال تفاعلية بالتحقق الأصلي بدون JavaScript إضافي',
@@ -830,7 +830,7 @@ export const FAMILY_DEEP_DATA = {
       ],
       functionsAndOop: [
         'مكونات الويب القياسية Web Components (`customElements.define`) و Shadow DOM لعزل التنسيق.',
-        'في أطر القوالب: ربط الحالات `{{ expr }}`، التوجيهات `@click`, `v-if`, `{#each}`, و Slots لتمرير المحتوى.',
+        'في مكتبات القوالب: ربط الحالات `{{ expr }}`، التوجيهات `@click`, `v-if`, `{#each}`, و Slots لتمرير المحتوى.',
       ],
       errorAndConcurrency: [
         'نسيان `<!DOCTYPE html>` يُدخل المتصفح في Quirks Mode فيتغير حساب أبعاد CSS!',
@@ -1252,7 +1252,7 @@ function buildExtendedFamilyProfile(family, isEn) {
       stdlibCategories: [{ category: 'mbstring, Arrays & PDO', items: [{ name: 'mb_strlen / array_map / array_filter / json_encode', desc: t('معالجة النصوص العربية بدقة وتحويل JSON.', 'Multibyte UTF-8 text and JSON handling.'), example: 'json_encode($data, JSON_UNESCAPED_UNICODE)' }] }],
       functions: [{ name: 'echo / var_dump / print_r', signature: 'echo "Hello\\n";', desc: t('طباعة المخرجات وفحص بنية المصفوفات.', 'Output text and inspect structures.'), example: 'var_dump($items);' }],
       invocation: { importSyntax: '<?php\nrequire_once __DIR__ . "/vendor/autoload.php";\nuse App\\Models\\User;', callSyntax: '$total = calcTotal($items, tax: 0.14);', runSyntax: 'php -S localhost:8000   # أو php main.php', notes: t('فعّل `declare(strict_types=1);` في أول سطر لكل ملف جديد لضمان أمان الأنواع.', 'Put `declare(strict_types=1);` at the top of new PHP files.') },
-      libraries: [{ name: 'Laravel & Symfony', role: t('أطر الويب الكاملة الحديثة', 'Full-stack web frameworks') }, { name: 'PHPUnit / Pest & PHPStan', role: t('الاختبارات والتحليل الساكن', 'Testing & static analysis') }],
+      libraries: [{ name: 'Laravel & Symfony', role: t('حزم بناء مواقع الويب الكاملة الحديثة', 'Full-stack web frameworks') }, { name: 'PHPUnit / Pest & PHPStan', role: t('الاختبارات والتحليل الساكن', 'Testing & static analysis') }],
       quirksAndGotchas: [
         { title: t('النص "0" يُعتبر False في PHP!', 'String "0" is falsy!'), detail: t('إذا فحصت `if ($input)` وكان المستخدم قد أدخل `"0"` فسيُرفض! افحص `!== ""` أو `!== null`.', '`if ("0")` evaluates to false in PHP!'), wrongExample: 'if ($str) { ... }', rightExample: 'if ($str !== null && $str !== "") { ... }' },
         { title: t('strlen("مرحبا") يرجع 10 وليس 5!', 'strlen counts bytes, not UTF-8 characters'), detail: t('استعمل `mb_strlen` و `mb_substr` دائماً مع اللغة العربية.', 'Always use `mb_*` functions for non-ASCII text.'), wrongExample: 'strlen("أحمد")', rightExample: 'mb_strlen("أحمد", "UTF-8")' },

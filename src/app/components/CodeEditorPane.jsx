@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import CodeMinimap from './CodeMinimap';
+import VsCodeColorPicker from './VsCodeColorPicker';
 import { getMobileBarConfig } from '../lib/completions';
 import CodeMirror from '@uiw/react-codemirror';
 import { EditorState, RangeSetBuilder } from '@codemirror/state';
@@ -123,7 +124,7 @@ import {
   parseColorToken,
 } from '../lib/colorDecorator';
 import { lookupContextualFlashcard } from '../lib/flashcardsEngine';
-import { EDITOR_THEMES } from '../lib/marketplaceCatalog';
+import { EDITOR_THEMES, isAiExtensionInstalled } from '../lib/marketplaceCatalog';
 import { useI18n } from '../lib/LocaleContext';
 
 function getLangExtension(lang, autoCloseTags = true) {
@@ -529,11 +530,25 @@ function createIndentGuides(tabSize = 2) {
         const line = view.state.doc.lineAt(pos);
         if (!seenLines.has(line.number)) {
           seenLines.add(line.number);
-          const match = line.text.match(/^[ ]+/);
+          const match = line.text.match(/^[ \t]+/);
           if (match) {
-            const len = match[0].length;
-            for (let i = 0; i + step <= len; i += step) {
-              builder.add(line.from + i, line.from + i + step, guideMark);
+            const prefix = match[0];
+            let col = 0;
+            let spanStart = -1;
+            for (let i = 0; i < prefix.length; i++) {
+              if (prefix[i] === '\t') {
+                builder.add(line.from + i, line.from + i + 1, guideMark);
+                col = 0;
+                spanStart = -1;
+              } else {
+                if (col === 0) spanStart = i;
+                col++;
+                if (col === step && spanStart >= 0) {
+                  builder.add(line.from + spanStart, line.from + i + 1, guideMark);
+                  col = 0;
+                  spanStart = -1;
+                }
+              }
             }
           }
         }
@@ -1061,6 +1076,33 @@ function getMarketplaceSnippetCompletions(lang, installedExtensions = {}) {
     }
   }
 
+  if (isAiExtensionInstalled(installedExtensions)) {
+    const aiSnippets = [];
+    if (['js', 'jsx', 'ts', 'tsx', 'nextjs'].includes(l)) {
+      aiSnippets.push(
+        ['copilot-api', 'GitHub Copilot ✨ Async API Helper', 'async function fetchData(url) {\n\tconst res = await fetch(url);\n\tif (!res.ok) throw new Error("Request failed");\n\treturn res.json();\n}'],
+        ['copilot-component', 'GitHub Copilot ✨ Interactive UI Component', 'export function CopilotCard({ title = "Title" }) {\n\tconst [active, setActive] = useState(true);\n\treturn (\n\t\t<div className="p-4 rounded-xl border">\n\t\t\t<h3>{title}</h3>\n\t\t\t<button onClick={() => setActive(!active)}>{active ? "On" : "Off"}</button>\n\t\t</div>\n\t);\n}'],
+        ['copilot-debounce', 'GitHub Copilot ✨ Debounce Helper', 'function debounce(fn, delay = 300) {\n\tlet timer;\n\treturn (...args) => {\n\t\tclearTimeout(timer);\n\t\ttimer = setTimeout(() => fn(...args), delay);\n\t};\n}']
+      );
+    } else if (['html', 'tailwind', 'bootstrap'].includes(l)) {
+      aiSnippets.push(
+        ['copilot-section', 'GitHub Copilot ✨ Responsive Card Grid', '<section style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;padding:24px">\n\t<article style="padding:16px;border-radius:12px;border:1px solid #334155">\n\t\t<h3>${1:Feature Title}</h3>\n\t\t<p>${2:Description generated with Copilot}</p>\n\t</article>\n</section>'],
+        ['copilot-form', 'GitHub Copilot ✨ Accessible Form', '<form onsubmit="event.preventDefault();alert(\'Submitted!\')" style="display:grid;gap:12px;max-width:420px">\n\t<input type="text" required placeholder="${1:Name}" />\n\t<input type="email" required placeholder="email@example.com" />\n\t<button type="submit">${2:Submit}</button>\n</form>']
+      );
+    } else if (['python', 'fastapi', 'django', 'flask'].includes(l)) {
+      aiSnippets.push(
+        ['copilot-py-class', 'GitHub Copilot ✨ Data Model + Helper', 'from dataclasses import dataclass\n\n@dataclass\nclass ${1:Item}:\n\tname: str\n\tscore: int = 100\n\ndef summary(items):\n\treturn [i.name for i in items if i.score >= 50]']
+      );
+    } else if (['sql', 'postgresql', 'mysql', 'sqlite', 'duckdb'].includes(l)) {
+      aiSnippets.push(
+        ['copilot-sql-rank', 'GitHub Copilot ✨ Top Ranked Query', 'WITH ranked AS (\n\tSELECT *, ROW_NUMBER() OVER (ORDER BY score DESC) AS rn\n\tFROM ${1:users}\n)\nSELECT * FROM ranked WHERE rn <= 10;']
+      );
+    }
+    for (const [label, detail, tpl] of aiSnippets) {
+      list.push(snippetCompletion(tpl, { label, detail, type: 'snippet', boost: 30 }));
+    }
+  }
+
   return list;
 }
 
@@ -1311,7 +1353,7 @@ export default function CodeEditorPane({
       exts.push(createRainbowBracketsExtension());
     }
 
-    if (installedExtensions['indent-rainbow'] !== false) {
+    if (installedExtensions['indent-rainbow'] === true) {
       exts.push(createIndentRainbowExtension(tabSize));
     }
 
@@ -1569,9 +1611,9 @@ export default function CodeEditorPane({
       dir="ltr"
     >
       {showShortcuts && (
-        <div className="shrink-0 bg-slate-100 dark:bg-[#0f172a] border-b border-slate-200 dark:border-slate-800 p-2 flex items-center justify-between gap-2 z-10 select-none">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            <span className="text-[11px] font-semibold text-sky-600 dark:text-sky-400 px-1 whitespace-nowrap">
+        <div className="shrink-0 bg-[#f3f3f3] dark:bg-[#1e1e1e] border-b border-[#dcdcdc] dark:border-[#333333] p-1.5 flex items-center justify-between gap-2 z-10 select-none">
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+            <span className="text-[11px] font-semibold text-[#007acc] dark:text-sky-400 px-1 whitespace-nowrap">
               {t('shortcutsPrefix', lang.toUpperCase())}
             </span>
             {config.symbols.map((sym) => (
@@ -1581,7 +1623,7 @@ export default function CodeEditorPane({
                 onClick={() => {
                   editorRefOut?.current?.insertSymbol?.(sym);
                 }}
-                className="h-7 min-w-[28px] px-1.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-mono text-xs font-semibold shrink-0 hover:bg-sky-600 hover:text-white transition-colors"
+                className="h-6 min-w-[26px] px-1 rounded bg-white dark:bg-[#2d2d2d] border border-[#cecece] dark:border-[#3c3c3c] text-[#333333] dark:text-[#cccccc] font-mono text-xs font-semibold shrink-0 hover:bg-[#007acc] hover:text-white transition-colors"
               >
                 {sym}
               </button>
@@ -1594,7 +1636,7 @@ export default function CodeEditorPane({
                 onClick={() => {
                   editorRefOut?.current?.insertSnippet?.(item.tpl);
                 }}
-                className="h-7 px-2 rounded font-mono text-[11px] font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sky-700 dark:text-sky-300 hover:bg-sky-600 hover:text-white whitespace-nowrap shrink-0 transition-colors"
+                className="h-6 px-1.5 rounded font-mono text-[11px] font-medium bg-white dark:bg-[#2d2d2d] border border-[#cecece] dark:border-[#3c3c3c] text-[#333333] dark:text-[#cccccc] hover:bg-[#007acc] hover:text-white whitespace-nowrap shrink-0 transition-colors"
               >
                 {item.label}
               </button>
@@ -1688,177 +1730,38 @@ export default function CodeEditorPane({
         )}
       </div>
 
-      {/* VS Code-style Inline Color Picker Popover */}
-      {colorPickerState && (
-        <div
-          className="fixed inset-0 z-50"
-          onMouseDown={() => setColorPickerState(null)}
-        >
-          <div
-            onMouseDown={(e) => e.stopPropagation()}
-            style={{ top: colorPickerState.top, left: colorPickerState.left }}
-            className="fixed w-64 rounded-xl border border-slate-700 bg-[#1e293b] text-slate-100 shadow-2xl p-3 space-y-2.5"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span
-                  className="w-4 h-4 rounded border border-slate-400 shrink-0"
-                  style={{ backgroundColor: formatColorToken(colorPickerState.hex, colorPickerState.alpha, 'rgb') }}
-                />
-                <span className="font-mono text-xs font-semibold text-sky-300">
-                  {formatColorToken(colorPickerState.hex, colorPickerState.alpha, colorPickerState.format)}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setColorPickerState(null)}
-                className="p-0.5 rounded text-slate-400 hover:text-white"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <input
-                type="color"
-                value={colorPickerState.hex}
-                onChange={(e) => {
-                  const nextHex = e.target.value;
-                  const nextText = formatColorToken(nextHex, colorPickerState.alpha, colorPickerState.format);
-                  const v = viewRef.current;
-                  if (v) {
-                    const maxLen = v.state.doc.length;
-                    const safeFrom = Math.min(colorPickerState.from, maxLen);
-                    const safeTo = Math.min(colorPickerState.to, maxLen);
-                    v.dispatch({
-                      changes: { from: safeFrom, to: safeTo, insert: nextText },
-                    });
-                    setColorPickerState((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            hex: nextHex,
-                            rawText: nextText,
-                            to: safeFrom + nextText.length,
-                          }
-                        : null
-                    );
+      {/* Authentic VS Code Color Picker Widget */}
+      <VsCodeColorPicker
+        colorPickerState={colorPickerState}
+        isDark={theme === 'dark'}
+        isEn={locale === 'en'}
+        onClose={() => setColorPickerState(null)}
+        onChangeColor={({ hex, alpha, format }) => {
+          if (!colorPickerState) return;
+          const nextText = formatColorToken(hex, alpha, format);
+          const v = viewRef.current;
+          if (v) {
+            const maxLen = v.state.doc.length;
+            const safeFrom = Math.min(colorPickerState.from, maxLen);
+            const safeTo = Math.min(colorPickerState.to, maxLen);
+            v.dispatch({
+              changes: { from: safeFrom, to: safeTo, insert: nextText },
+            });
+            setColorPickerState((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    hex,
+                    alpha,
+                    format,
+                    rawText: nextText,
+                    to: safeFrom + nextText.length,
                   }
-                }}
-                className="w-12 h-9 rounded cursor-pointer border border-slate-600 bg-transparent p-0"
-              />
-              <div className="flex-1 space-y-1">
-                <div className="flex items-center justify-between text-[10px] text-slate-400">
-                  <span>Alpha</span>
-                  <span>{Math.round(colorPickerState.alpha * 100)}%</span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={Math.round(colorPickerState.alpha * 100)}
-                  onChange={(e) => {
-                    const nextAlpha = Number(e.target.value) / 100;
-                    const nextText = formatColorToken(colorPickerState.hex, nextAlpha, colorPickerState.format);
-                    const v = viewRef.current;
-                    if (v) {
-                      const maxLen = v.state.doc.length;
-                      const safeFrom = Math.min(colorPickerState.from, maxLen);
-                      const safeTo = Math.min(colorPickerState.to, maxLen);
-                      v.dispatch({
-                        changes: { from: safeFrom, to: safeTo, insert: nextText },
-                      });
-                      setColorPickerState((prev) =>
-                        prev
-                          ? {
-                              ...prev,
-                              alpha: nextAlpha,
-                              rawText: nextText,
-                              to: safeFrom + nextText.length,
-                            }
-                          : null
-                      );
-                    }
-                  }}
-                  className="w-full accent-sky-500"
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1">
-              {['hex', 'rgb', 'hsl'].map((fmt) => (
-                <button
-                  key={fmt}
-                  type="button"
-                  onClick={() => {
-                    const nextText = formatColorToken(colorPickerState.hex, colorPickerState.alpha, fmt);
-                    const v = viewRef.current;
-                    if (v) {
-                      const maxLen = v.state.doc.length;
-                      const safeFrom = Math.min(colorPickerState.from, maxLen);
-                      const safeTo = Math.min(colorPickerState.to, maxLen);
-                      v.dispatch({
-                        changes: { from: safeFrom, to: safeTo, insert: nextText },
-                      });
-                      setColorPickerState((prev) =>
-                        prev
-                          ? {
-                              ...prev,
-                              format: fmt,
-                              rawText: nextText,
-                              to: safeFrom + nextText.length,
-                            }
-                          : null
-                      );
-                    }
-                  }}
-                  className={`flex-1 py-1 rounded text-[11px] font-mono font-semibold uppercase border ${
-                    colorPickerState.format === fmt
-                      ? 'bg-sky-600 border-sky-500 text-white'
-                      : 'bg-slate-800 border-slate-700 text-slate-300 hover:border-sky-500'
-                  }`}
-                >
-                  {fmt}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex flex-wrap gap-1.5 pt-1 border-t border-slate-700/70">
-              {['#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#0f172a', '#ffffff'].map((sw) => (
-                <button
-                  key={sw}
-                  type="button"
-                  onClick={() => {
-                    const nextText = formatColorToken(sw, colorPickerState.alpha, colorPickerState.format);
-                    const v = viewRef.current;
-                    if (v) {
-                      const maxLen = v.state.doc.length;
-                      const safeFrom = Math.min(colorPickerState.from, maxLen);
-                      const safeTo = Math.min(colorPickerState.to, maxLen);
-                      v.dispatch({
-                        changes: { from: safeFrom, to: safeTo, insert: nextText },
-                      });
-                      setColorPickerState((prev) =>
-                        prev
-                          ? {
-                              ...prev,
-                              hex: sw,
-                              rawText: nextText,
-                              to: safeFrom + nextText.length,
-                            }
-                          : null
-                      );
-                    }
-                  }}
-                  className="w-5 h-5 rounded border border-slate-500 hover:scale-110 transition-transform"
-                  style={{ backgroundColor: sw }}
-                  title={sw}
-                />
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+                : null
+            );
+          }
+        }}
+      />
     </div>
   );
 }

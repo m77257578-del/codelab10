@@ -62,7 +62,41 @@ import {
   Clock,
   Blocks,
   Palette,
+  Trophy,
+  Award,
+  Cloud,
+  MessageCircle,
+  Users,
+  User,
+  LogIn,
+  Radio,
+  BadgeCheck,
+  Shield,
+  ShieldAlert,
+  Sparkles,
 } from 'lucide-react';
+import AuthModal from './components/AuthModal';
+import ProfileSettingsModal from './components/ProfileSettingsModal';
+import CertificateModal from './components/CertificateModal';
+import LeaderboardModal from './components/LeaderboardModal';
+import CloudProjectsModal from './components/CloudProjectsModal';
+import CommunityChatModal from './components/CommunityChatModal';
+import CollaborationModal from './components/CollaborationModal';
+import AdminDashboardModal from './components/AdminDashboardModal';
+import CopilotAssistantModal from './components/CopilotAssistantModal';
+import {
+  getCloudProjectById,
+  incrementCloudProjectViews,
+  joinCollabSessionByIdOrCode,
+  leaveCollabSession,
+  loadStoredUserSession,
+  logoutUserAccount,
+  pushCollabWorkspaceUpdate,
+  saveStoredUserSession,
+  subscribeCollabSession,
+  subscribeCurrentUserDoc,
+  subscribeUserCertificates,
+} from './lib/firebaseService';
 import EditorGroupPane from './components/EditorGroupPane';
 import FileExplorer from './components/FileExplorer';
 import LanguageIcon from './components/LanguageIcon';
@@ -97,8 +131,10 @@ import {
   EDITOR_THEMES,
   MARKETPLACE_EXTENSIONS,
   getDefaultInstalledExtensions,
+  isAiExtensionInstalled,
   loadActiveEditorTheme,
   loadInstalledExtensions,
+  resetAllInstalledExtensions,
   saveActiveEditorTheme,
   saveInstalledExtensions,
 } from './lib/marketplaceCatalog';
@@ -295,6 +331,11 @@ export default function CodeLabIDE() {
   const [marketplaceOpen, setMarketplaceOpen] = useState(false);
   const [marketplaceTab, setMarketplaceTab] = useState('extensions');
   const [installedExtensions, setInstalledExtensions] = useState(() => getDefaultInstalledExtensions());
+  const [copilotOpen, setCopilotOpen] = useState(false);
+  const hasAiExtInstalled = useMemo(
+    () => isAiExtensionInstalled(installedExtensions),
+    [installedExtensions]
+  );
   const [editorThemeId, setEditorThemeId] = useState('default');
   const [savedFlashcards, setSavedFlashcards] = useState([]);
   const [codingStats, setCodingStats] = useState(() => createEmptyDayStats());
@@ -303,6 +344,25 @@ export default function CodeLabIDE() {
     secondsLeft: 25 * 60,
     running: false,
   });
+
+  // Firebase Auth, Profile, Certificates, Leaderboard, Cloud Projects, Chat & Real-Time Collab
+  const [currentUser, setCurrentUser] = useState(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
+  const [cloudProjectsOpen, setCloudProjectsOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatInitialPeer, setChatInitialPeer] = useState(null);
+  const [collabModalOpen, setCollabModalOpen] = useState(false);
+  const [adminModalOpen, setAdminModalOpen] = useState(false);
+  const [dismissedWarningId, setDismissedWarningId] = useState('');
+  const [activeCollabSession, setActiveCollabSession] = useState(null);
+  const [userCertificates, setUserCertificates] = useState([]);
+  const [activeCertificate, setActiveCertificate] = useState(null);
+  const [activeCloudProjectId, setActiveCloudProjectId] = useState('');
+  const isRemoteCollabUpdateRef = useRef(false);
+  const collabRevRef = useRef(0);
+  const pendingCollabCodeRef = useRef('');
 
   const githubChanges = useMemo(() => {
     if (!githubLink && !githubOpen) {
@@ -525,7 +585,103 @@ export default function CodeLabIDE() {
         setEditorThemeId(loadActiveEditorTheme());
         setSavedFlashcards(loadSavedFlashcards());
         setCodingStats(loadTodayCodingStats());
+        const restoredUser = loadStoredUserSession();
+        if (restoredUser) {
+          setCurrentUser(restoredUser);
+        }
         setHydrated(true);
+
+        // Handle shared project (?project=ID) or live collaboration (?collab=ID) URLs
+        if (typeof window !== 'undefined') {
+          const params = new URLSearchParams(window.location.search);
+          const sharedProjId = params.get('project');
+          const sharedCollabId = params.get('collab');
+
+          if (sharedProjId) {
+            try {
+              const proj = await getCloudProjectById(sharedProjId);
+              if (proj && active) {
+                const isOwner = restoredUser && proj.ownerId === restoredUser.uid;
+                if (proj.visibility === 'private' && !isOwner) {
+                  setNotice(
+                    locale === 'en'
+                      ? 'This project is private to its owner.'
+                      : 'هذا المشروع خاص بصاحبه ولا يمكن فتحه.'
+                  );
+                } else {
+                  incrementCloudProjectViews(proj.id).catch(() => {});
+                  if (proj.allowImport || isOwner) {
+                    if (proj.files && typeof proj.files === 'object') {
+                      setFiles(proj.files);
+                      const keys = Object.keys(proj.files);
+                      const firstKey =
+                        proj.activeFile && proj.files[proj.activeFile] !== undefined
+                          ? proj.activeFile
+                          : keys[0];
+                      if (firstKey) {
+                        setEditorGroups(createInitialGroups([firstKey], firstKey).groups);
+                        setActiveGroupId('group-1');
+                      }
+                      if (proj.projectName) setProjectName(proj.projectName);
+                      setActiveCloudProjectId(proj.id);
+                    }
+                  } else {
+                    const entry =
+                      proj.activeFile && proj.files?.[proj.activeFile] !== undefined
+                        ? proj.activeFile
+                        : Object.keys(proj.files || {})[0] || 'index.html';
+                    const doc = await compilePreviewDocAsync({
+                      files: proj.files || {},
+                      activeFile: entry,
+                      injectBridge: true,
+                      locale,
+                      options: { route: '/' },
+                    });
+                    if (active) {
+                      setPreviewPaneMode('live');
+                      setPreviewExternalUrl('');
+                      setPreviewDoc(doc);
+                      setPreviewRev((n) => n + 1);
+                      setPrefs((p) => ({ ...p, showPreview: true }));
+                      setNotice(
+                        locale === 'en'
+                          ? `Previewing "${proj.projectName}" (Import requires owner approval).`
+                          : `معاينة مشروع "${proj.projectName}" (الاستيراد يتطلب إذن صاحب المشروع).`
+                      );
+                    }
+                  }
+                }
+              }
+            } catch {}
+          } else if (sharedCollabId) {
+            if (restoredUser) {
+              try {
+                const session = await joinCollabSessionByIdOrCode(sharedCollabId, restoredUser);
+                if (session && active) {
+                  collabRevRef.current = Number(session.lastEditRev || 1);
+                  isRemoteCollabUpdateRef.current = true;
+                  setActiveCollabSession(session);
+                  if (session.files && Object.keys(session.files).length > 0) {
+                    setFiles(session.files);
+                    const keys = Object.keys(session.files);
+                    const first =
+                      session.activeFile && session.files[session.activeFile] !== undefined
+                        ? session.activeFile
+                        : keys[0];
+                    if (first) {
+                      setEditorGroups(createInitialGroups([first], first).groups);
+                      setActiveGroupId('group-1');
+                    }
+                  }
+                  if (session.projectName) setProjectName(session.projectName);
+                }
+              } catch {}
+            } else {
+              pendingCollabCodeRef.current = sharedCollabId;
+              setAuthModalOpen(true);
+            }
+          }
+        }
       }
     })();
     return () => {
@@ -641,6 +797,207 @@ export default function CodeLabIDE() {
     if (prefs.theme === 'dark') root.classList.add('dark');
     else root.classList.remove('dark');
   }, [prefs.theme]);
+
+  // Subscribe to earned certificates for the signed-in user
+  useEffect(() => {
+    if (!currentUser?.uid) {
+      setUserCertificates([]);
+      return;
+    }
+    const unsub = subscribeUserCertificates(currentUser.uid, (list) => {
+      setUserCertificates(list);
+    });
+    return () => unsub?.();
+  }, [currentUser?.uid]);
+
+  // Live sync current user document (verification badge, custom permissions, warnings, ban, deletion)
+  useEffect(() => {
+    if (!currentUser?.uid) return;
+    const unsub = subscribeCurrentUserDoc(currentUser.uid, ({ deleted, user }) => {
+      if (deleted || user?.isBanned) {
+        logoutUserAccount();
+        setCurrentUser(null);
+        setActiveCollabSession(null);
+        setAdminModalOpen(false);
+        showNotice(
+          deleted
+            ? locale === 'en'
+              ? 'This account was removed by an administrator.'
+              : 'تم حذف هذا الحساب من قِبل الإدارة.'
+            : locale === 'en'
+              ? 'This account has been suspended by an administrator.'
+              : 'تم إيقاف هذا الحساب من قِبل الإدارة.'
+        );
+        return;
+      }
+      if (user) {
+        setCurrentUser(user);
+        saveStoredUserSession(user);
+      }
+    });
+    return () => unsub?.();
+  }, [currentUser?.uid, locale, showNotice]);
+
+  // Subscribe to real-time collaborative coding session updates
+  useEffect(() => {
+    if (!activeCollabSession?.id) return;
+    const unsub = subscribeCollabSession(activeCollabSession.id, (remote) => {
+      if (!remote) return;
+      setActiveCollabSession(remote);
+      const remoteRev = Number(remote.lastEditRev || 0);
+      if (remote.lastEditedBy && remote.lastEditedBy !== currentUser?.uid && remoteRev > collabRevRef.current) {
+        collabRevRef.current = remoteRev;
+        if (remote.files && typeof remote.files === 'object') {
+          isRemoteCollabUpdateRef.current = true;
+          setFiles(remote.files);
+          const keys = Object.keys(remote.files);
+          const targetActive =
+            remote.activeFile && remote.files[remote.activeFile] !== undefined
+              ? remote.activeFile
+              : keys[0];
+          if (targetActive) {
+            setEditorGroups((prev) => openFileInGroup(prev, activeGroupIdRef.current, targetActive));
+          }
+        }
+      }
+    });
+    return () => unsub?.();
+  }, [activeCollabSession?.id, currentUser?.uid]);
+
+  // Push local editor changes to Firestore during an active real-time collaboration session
+  useEffect(() => {
+    if (!activeCollabSession?.id || !currentUser?.uid) return;
+    if (isRemoteCollabUpdateRef.current) {
+      isRemoteCollabUpdateRef.current = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      const nextRev = Math.max(Date.now(), collabRevRef.current + 1);
+      collabRevRef.current = nextRev;
+      pushCollabWorkspaceUpdate(activeCollabSession.id, {
+        files,
+        activeFile,
+        editorUid: currentUser.uid,
+        editorName: currentUser.displayName || 'Developer',
+        rev: nextRev,
+      });
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [files, activeFile, activeCollabSession?.id, currentUser?.uid, currentUser?.displayName]);
+
+  const handleLoadCloudProjectIntoEditor = useCallback(
+    (proj) => {
+      if (!proj?.files || typeof proj.files !== 'object') return;
+      setFiles(proj.files);
+      const keys = Object.keys(proj.files);
+      const firstKey =
+        proj.activeFile && proj.files[proj.activeFile] !== undefined ? proj.activeFile : keys[0];
+      if (firstKey) {
+        setEditorGroups(createInitialGroups([firstKey], firstKey).groups);
+        setActiveGroupId('group-1');
+      }
+      if (proj.projectName) {
+        setProjectName(proj.projectName);
+        saveProjectName(proj.projectName);
+      }
+      setActiveCloudProjectId(proj.id || '');
+      setCloudProjectsOpen(false);
+      showNotice(
+        locale === 'en'
+          ? `Loaded project "${proj.projectName}" into editor`
+          : `تم فتح مشروع "${proj.projectName}" داخل المحرر`
+      );
+    },
+    [locale, showNotice]
+  );
+
+  const handlePreviewCloudProject = useCallback(
+    async (proj) => {
+      if (!proj?.files || typeof proj.files !== 'object') return;
+      const entry =
+        proj.activeFile && proj.files[proj.activeFile] !== undefined
+          ? proj.activeFile
+          : Object.keys(proj.files)[0] || 'index.html';
+      const doc = await compilePreviewDocAsync({
+        files: proj.files,
+        activeFile: entry,
+        injectBridge: true,
+        locale,
+        options: { route: '/' },
+      });
+      setPreviewPaneMode('live');
+      setPreviewExternalUrl('');
+      setEmbedError('');
+      setPreviewDoc(doc);
+      setPreviewRev((n) => n + 1);
+      setPrefs((p) => ({ ...p, showPreview: true }));
+      setCloudProjectsOpen(false);
+      showNotice(
+        locale === 'en'
+          ? `Previewing "${proj.projectName}"`
+          : `معاينة حية لمشروع "${proj.projectName}"`
+      );
+    },
+    [locale, showNotice]
+  );
+
+  const handleJoinedCollabSession = useCallback(
+    (session) => {
+      if (!session) return;
+      collabRevRef.current = Number(session.lastEditRev || 1);
+      isRemoteCollabUpdateRef.current = true;
+      setActiveCollabSession(session);
+      if (session.files && Object.keys(session.files).length > 0) {
+        setFiles(session.files);
+        const keys = Object.keys(session.files);
+        const firstKey =
+          session.activeFile && session.files[session.activeFile] !== undefined
+            ? session.activeFile
+            : keys[0];
+        if (firstKey) {
+          setEditorGroups(createInitialGroups([firstKey], firstKey).groups);
+          setActiveGroupId('group-1');
+        }
+      }
+      if (session.projectName) setProjectName(session.projectName);
+      showNotice(
+        locale === 'en'
+          ? `Joined live collab room ${session.inviteCode}`
+          : `تم الانضمام لجلسة العمل الجماعي (${session.inviteCode})`
+      );
+    },
+    [locale, showNotice]
+  );
+
+  const handleLeaveCollabSession = useCallback(async () => {
+    if (activeCollabSession?.id && currentUser?.uid) {
+      await leaveCollabSession(activeCollabSession.id, currentUser.uid);
+    }
+    setActiveCollabSession(null);
+    collabRevRef.current = 0;
+    showNotice(locale === 'en' ? 'Left collaboration session' : 'تمت مغادرة جلسة العمل الجماعي');
+  }, [activeCollabSession?.id, currentUser?.uid, locale, showNotice]);
+
+  const handleAuthSuccess = useCallback(
+    async (user) => {
+      setCurrentUser(user);
+      setAuthModalOpen(false);
+      showNotice(
+        locale === 'en'
+          ? `Welcome, ${user.displayName}!`
+          : `مرحباً بك يا ${user.displayName}`
+      );
+      if (pendingCollabCodeRef.current) {
+        const pendingCode = pendingCollabCodeRef.current;
+        pendingCollabCodeRef.current = '';
+        try {
+          const session = await joinCollabSessionByIdOrCode(pendingCode, user);
+          handleJoinedCollabSession(session);
+        } catch {}
+      }
+    },
+    [handleJoinedCollabSession, locale, showNotice]
+  );
 
   // Pomodoro Timer Countdown Effect
   useEffect(() => {
@@ -2372,6 +2729,16 @@ export default function CodeLabIDE() {
     [locale, showNotice]
   );
 
+  const handleResetAllExtensions = useCallback(() => {
+    const fresh = resetAllInstalledExtensions();
+    setInstalledExtensions(fresh);
+    showNotice(
+      locale === 'en'
+        ? 'All extensions and packages reset to default'
+        : 'تمت إعادة تعيين جميع الإضافات والحزم للوضع الافتراضي'
+    );
+  }, [locale, showNotice]);
+
   const handleSelectEditorTheme = useCallback(
     (nextThemeId) => {
       const valid = EDITOR_THEMES[nextThemeId] ? nextThemeId : 'default';
@@ -2489,8 +2856,31 @@ export default function CodeLabIDE() {
 
   const handleRunExtensionAction = useCallback(
     (actionType) => {
-      if (actionType === 'format') {
+      if (actionType === 'open-copilot') {
+        setMarketplaceOpen(false);
+        setCopilotOpen(true);
+      } else if (actionType === 'format') {
         handleFormat();
+      } else if (actionType === 'open-review') {
+        setMarketplaceOpen(false);
+        setReviewOpen(true);
+      } else if (actionType === 'open-preview') {
+        setMarketplaceOpen(false);
+        setPrefs((p) => ({ ...p, showPreview: true }));
+      } else if (actionType === 'open-collab') {
+        setMarketplaceOpen(false);
+        setCollabModalOpen(true);
+      } else if (actionType === 'open-langref') {
+        setMarketplaceOpen(false);
+        setLangRefOpen(true);
+      } else if (actionType === 'focus-editor') {
+        setMarketplaceOpen(false);
+        editorApiRef.current?.focus?.();
+        showNotice(
+          locale === 'en'
+            ? 'Extension is active inside the editor'
+            : 'الإضافة نشطة الآن وتعمل تلقائياً داخل المحرر'
+        );
       } else if (actionType === 'toggle-autorun') {
         setPrefs((p) => {
           const next = !p.autoRun;
@@ -2909,6 +3299,104 @@ export default function CodeLabIDE() {
         </nav>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            data-testid="header-cloud-projects-btn"
+            onClick={() => setCloudProjectsOpen(true)}
+            title={locale === 'en' ? 'Cloud Projects & Publish' : 'المشاريع السحابية والنشر'}
+            className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-sm text-xs font-medium bg-slate-200/80 dark:bg-[#252526] hover:bg-slate-300/80 dark:hover:bg-[#3c3c3c] text-slate-800 dark:text-slate-200 border border-slate-300/70 dark:border-[#3c3c3c] transition-colors whitespace-nowrap shrink-0"
+          >
+            <Cloud className="w-3.5 h-3.5 text-sky-500" />
+            <span className="hidden md:inline">{locale === 'en' ? 'Publish' : 'النشر'}</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="header-leaderboard-btn"
+            onClick={() => setLeaderboardOpen(true)}
+            title={locale === 'en' ? 'Programming Leaderboard' : 'لوحة المتصدرين'}
+            className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-sm text-xs font-medium bg-slate-200/80 dark:bg-[#252526] hover:bg-slate-300/80 dark:hover:bg-[#3c3c3c] text-slate-800 dark:text-slate-200 border border-slate-300/70 dark:border-[#3c3c3c] transition-colors whitespace-nowrap shrink-0"
+          >
+            <Trophy className="w-3.5 h-3.5 text-amber-500" />
+            <span className="hidden lg:inline">{locale === 'en' ? 'Top' : 'المتصدرين'}</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="header-chat-btn"
+            onClick={() => {
+              setChatInitialPeer(null);
+              setChatOpen(true);
+            }}
+            title={locale === 'en' ? 'Community Chat & Jitsi Calls' : 'الدردشة والمكالمات (Jitsi)'}
+            className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-sm text-xs font-medium bg-slate-200/80 dark:bg-[#252526] hover:bg-slate-300/80 dark:hover:bg-[#3c3c3c] text-slate-800 dark:text-slate-200 border border-slate-300/70 dark:border-[#3c3c3c] transition-colors whitespace-nowrap shrink-0"
+          >
+            <MessageCircle className="w-3.5 h-3.5 text-emerald-500" />
+            <span className="hidden sm:inline">{locale === 'en' ? 'Chat' : 'الشات'}</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="header-collab-btn"
+            onClick={() => setCollabModalOpen(true)}
+            title={locale === 'en' ? 'Real-Time Team Collaboration' : 'العمل الجماعي المباشر'}
+            className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-sm text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
+              activeCollabSession
+                ? 'bg-emerald-600/20 border-emerald-500/60 text-emerald-700 dark:text-emerald-300'
+                : 'bg-slate-200/80 dark:bg-[#252526] hover:bg-slate-300/80 dark:hover:bg-[#3c3c3c] text-slate-800 dark:text-slate-200 border-slate-300/70 dark:border-[#3c3c3c]'
+            }`}
+          >
+            <Users className={`w-3.5 h-3.5 ${activeCollabSession ? 'text-emerald-400 animate-pulse' : 'text-violet-500'}`} />
+            <span className="hidden sm:inline">{locale === 'en' ? 'Collab' : 'تعاون'}</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="header-user-btn"
+            onClick={() => (currentUser ? setProfileModalOpen(true) : setAuthModalOpen(true))}
+            title={currentUser ? currentUser.displayName : locale === 'en' ? 'Sign In / Sign Up' : 'تسجيل الدخول'}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-medium bg-slate-200/90 dark:bg-[#252526] hover:bg-slate-300 dark:hover:bg-[#3c3c3c] text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-[#3c3c3c] transition-colors whitespace-nowrap shrink-0"
+          >
+            {currentUser ? (
+              <>
+                {currentUser.photoURL ? (
+                  <img
+                    src={currentUser.photoURL}
+                    alt={currentUser.displayName}
+                    className="w-4 h-4 rounded-full object-cover"
+                  />
+                ) : (
+                  <User className="w-3.5 h-3.5 text-sky-500" />
+                )}
+                <span className="max-w-[90px] truncate">{currentUser.displayName}</span>
+                {(currentUser.isVerified || currentUser.isAdmin) && (
+                  <BadgeCheck className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                )}
+                <span className="hidden md:inline text-[10px] px-1 rounded bg-sky-500/15 text-sky-600 dark:text-sky-400 font-bold">
+                  L{currentUser.level || 1}
+                </span>
+              </>
+            ) : (
+              <>
+                <LogIn className="w-3.5 h-3.5 text-sky-500" />
+                <span>{locale === 'en' ? 'Sign In' : 'دخول'}</span>
+              </>
+            )}
+          </button>
+
+          {currentUser?.isAdmin === true && (
+            <button
+              type="button"
+              data-testid="header-admin-btn"
+              onClick={() => setAdminModalOpen(true)}
+              title={locale === 'en' ? 'Admin Control Center' : 'لوحة تحكم الأدمن'}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-700 dark:text-amber-300 border border-amber-500/40 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Shield className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+              <span className="hidden sm:inline">{locale === 'en' ? 'Admin' : 'لوحة الأدمن'}</span>
+            </button>
+          )}
+
           <PWAInstallButton />
           <button
             type="button"
@@ -2922,6 +3410,30 @@ export default function CodeLabIDE() {
           </button>
         </div>
       </header>
+      )}
+
+      {/* Admin Warning Alert Banner (when an admin sends an official warning) */}
+      {currentUser?.lastWarning?.id && currentUser.lastWarning.id !== dismissedWarningId && (
+        <div
+          data-testid="admin-warning-banner"
+          className="shrink-0 flex items-center justify-between gap-3 px-3 sm:px-4 py-2 bg-amber-500/15 border-b border-amber-500/40 text-amber-800 dark:text-amber-200 text-xs"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <ShieldAlert className="w-4 h-4 text-amber-500 shrink-0" />
+            <span className="font-bold shrink-0">
+              {locale === 'en' ? 'Admin Warning:' : 'تحذير من الإدارة:'}
+            </span>
+            <span className="truncate">{currentUser.lastWarning.reason}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDismissedWarningId(currentUser.lastWarning.id)}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-xs font-semibold shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+            <span>{locale === 'en' ? 'Dismiss' : 'إخفاء'}</span>
+          </button>
+        </div>
       )}
 
       {/* Consolidated IDE Workspace Toolbar */}
@@ -3154,6 +3666,30 @@ export default function CodeLabIDE() {
 
             <button
               type="button"
+              data-testid="toolbar-installed-btn"
+              title={locale === 'en' ? 'My Installed Extensions' : 'إضافاتي المثبتة'}
+              onClick={() => openMarketplaceModal('installed')}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <Check className="w-3.5 h-3.5 text-emerald-500" />
+              <span className="hidden lg:inline">{locale === 'en' ? 'Installed' : 'إضافاتي'}</span>
+            </button>
+
+            {hasAiExtInstalled && (
+              <button
+                type="button"
+                data-testid="toolbar-copilot-btn"
+                title={locale === 'en' ? 'Open GitHub Copilot & AI Assistant' : 'فتح مساعد GitHub Copilot والذكاء الاصطناعي'}
+                onClick={() => setCopilotOpen(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold bg-violet-600/15 text-violet-700 dark:text-violet-300 border border-violet-500/35 hover:bg-violet-600 hover:text-white whitespace-nowrap shrink-0 transition-colors"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-violet-500" />
+                <span>Copilot</span>
+              </button>
+            )}
+
+            <button
+              type="button"
               data-testid="toolbar-plugins-btn"
               title={locale === 'en' ? 'Plugins & AI Assistants (BYOK)' : 'الإضافات والذكاء الاصطناعي'}
               onClick={() => openPluginModal('ai-autofixer')}
@@ -3217,13 +3753,23 @@ export default function CodeLabIDE() {
             </button>
 
             {settingsOpen && (
-              <div className="absolute end-0 top-full mt-2 w-64 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] shadow-xl p-3 z-50 space-y-3 text-xs">
-                <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
+              <div className="fixed inset-0 z-50 h-[100dvh] w-full rounded-none p-4 overflow-y-auto sm:overflow-visible sm:h-auto sm:inset-auto sm:absolute sm:end-0 sm:top-full sm:mt-2 sm:w-64 sm:rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] shadow-xl sm:p-3 space-y-3 text-xs">
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
                   <span className="font-semibold text-slate-800 dark:text-slate-100">{t('editorSettings')}</span>
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                    <LanguageIcon lang={activeLang} size={14} />
-                    <span>{activeMeta.label}</span>
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                      <LanguageIcon lang={activeLang} size={14} />
+                      <span>{activeMeta.label}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSettingsOpen(false)}
+                      className="sm:hidden inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-500/10 text-rose-500 border border-rose-500/30 text-xs font-semibold"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>{locale === 'en' ? 'Exit' : 'خروج'}</span>
+                    </button>
+                  </div>
                 </div>
 
                 {/* Interface Language */}
@@ -3547,6 +4093,23 @@ export default function CodeLabIDE() {
                 <Blocks className="w-5 h-5" />
               </button>
 
+              {hasAiExtInstalled && (
+                <button
+                  type="button"
+                  data-testid="activity-copilot-btn"
+                  title={locale === 'en' ? 'GitHub Copilot Assistant' : 'مساعد GitHub Copilot'}
+                  onClick={() => setCopilotOpen(true)}
+                  className={`relative w-full h-10 flex items-center justify-center transition-colors ${
+                    copilotOpen ? 'text-violet-400' : 'text-violet-300/90 hover:text-white'
+                  }`}
+                >
+                  {copilotOpen && (
+                    <span className="absolute start-0 inset-y-1.5 w-0.5 bg-violet-400 rounded-e" />
+                  )}
+                  <Sparkles className="w-5 h-5" />
+                </button>
+              )}
+
               <button
                 type="button"
                 data-testid="activity-plugins-btn"
@@ -3564,6 +4127,68 @@ export default function CodeLabIDE() {
             </div>
 
             <div className="flex flex-col items-center w-full gap-1">
+              <button
+                type="button"
+                data-testid="activity-cloud-btn"
+                title={locale === 'en' ? 'Cloud Projects & Publish' : 'المشاريع السحابية والنشر'}
+                onClick={() => setCloudProjectsOpen(true)}
+                className={`relative w-full h-10 flex items-center justify-center transition-colors ${
+                  cloudProjectsOpen ? 'text-white' : 'hover:text-white'
+                }`}
+              >
+                {cloudProjectsOpen && (
+                  <span className="absolute start-0 inset-y-1.5 w-0.5 bg-white rounded-e" />
+                )}
+                <Cloud className="w-5 h-5" />
+              </button>
+              <button
+                type="button"
+                data-testid="activity-leaderboard-btn"
+                title={locale === 'en' ? 'Programming Leaderboard' : 'لوحة المتصدرين'}
+                onClick={() => setLeaderboardOpen(true)}
+                className={`relative w-full h-10 flex items-center justify-center transition-colors ${
+                  leaderboardOpen ? 'text-white' : 'hover:text-white'
+                }`}
+              >
+                {leaderboardOpen && (
+                  <span className="absolute start-0 inset-y-1.5 w-0.5 bg-white rounded-e" />
+                )}
+                <Trophy className="w-5 h-5" />
+              </button>
+              <button
+                type="button"
+                data-testid="activity-chat-btn"
+                title={locale === 'en' ? 'Community Chat & Jitsi Calls' : 'الدردشة الجماعية والخاصة والمكالمات'}
+                onClick={() => {
+                  setChatInitialPeer(null);
+                  setChatOpen(true);
+                }}
+                className={`relative w-full h-10 flex items-center justify-center transition-colors ${
+                  chatOpen ? 'text-white' : 'hover:text-white'
+                }`}
+              >
+                {chatOpen && (
+                  <span className="absolute start-0 inset-y-1.5 w-0.5 bg-white rounded-e" />
+                )}
+                <MessageCircle className="w-5 h-5" />
+              </button>
+              <button
+                type="button"
+                data-testid="activity-collab-btn"
+                title={locale === 'en' ? 'Real-Time Team Collaboration' : 'العمل الجماعي المباشر'}
+                onClick={() => setCollabModalOpen(true)}
+                className={`relative w-full h-10 flex items-center justify-center transition-colors ${
+                  collabModalOpen || activeCollabSession ? 'text-emerald-400' : 'hover:text-white'
+                }`}
+              >
+                {(collabModalOpen || activeCollabSession) && (
+                  <span className="absolute start-0 inset-y-1.5 w-0.5 bg-emerald-400 rounded-e" />
+                )}
+                <Users className="w-5 h-5" />
+                {activeCollabSession && (
+                  <span className="absolute top-2 end-2 w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+                )}
+              </button>
               <button
                 type="button"
                 data-testid="activity-guide-btn"
@@ -3594,6 +4219,25 @@ export default function CodeLabIDE() {
               </button>
               <button
                 type="button"
+                data-testid="activity-profile-btn"
+                title={currentUser ? currentUser.displayName : locale === 'en' ? 'Account & Certificates' : 'الحساب والشهادات'}
+                onClick={() => (currentUser ? setProfileModalOpen(true) : setAuthModalOpen(true))}
+                className={`relative w-full h-10 flex items-center justify-center transition-colors ${
+                  profileModalOpen || authModalOpen ? 'text-white' : 'hover:text-white'
+                }`}
+              >
+                {currentUser?.photoURL ? (
+                  <img
+                    src={currentUser.photoURL}
+                    alt={currentUser.displayName}
+                    className="w-5 h-5 rounded-full object-cover ring-1 ring-white/40"
+                  />
+                ) : (
+                  <User className="w-5 h-5" />
+                )}
+              </button>
+              <button
+                type="button"
                 title={t('commandPaletteTitle')}
                 onClick={() => setPaletteOpen(true)}
                 className="w-full h-10 flex items-center justify-center hover:text-white transition-colors"
@@ -3614,19 +4258,20 @@ export default function CodeLabIDE() {
           </aside>
         )}
 
-        {/* File Explorer Sidebar (drawer on mobile/tablet with backdrop) */}
+        {/* File Explorer Sidebar (fullscreen on mobile, docked sidebar on desktop) */}
         {showExplorerPane && (
           <>
             <div
               onClick={() => setPrefs((p) => ({ ...p, showExplorer: false }))}
               className="fixed inset-0 z-20 bg-slate-950/50 md:hidden"
             />
-            <div className="absolute inset-y-0 left-0 z-30 flex md:static md:z-auto shadow-xl md:shadow-none max-w-[85vw]">
+            <div className="fixed inset-0 z-40 flex md:static md:z-auto shadow-xl md:shadow-none">
               <FileExplorer
                 files={files}
                 activeFile={activeFile}
                 projectName={projectName}
                 gitStatusMap={githubLink ? githubChanges.statusMap : undefined}
+                onCloseMobile={() => setPrefs((p) => ({ ...p, showExplorer: false }))}
                 onRenameProject={handleRenameProject}
                 onSelectFile={(p) => {
                   handleSelectFile(p);
@@ -3662,6 +4307,46 @@ export default function CodeLabIDE() {
 
         {/* Center Editor Groups (Split-Screen Ready) + Bottom Output/Console + Mobile Coding Bar */}
         <div className="flex-1 min-w-0 flex flex-col overflow-hidden bg-white dark:bg-[#1e1e1e]">
+          {activeCollabSession && (
+            <div
+              dir={dir}
+              data-testid="live-collab-banner"
+              className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 bg-emerald-500/10 border-b border-emerald-500/30 text-xs"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Radio className="w-3.5 h-3.5 text-emerald-500 animate-pulse shrink-0" />
+                <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                  {locale === 'en' ? 'Live Collab:' : 'عمل جماعي مباشر:'}
+                </span>
+                <span dir="ltr" className="px-1.5 py-0.5 rounded bg-emerald-500/20 font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-200">
+                  {activeCollabSession.inviteCode}
+                </span>
+                <span className="text-slate-600 dark:text-slate-300 truncate">
+                  {Object.keys(activeCollabSession.participants || {}).length}{' '}
+                  {locale === 'en' ? 'active' : 'متصل الآن'}
+                  {activeCollabSession.lastEditedByName
+                    ? ` · ${locale === 'en' ? 'Last edit:' : 'آخر تعديل:'} ${activeCollabSession.lastEditedByName}`
+                    : ''}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setCollabModalOpen(true)}
+                  className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold"
+                >
+                  {locale === 'en' ? 'Room & Call' : 'إدارة الغرفة والمكالمة'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLeaveCollabSession}
+                  className="px-2 py-0.5 rounded border border-red-500/40 text-red-600 dark:text-red-400 hover:bg-red-500/10 text-[11px] font-semibold"
+                >
+                  {locale === 'en' ? 'Leave' : 'مغادرة'}
+                </button>
+              </div>
+            </div>
+          )}
           {activeCapstone && (
             <div
               data-testid="active-capstone-banner"
@@ -3855,16 +4540,16 @@ export default function CodeLabIDE() {
             })}
           </div>
 
-          {/* Bottom Terminal, Console & Problems Dock */}
+          {/* Bottom Terminal, Console & Problems Dock (fullscreen on mobile) */}
           {showDockPane && (
             <div
               dir={dir}
               data-testid="bottom-dock"
-              className={`${
-                dockExpanded ? 'h-72 sm:h-96' : 'h-44 sm:h-48'
+              className={`fixed inset-0 z-40 h-[100dvh] md:static md:z-auto ${
+                dockExpanded ? 'md:h-72 lg:h-96' : 'md:h-44 lg:h-48'
               } shrink-0 flex flex-col border-t border-[#e5e5e5] dark:border-[#2b2b2b] bg-white dark:bg-[#1e1e1e] transition-[height] duration-150`}
             >
-              <div className="h-8 shrink-0 flex items-center justify-between px-3 border-b border-[#e5e5e5] dark:border-[#2b2b2b] bg-[#f3f3f3] dark:bg-[#252526] overflow-x-auto">
+              <div className="h-10 md:h-8 shrink-0 flex items-center justify-between px-3 border-b border-[#e5e5e5] dark:border-[#2b2b2b] bg-[#f3f3f3] dark:bg-[#252526] overflow-x-auto">
                 <div className="flex items-center gap-4 text-xs shrink-0">
                   <button
                     type="button"
@@ -3914,7 +4599,7 @@ export default function CodeLabIDE() {
                   </button>
                 </div>
 
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
                   {dockTab === 'console' && (
                     <button
                       type="button"
@@ -3931,7 +4616,7 @@ export default function CodeLabIDE() {
                     title={dockExpanded ? t('shrinkDockTitle') : t('expandDockTitle')}
                     aria-label={dockExpanded ? t('shrinkDockTitle') : t('expandDockTitle')}
                     onClick={() => setDockExpanded((v) => !v)}
-                    className="p-1 rounded text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800"
+                    className="hidden md:inline-flex p-1 rounded text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800"
                   >
                     {dockExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
                   </button>
@@ -3940,9 +4625,10 @@ export default function CodeLabIDE() {
                     title={t('closeDockTitle')}
                     aria-label={t('closeDockTitle')}
                     onClick={() => setPrefs((p) => ({ ...p, showDock: false }))}
-                    className="p-1 rounded text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800"
+                    className="inline-flex items-center gap-1 px-2 py-1 md:p-1 rounded-md bg-rose-500/10 md:bg-transparent text-rose-500 md:text-slate-500 hover:bg-rose-500/20 md:hover:bg-slate-200 dark:md:hover:bg-slate-800 text-xs font-semibold"
                   >
                     <X className="w-3.5 h-3.5" />
+                    <span className="md:hidden">{locale === 'en' ? 'Exit' : 'خروج'}</span>
                   </button>
                 </div>
               </div>
@@ -4077,7 +4763,7 @@ export default function CodeLabIDE() {
           )}
         </div>
 
-        {/* Live Browser Preview Pane */}
+        {/* Live Browser Preview Pane (fullscreen on mobile) */}
         {showPreviewPane && (
           <section
             dir={dir}
@@ -4085,7 +4771,7 @@ export default function CodeLabIDE() {
             className={`${
               previewFullscreen
                 ? 'fixed inset-0 z-50 bg-[#f3f3f3] dark:bg-[#1e1e1e]'
-                : `absolute inset-0 z-20 lg:static lg:z-auto flex ${
+                : `fixed inset-0 z-40 h-[100dvh] lg:h-auto lg:static lg:z-auto flex ${
                     editorGroups.length > 1 && splitDirection === 'horizontal'
                       ? 'lg:w-[32%] xl:w-[33%] lg:max-w-[460px]'
                       : 'lg:w-[38%] xl:w-[40%] lg:max-w-[560px]'
@@ -4247,9 +4933,10 @@ export default function CodeLabIDE() {
                     setPreviewFullscreen(false);
                     setPrefs((p) => ({ ...p, showPreview: false }));
                   }}
-                  className="lg:hidden p-1.5 rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="lg:hidden inline-flex items-center gap-1 px-2 py-1 rounded-md bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/30 text-xs font-semibold shrink-0"
                 >
                   <X className="w-3.5 h-3.5" />
+                  <span>{locale === 'en' ? 'Exit' : 'خروج'}</span>
                 </button>
               </div>
             </div>
@@ -4641,6 +5328,21 @@ export default function CodeLabIDE() {
               </a>
             </span>
             <span className="hidden sm:inline opacity-60">|</span>
+            {hasAiExtInstalled && (
+              <>
+                <button
+                  type="button"
+                  data-testid="statusbar-copilot-btn"
+                  onClick={() => setCopilotOpen(true)}
+                  title={locale === 'en' ? 'Open GitHub Copilot Assistant' : 'فتح مساعد GitHub Copilot'}
+                  className="inline-flex items-center gap-1 hover:bg-white/15 px-1.5 py-0.5 rounded-sm transition-colors font-semibold"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  <span>Copilot</span>
+                </button>
+                <span className="opacity-60">|</span>
+              </>
+            )}
             <button
               type="button"
               onClick={() => openMarketplaceModal('extensions')}
@@ -4826,6 +5528,9 @@ export default function CodeLabIDE() {
         initialLangId={activeCapstone?.langId || activeLang}
         workspaceFiles={files}
         requestedTab={langRefRequestedTab}
+        currentUser={currentUser}
+        onOpenLeaderboard={() => setLeaderboardOpen(true)}
+        onCertificateIssued={(cert) => setActiveCertificate(cert)}
         onInsertCodeIntoEditor={(code) => {
           if (!activeFile) return;
           setFiles((prev) => ({ ...prev, [activeFile]: code }));
@@ -4962,6 +5667,124 @@ export default function CodeLabIDE() {
         }}
         onInjectCdnResult={handleInjectCdnResult}
         onUninstallCdnPackage={handleUninstallCdnPackage}
+        onResetAllInstalled={handleResetAllExtensions}
+      />
+      <AuthModal
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onLoginSuccess={handleAuthSuccess}
+        isEn={locale === 'en'}
+      />
+      <ProfileSettingsModal
+        open={profileModalOpen}
+        onClose={() => setProfileModalOpen(false)}
+        user={currentUser}
+        certificates={userCertificates}
+        onUserUpdated={(updated) => {
+          setCurrentUser(updated);
+          showNotice(locale === 'en' ? 'Profile updated successfully' : 'تم تحديث بيانات الحساب');
+        }}
+        onLoggedOut={() => {
+          setCurrentUser(null);
+          setActiveCollabSession(null);
+          showNotice(locale === 'en' ? 'Signed out' : 'تم تسجيل الخروج');
+        }}
+        onOpenCertificate={(cert) => setActiveCertificate(cert)}
+        isEn={locale === 'en'}
+      />
+      <CertificateModal
+        open={!!activeCertificate}
+        onClose={() => setActiveCertificate(null)}
+        certificate={activeCertificate}
+        isEn={locale === 'en'}
+      />
+      <LeaderboardModal
+        open={leaderboardOpen}
+        onClose={() => setLeaderboardOpen(false)}
+        currentUser={currentUser}
+        onStartDirectChat={(peer) => {
+          setLeaderboardOpen(false);
+          setChatInitialPeer(peer);
+          setChatOpen(true);
+        }}
+        isEn={locale === 'en'}
+      />
+      <CloudProjectsModal
+        open={cloudProjectsOpen}
+        onClose={() => setCloudProjectsOpen(false)}
+        currentUser={currentUser}
+        currentProjectName={projectName}
+        currentFiles={files}
+        currentActiveFile={activeFile}
+        activeCloudProjectId={activeCloudProjectId}
+        onOpenAuth={() => {
+          setCloudProjectsOpen(false);
+          setAuthModalOpen(true);
+        }}
+        onLoadProjectIntoEditor={handleLoadCloudProjectIntoEditor}
+        onPreviewCloudProject={handlePreviewCloudProject}
+        onNotice={showNotice}
+        isEn={locale === 'en'}
+      />
+      <CommunityChatModal
+        open={chatOpen}
+        onClose={() => setChatOpen(false)}
+        currentUser={currentUser}
+        initialPeerUser={chatInitialPeer}
+        onOpenAuth={() => {
+          setChatOpen(false);
+          setAuthModalOpen(true);
+        }}
+        isEn={locale === 'en'}
+      />
+      <CollaborationModal
+        open={collabModalOpen}
+        onClose={() => setCollabModalOpen(false)}
+        currentUser={currentUser}
+        currentProjectName={projectName}
+        currentFiles={files}
+        currentActiveFile={activeFile}
+        activeCollabSession={activeCollabSession}
+        onJoinedCollabSession={handleJoinedCollabSession}
+        onLeaveCollabSession={handleLeaveCollabSession}
+        onOpenAuth={() => {
+          setCollabModalOpen(false);
+          setAuthModalOpen(true);
+        }}
+        onNotice={showNotice}
+        isEn={locale === 'en'}
+      />
+      <AdminDashboardModal
+        open={adminModalOpen}
+        onClose={() => setAdminModalOpen(false)}
+        currentUser={currentUser}
+        onLoadProjectIntoEditor={handleLoadCloudProjectIntoEditor}
+        onPreviewCloudProject={handlePreviewCloudProject}
+        onNotice={showNotice}
+        isEn={locale === 'en'}
+      />
+      <CopilotAssistantModal
+        open={copilotOpen}
+        onClose={() => setCopilotOpen(false)}
+        activeFile={activeFile}
+        activeCode={activeCode}
+        installedExtensions={installedExtensions}
+        allExtensions={MARKETPLACE_EXTENSIONS}
+        onApplyCode={(newCode) => handleApplyPluginFileCode(activeFile, newCode)}
+        onInsertCode={(snippetText) => {
+          if (!activeFile) return;
+          setFiles((prev) => ({
+            ...prev,
+            [activeFile]: (prev[activeFile] ? prev[activeFile] + '\n\n' : '') + snippetText,
+          }));
+          showNotice(
+            locale === 'en'
+              ? 'Inserted Copilot code into file!'
+              : 'تم إدراج كود Copilot في الملف بنجاح!'
+          );
+        }}
+        onOpenAiKeys={() => openMarketplaceModal('ai-keys')}
+        isEn={locale === 'en'}
       />
       <input
         ref={(el) => {

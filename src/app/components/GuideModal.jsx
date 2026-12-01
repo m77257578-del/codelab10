@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   Blocks,
   BookOpen,
@@ -11,6 +12,8 @@ import {
   GraduationCap,
   Layers,
   Link2,
+  Maximize2,
+  Minimize2,
   Puzzle,
   Search,
   Settings,
@@ -623,7 +626,10 @@ function buildGuideSections(locale, langCount) {
 
 export function GuideModal({ open, onClose, langCount = 300, onTriggerAction }) {
   const { locale, t, dir } = useI18n();
+  const isEn = locale === 'en';
   const [activeId, setActiveId] = useState('layout');
+  const [mobilePane, setMobilePane] = useState('content'); // 'chapters' | 'content'
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [query, setQuery] = useState('');
 
   useEffect(() => {
@@ -669,7 +675,9 @@ export function GuideModal({ open, onClose, langCount = 300, onTriggerAction }) 
   return (
     <div
       dir={dir}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/70"
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 ${
+        isFullscreen ? 'p-0' : 'p-0 sm:p-4'
+      }`}
       role="dialog"
       aria-modal="true"
       aria-label={t('guideModalTitle')}
@@ -677,7 +685,11 @@ export function GuideModal({ open, onClose, langCount = 300, onTriggerAction }) 
     >
       <div
         data-testid="ide-guide-modal"
-        className="w-full max-w-5xl h-[86vh] max-h-[760px] flex flex-col rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] shadow-2xl overflow-hidden"
+        className={`w-full flex flex-col bg-white dark:bg-[#0f172a] shadow-2xl overflow-hidden ${
+          isFullscreen
+            ? 'h-[100dvh] rounded-none border-0'
+            : 'h-[100dvh] sm:h-[88vh] sm:max-w-5xl sm:rounded-2xl border-0 sm:border border-slate-200 dark:border-slate-700'
+        }`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Modal Header */}
@@ -718,11 +730,21 @@ export function GuideModal({ open, onClose, langCount = 300, onTriggerAction }) 
             </div>
             <button
               type="button"
+              onClick={() => setIsFullscreen((v) => !v)}
+              title={isFullscreen ? (isEn ? 'Windowed' : 'تصغير') : isEn ? 'Fullscreen' : 'ملء الشاشة'}
+              className="hidden sm:inline-flex p-1.5 rounded-lg text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800"
+            >
+              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              data-testid="guide-close-btn"
               onClick={onClose}
               aria-label={t('closeAria')}
-              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-600 text-rose-500 hover:text-white text-xs font-bold transition-colors shrink-0"
             >
               <X className="w-4 h-4" />
+              <span>{isEn ? 'Exit' : 'خروج'}</span>
             </button>
           </div>
         </div>
@@ -741,11 +763,39 @@ export function GuideModal({ open, onClose, langCount = 300, onTriggerAction }) 
           </div>
         </div>
 
+        {/* Mobile Chapters Switcher */}
+        <div className="md:hidden shrink-0 px-3 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/60 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setMobilePane('chapters')}
+            className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-bold ${
+              mobilePane === 'chapters'
+                ? 'bg-sky-600 text-white'
+                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700'
+            }`}
+          >
+            {isEn ? `Chapters (${filteredSections.length})` : `فصول الدليل (${filteredSections.length})`}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobilePane('content')}
+            className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-bold truncate ${
+              mobilePane === 'content'
+                ? 'bg-emerald-600 text-white'
+                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700'
+            }`}
+          >
+            {currentSection?.title || (isEn ? 'Read Guide' : 'عرض الشرح')}
+          </button>
+        </div>
+
         {/* Body: Sidebar chapters + Detailed content */}
         <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
           <nav
             aria-label={t('guideNavAria')}
-            className="md:w-72 shrink-0 border-b md:border-b-0 md:border-e border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0b1120] p-2.5 flex md:flex-col gap-1 overflow-x-auto md:overflow-y-auto sidebar-scroll"
+            className={`${
+              mobilePane === 'chapters' ? 'flex flex-1 md:flex-none' : 'hidden md:flex'
+            } md:w-72 shrink-0 md:border-e border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0b1120] p-2.5 flex-col gap-1 overflow-y-auto sidebar-scroll`}
           >
             {filteredSections.map((sec) => {
               const Icon = sec.icon;
@@ -755,8 +805,11 @@ export function GuideModal({ open, onClose, langCount = 300, onTriggerAction }) 
                   key={sec.id}
                   type="button"
                   data-testid={`guide-tab-${sec.id}`}
-                  onClick={() => setActiveId(sec.id)}
-                  className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-start text-xs font-medium transition-colors whitespace-nowrap md:whitespace-normal shrink-0 ${
+                  onClick={() => {
+                    setActiveId(sec.id);
+                    setMobilePane('content');
+                  }}
+                  className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-start text-xs font-medium transition-colors shrink-0 ${
                     isActive
                       ? 'bg-sky-600 text-white shadow-sm'
                       : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800/70'
@@ -770,7 +823,11 @@ export function GuideModal({ open, onClose, langCount = 300, onTriggerAction }) 
           </nav>
 
           {/* Main Section Detail */}
-          <div className="flex-1 min-h-0 overflow-y-auto sidebar-scroll p-4 sm:p-6 space-y-5">
+          <div
+            className={`${
+              mobilePane === 'content' ? 'block' : 'hidden md:block'
+            } flex-1 min-h-0 overflow-y-auto sidebar-scroll p-4 sm:p-6 space-y-5`}
+          >
             {filteredSections.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center py-12 gap-2 text-slate-500 dark:text-slate-400">
                 <Search className="w-8 h-8 opacity-40" />

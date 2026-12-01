@@ -111,8 +111,9 @@ export default function FileExplorer({
   onOpenJsonBackup,
   onSaveLocalTemplate,
   gitStatusMap,
+  onCloseMobile,
 }) {
-  const { t, dir } = useI18n();
+  const { t, dir, locale } = useI18n();
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(null);
   const [draftName, setDraftName] = useState('');
@@ -557,7 +558,7 @@ export default function FileExplorer({
         setDragOver(false);
         handleDropData(e.dataTransfer);
       }}
-      className={`w-56 xl:w-64 shrink-0 flex flex-col border-r border-[#e5e5e5] dark:border-[#2b2b2b] bg-[#f3f3f3] dark:bg-[#252526] select-none overflow-hidden transition-colors ${
+      className={`w-full md:w-56 xl:w-64 shrink-0 flex flex-col border-r border-[#e5e5e5] dark:border-[#2b2b2b] bg-[#f3f3f3] dark:bg-[#252526] select-none overflow-hidden transition-colors ${
         dragOver ? 'ring-2 ring-inset ring-[#007acc] bg-[#007acc]/10' : ''
       }`}
     >
@@ -637,6 +638,17 @@ export default function FileExplorer({
               <Download className="w-3 h-3" />
               <span>{t('downloadBtn')}</span>
             </button>
+            {onCloseMobile && (
+              <button
+                type="button"
+                data-testid="explorer-mobile-close-btn"
+                onClick={onCloseMobile}
+                className="md:hidden inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/30 shrink-0 transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>{locale === 'en' ? 'Exit' : 'خروج'}</span>
+              </button>
+            )}
           </div>
         </div>
 

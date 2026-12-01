@@ -289,7 +289,7 @@ export const TRANSLATIONS = {
     searchLangPlaceholder: 'ابحث عن لغة: JSON, SQL, PHP, Python, Rust, Go, Swift, Kotlin...',
     langCategories: {
       all: 'الكل',
-      web: 'الويب والأطر',
+      web: 'الويب ومكتباته (المواقع)',
       systems: 'الأنظمة والأساس',
       scripting: 'السكربت والخوادم',
       data: 'البيانات وSQL',

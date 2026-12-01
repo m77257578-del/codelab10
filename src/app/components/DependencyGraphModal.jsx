@@ -1,38 +1,39 @@
 'use client';
 
 import { useMemo } from 'react';
-import { GitCommit, AlertTriangle, CheckCircle2, FileCode, ArrowRight, ExternalLink } from 'lucide-react';
+import { GitCommit, AlertTriangle, CheckCircle2, FileCode, ArrowRight, ExternalLink, X } from 'lucide-react';
 import { useI18n } from '../lib/LocaleContext';
 
 function ModalFrame({ title, onClose, maxWidth = 'max-w-2xl', children }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65"
+      className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-slate-950/65"
       role="dialog"
       aria-modal="true"
       aria-label={title}
       onClick={onClose}
     >
       <div
-        className={`w-full ${maxWidth} rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] shadow-2xl overflow-hidden`}
+        className={`w-full ${maxWidth} h-[100dvh] sm:h-auto sm:max-h-[90vh] rounded-none sm:rounded-xl border-0 sm:border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] shadow-2xl overflow-hidden flex flex-col`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <GitCommit className="w-5 h-5 text-sky-500" />
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">{title}</h2>
+        <div className="shrink-0 flex items-center justify-between gap-2 px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <GitCommit className="w-5 h-5 text-sky-500 shrink-0" />
+            <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100 truncate">{title}</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label={t('closeAria')}
-            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/30 text-xs font-semibold shrink-0"
           >
-            ✕
+            <X className="w-4 h-4" />
+            <span>{locale === 'en' ? 'Exit' : 'خروج'}</span>
           </button>
         </div>
-        <div className="p-5 max-h-[75vh] overflow-auto">{children}</div>
+        <div className="p-4 sm:p-5 flex-1 min-h-0 overflow-auto">{children}</div>
       </div>
     </div>
   );

@@ -1,8 +1,131 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+
+    // Default deny catch-all
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if false;
+    }
+
+    // Connection test doc
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // User profiles (public leaderboard fields + profile settings)
+    match /users/{userId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(userId)
+        && incoming().uid is string && incoming().uid.size() <= 128
+        && incoming().displayName is string && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 100
+        && incoming().email is string && incoming().email.size() >= 3 && incoming().email.size() <= 160
+        && (!('photoURL' in incoming()) || (incoming().photoURL is string && incoming().photoURL.size() <= 450000))
+        && (!('passwordHash' in incoming()) || (incoming().passwordHash is string && incoming().passwordHash.size() <= 256))
+        && (!('xp' in incoming()) || incoming().xp is number)
+        && (!('level' in incoming()) || incoming().level is number);
+      allow delete: if isValidId(userId);
+    }
+
+    // Per-user curriculum progress
+    match /user_progress/{userId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(userId)
+        && incoming().uid is string && incoming().uid.size() <= 128
+        && incoming().meta is map
+        && incoming().byLang is map;
+      allow delete: if isValidId(userId);
+    }
+
+    // Auto-generated language completion certificates
+    match /certificates/{certId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(certId)
+        && incoming().id is string && incoming().id.size() <= 128
+        && incoming().uid is string && incoming().uid.size() <= 128
+        && incoming().userName is string && incoming().userName.size() <= 120
+        && incoming().langId is string && incoming().langId.size() <= 64
+        && incoming().langLabel is string && incoming().langLabel.size() <= 100
+        && incoming().verificationCode is string && incoming().verificationCode.size() <= 64;
+      allow delete: if isValidId(certId);
+    }
+
+    // Cloud saved projects (public/private + import permission controls)
+    match /projects/{projectId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(projectId)
+        && incoming().id is string && incoming().id.size() <= 128
+        && incoming().ownerId is string && incoming().ownerId.size() <= 128
+        && incoming().ownerName is string && incoming().ownerName.size() <= 100
+        && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 120
+        && incoming().files is map
+        && incoming().visibility in ['public', 'private']
+        && incoming().allowImport is bool;
+      allow delete: if isValidId(projectId);
+    }
+
+    // Project import permission requests
+    match /import_requests/{requestId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(requestId)
+        && incoming().id is string && incoming().id.size() <= 128
+        && incoming().projectId is string && incoming().projectId.size() <= 128
+        && incoming().ownerId is string && incoming().ownerId.size() <= 128
+        && incoming().requesterId is string && incoming().requesterId.size() <= 128
+        && incoming().status in ['pending', 'approved', 'rejected'];
+      allow delete: if isValidId(requestId);
+    }
+
+    // Community global group chat
+    match /chat_messages/{messageId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(messageId)
+        && incoming().roomId is string && incoming().roomId.size() <= 128
+        && incoming().senderId is string && incoming().senderId.size() <= 128
+        && incoming().senderName is string && incoming().senderName.size() <= 100
+        && incoming().type in ['text', 'audio']
+        && (!('text' in incoming()) || (incoming().text is string && incoming().text.size() <= 4000))
+        && (!('audioDataUrl' in incoming()) || (incoming().audioDataUrl is string && incoming().audioDataUrl.size() <= 750000));
+      allow delete: if isValidId(messageId);
+    }
+
+    // Private 1-on-1 direct messages
+    match /direct_messages/{messageId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(messageId)
+        && incoming().roomId is string && incoming().roomId.size() <= 128
+        && incoming().senderId is string && incoming().senderId.size() <= 128
+        && incoming().recipientId is string && incoming().recipientId.size() <= 128
+        && incoming().type in ['text', 'audio']
+        && (!('text' in incoming()) || (incoming().text is string && incoming().text.size() <= 4000))
+        && (!('audioDataUrl' in incoming()) || (incoming().audioDataUrl is string && incoming().audioDataUrl.size() <= 750000));
+      allow delete: if isValidId(messageId);
+    }
+
+    // Real-time collaborative coding sessions
+    match /collaborations/{sessionId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(sessionId)
+        && incoming().id is string && incoming().id.size() <= 128
+        && incoming().projectName is string && incoming().projectName.size() <= 120
+        && incoming().ownerId is string && incoming().ownerId.size() <= 128
+        && incoming().files is map;
+      allow delete: if isValidId(sessionId);
+    }
+
+    // Configurable admin profile config
+    match /app_config/{docId} {
+      allow get: if isValidId(docId);
+      allow create, update: if isValidId(docId)
+        && incoming().uid is string && incoming().uid.size() <= 128
+        && incoming().displayName is string && incoming().displayName.size() <= 100
+        && incoming().email is string && incoming().email.size() <= 160
+        && incoming().passwordHash is string && incoming().passwordHash.size() <= 256;
     }
   }
 }

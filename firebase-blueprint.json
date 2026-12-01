@@ -1,0 +1,195 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered CodeLab IDE user profile with XP, level, completed languages, and avatar",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "photoURL": { "type": "string", "maxLength": 400000 },
+        "passwordHash": { "type": "string", "maxLength": 256 },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "isAdmin": { "type": "boolean" },
+        "xp": { "type": "number" },
+        "level": { "type": "number" },
+        "levelsCompletedCount": { "type": "number" },
+        "completedLanguages": { "type": "array" },
+        "certificatesCount": { "type": "number" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid", "displayName", "email", "role", "xp", "level"]
+    },
+    "UserProgress": {
+      "title": "UserProgress",
+      "description": "Synced curriculum and mastery progress per user",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "meta": { "type": "object" },
+        "byLang": { "type": "object" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid", "meta", "byLang"]
+    },
+    "Certificate": {
+      "title": "Certificate",
+      "description": "Auto-generated completion certificate when a user finishes all levels of a language",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "userPhoto": { "type": "string", "maxLength": 400000 },
+        "langId": { "type": "string", "maxLength": 64 },
+        "langLabel": { "type": "string", "maxLength": 100 },
+        "totalLevels": { "type": "number" },
+        "xpEarned": { "type": "number" },
+        "verificationCode": { "type": "string", "maxLength": 64 },
+        "issuedAt": { "type": "string" }
+      },
+      "required": ["id", "uid", "userName", "langId", "langLabel", "verificationCode"]
+    },
+    "CloudProject": {
+      "title": "CloudProject",
+      "description": "Saved IDE project with public/private visibility, publish URL, and import permission controls",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "ownerName": { "type": "string", "maxLength": 100 },
+        "ownerPhoto": { "type": "string", "maxLength": 400000 },
+        "name": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 600 },
+        "entryFile": { "type": "string", "maxLength": 160 },
+        "files": { "type": "object" },
+        "fileCount": { "type": "number" },
+        "extensions": { "type": "array" },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "allowImport": { "type": "boolean" },
+        "viewsCount": { "type": "number" },
+        "forksCount": { "type": "number" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "ownerId", "ownerName", "name", "files", "visibility", "allowImport"]
+    },
+    "ImportRequest": {
+      "title": "ImportRequest",
+      "description": "Permission request from a user asking a project owner for permission to import their project",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "projectName": { "type": "string", "maxLength": 120 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "requesterId": { "type": "string", "maxLength": 128 },
+        "requesterName": { "type": "string", "maxLength": 100 },
+        "requesterEmail": { "type": "string", "maxLength": 160 },
+        "requesterPhoto": { "type": "string", "maxLength": 400000 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "message": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "projectId", "ownerId", "requesterId", "status"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Group or private chat message supporting text, emoji, voice recordings, and deletion",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "roomId": { "type": "string", "maxLength": 128 },
+        "senderId": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 100 },
+        "senderPhoto": { "type": "string", "maxLength": 400000 },
+        "senderRole": { "type": "string", "enum": ["user", "admin"] },
+        "recipientId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["text", "audio"] },
+        "text": { "type": "string", "maxLength": 4000 },
+        "audioDataUrl": { "type": "string", "maxLength": 700000 },
+        "audioDuration": { "type": "number" },
+        "deleted": { "type": "boolean" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "roomId", "senderId", "senderName", "type"]
+    },
+    "CollaborationSession": {
+      "title": "CollaborationSession",
+      "description": "Real-time collaborative coding workspace shared live between users",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "projectName": { "type": "string", "maxLength": 120 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "ownerName": { "type": "string", "maxLength": 100 },
+        "inviteCode": { "type": "string", "maxLength": 32 },
+        "files": { "type": "object" },
+        "activeFile": { "type": "string", "maxLength": 160 },
+        "lastEditedBy": { "type": "string", "maxLength": 128 },
+        "lastEditedByName": { "type": "string", "maxLength": 100 },
+        "lastEditRev": { "type": "number" },
+        "participants": { "type": "object" },
+        "jitsiRoom": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "projectName", "ownerId", "files"]
+    },
+    "AdminProfileConfig": {
+      "title": "AdminProfileConfig",
+      "description": "Configurable admin account metadata and password hash",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 160 },
+        "photoURL": { "type": "string", "maxLength": 400000 },
+        "passwordHash": { "type": "string", "maxLength": 256 },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid", "displayName", "email", "passwordHash"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "User profiles, XP, levels, completed languages, and avatar photos"
+    },
+    "/user_progress/{userId}": {
+      "schema": { "$ref": "UserProgress" },
+      "description": "Detailed curriculum progress synced per user"
+    },
+    "/certificates/{certId}": {
+      "schema": { "$ref": "Certificate" },
+      "description": "Language completion certificates"
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "CloudProject" },
+      "description": "Saved projects with public/private visibility and import permissions"
+    },
+    "/import_requests/{requestId}": {
+      "schema": { "$ref": "ImportRequest" },
+      "description": "Owner-approved import permission requests for projects"
+    },
+    "/chat_messages/{messageId}": {
+      "schema": { "$ref": "ChatMessage" },
+      "description": "Global group chat messages"
+    },
+    "/direct_messages/{messageId}": {
+      "schema": { "$ref": "ChatMessage" },
+      "description": "Private 1-on-1 messages scoped by roomId"
+    },
+    "/collaborations/{sessionId}": {
+      "schema": { "$ref": "CollaborationSession" },
+      "description": "Real-time collaborative coding sessions"
+    },
+    "/app_config/{docId}": {
+      "schema": { "$ref": "AdminProfileConfig" },
+      "description": "App admin profile configuration"
+    }
+  }
+}

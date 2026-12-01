@@ -1,0 +1,1367 @@
+// Firestore & Auth service layer for CodeLab IDE
+import {
+  auth,
+  db,
+  googleProvider,
+  OperationType,
+  handleFirestoreError,
+  signInWithPopup,
+  signOut,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  updateProfile,
+  collection,
+  doc,
+  setDoc,
+  getDoc,
+  updateDoc,
+  deleteDoc,
+  getDocs,
+  query,
+  where,
+  orderBy,
+  limit,
+  onSnapshot,
+  serverTimestamp,
+  increment,
+  arrayUnion,
+} from './firebase';
+import {
+  DEFAULT_CHAT_SETTINGS,
+  DEFAULT_USER_PERMISSIONS,
+  evaluateChatSendAccess,
+  hasUserPermission,
+  normalizeChatSettings,
+  normalizeUserPermissions,
+} from './adminPermissions';
+
+const SESSION_LS_KEY = 'codelab_user_session_v2';
+
+export function loadStoredUserSession() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(SESSION_LS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && parsed.uid ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveStoredUserSession(user) {
+  if (typeof window === 'undefined') return;
+  try {
+    if (!user) {
+      localStorage.removeItem(SESSION_LS_KEY);
+      return;
+    }
+    const safe = {
+      uid: user.uid,
+      displayName: user.displayName || '',
+      email: user.email || '',
+      photoURL: user.photoURL || '',
+      role: user.role || (user.isAdmin ? 'admin' : 'user'),
+      isAdmin: Boolean(user.isAdmin),
+      isVerified: Boolean(user.isVerified || user.isAdmin),
+      isBanned: Boolean(user.isBanned),
+      banReason: String(user.banReason || ''),
+      warningsCount: Number(user.warningsCount || 0),
+      warnings: Array.isArray(user.warnings) ? user.warnings : [],
+      lastWarning: user.lastWarning || null,
+      permissions: normalizeUserPermissions(user.permissions),
+      xp: Number(user.xp || 0),
+      level: Number(user.level || 1),
+      levelsCompletedCount: Number(user.levelsCompletedCount || 0),
+      completedLanguages: Array.isArray(user.completedLanguages) ? user.completedLanguages : [],
+      certificatesCount: Number(user.certificatesCount || 0),
+      createdAt: user.createdAt || '',
+      updatedAt: user.updatedAt || '',
+    };
+    localStorage.setItem(SESSION_LS_KEY, JSON.stringify(safe));
+  } catch {}
+}
+
+export function sanitizeDocId(raw = '') {
+  const clean = String(raw || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 120);
+  return clean || `id_${Date.now()}`;
+}
+
+export function computeLevelFromXp(xp = 0) {
+  const safeXp = Math.max(0, Number(xp || 0));
+  return Math.max(1, Math.floor(safeXp / 100) + 1);
+}
+
+// Resize/compress user uploaded profile avatar image to small JPEG DataURL (<= 60KB)
+export function compressAvatarImage(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type?.startsWith('image/')) {
+      return reject(new Error('Invalid image file'));
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 160;
+        let w = img.width;
+        let h = img.height;
+        if (w > h && w > maxDim) {
+          h = Math.round((h * maxDim) / w);
+          w = maxDim;
+        } else if (h >= w && h > maxDim) {
+          w = Math.round((w * maxDim) / h);
+          h = maxDim;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, w);
+        canvas.height = Math.max(1, h);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.8));
+      };
+      img.onerror = () => reject(new Error('Failed to load image'));
+      img.src = String(reader.result);
+    };
+    reader.onerror = () => reject(new Error('Failed to read image'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function callAuthServer(payload) {
+  const res = await fetch('/api/auth/credentials', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.ok) {
+    throw new Error(data?.error || 'Auth verification failed');
+  }
+  return data;
+}
+
+const ADMIN_EMAILS = ['mustafamedhatelzorqany@gmail.com', 'm77257578@gmail.com'];
+export function isAdminEmail(email) {
+  const clean = String(email || '').trim().toLowerCase();
+  return ADMIN_EMAILS.includes(clean);
+}
+
+function publicUserProjection(raw) {
+  if (!raw) return null;
+  const xp = Number(raw.xp || 0);
+  const email = String(raw?.email || '').trim().toLowerCase();
+  const isAdmin = Boolean(raw.isAdmin || isAdminEmail(email));
+  return {
+    uid: raw.uid,
+    displayName: raw.displayName || 'Coder',
+    email: raw.email || '',
+    photoURL: raw.photoURL || '',
+    role: raw.role || (isAdmin ? 'admin' : 'user'),
+    isAdmin,
+    isVerified: Boolean(raw.isVerified || isAdmin),
+    isBanned: Boolean(raw.isBanned),
+    banReason: String(raw.banReason || ''),
+    warnings: Array.isArray(raw.warnings) ? raw.warnings : [],
+    warningsCount: Number(raw.warningsCount || (Array.isArray(raw.warnings) ? raw.warnings.length : 0)),
+    lastWarning: raw.lastWarning || null,
+    permissions: normalizeUserPermissions(raw.permissions),
+    xp,
+    level: Number(raw.level || computeLevelFromXp(xp)),
+    levelsCompletedCount: Number(raw.levelsCompletedCount || 0),
+    completedLanguages: Array.isArray(raw.completedLanguages) ? raw.completedLanguages : [],
+    certificatesCount: Number(raw.certificatesCount || 0),
+    createdAt: raw.createdAt || '',
+    updatedAt: raw.updatedAt || '',
+  };
+}
+
+export async function registerUserAccount({ displayName, email, password, photoURL = '' }) {
+  const cleanName = String(displayName || '').trim().slice(0, 100);
+  const cleanEmail = String(email || '').trim().toLowerCase().slice(0, 160);
+  if (!cleanName || !cleanEmail || !password) {
+    throw new Error('Missing required registration fields');
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    throw new Error('Invalid email format');
+  }
+  if (String(password).length < 4) {
+    throw new Error('Password must be at least 4 characters');
+  }
+
+  // Check if email already registered in Firestore
+  const usersRef = collection(db, 'users');
+  const existingSnap = await getDocs(query(usersRef, where('email', '==', cleanEmail), limit(1)));
+  if (!existingSnap.empty) {
+    throw new Error('EMAIL_EXISTS');
+  }
+
+  // Also ensure it doesn't collide with current admin email
+  try {
+    const admSnap = await getDoc(doc(db, 'app_config', 'admin_profile'));
+    if (admSnap.exists() && String(admSnap.data()?.email || '').toLowerCase() === cleanEmail) {
+      throw new Error('EMAIL_EXISTS');
+    }
+  } catch (e) {
+    if (e?.message === 'EMAIL_EXISTS') throw e;
+  }
+
+  const { hash: passwordHash } = await callAuthServer({ action: 'hash', password });
+  const uid = `usr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+  const userRecord = {
+    uid,
+    displayName: cleanName,
+    email: cleanEmail,
+    photoURL: String(photoURL || '').slice(0, 440000),
+    passwordHash,
+    role: 'user',
+    isAdmin: false,
+    isVerified: false,
+    isBanned: false,
+    banReason: '',
+    warnings: [],
+    warningsCount: 0,
+    lastWarning: null,
+    permissions: { ...DEFAULT_USER_PERMISSIONS },
+    xp: 0,
+    level: 1,
+    levelsCompletedCount: 0,
+    completedLanguages: [],
+    certificatesCount: 0,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+
+  try {
+    await setDoc(doc(db, 'users', uid), userRecord);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
+  }
+
+  const projected = publicUserProjection(userRecord);
+  saveStoredUserSession(projected);
+  return projected;
+}
+
+export async function loginUserAccount({ email, password }) {
+  const cleanIdentifier = String(email || '').trim();
+  const cleanEmail = cleanIdentifier.toLowerCase();
+  if (!cleanIdentifier || !password) {
+    throw new Error('Missing credentials');
+  }
+
+  // 1. Check server-side admin verification first (supports stored admin config or initial bootstrap)
+  let storedAdmin = null;
+  try {
+    const admSnap = await getDoc(doc(db, 'app_config', 'admin_profile'));
+    if (admSnap.exists()) storedAdmin = admSnap.data();
+  } catch {}
+
+  const admRes = await callAuthServer({
+    action: 'verifyAdmin',
+    identifier: cleanIdentifier,
+    password,
+    storedAdmin,
+  });
+
+  if (admRes.wrongPassword) {
+    throw new Error('INVALID_CREDENTIALS');
+  }
+
+  if (admRes.isAdmin && admRes.adminProfile) {
+    const adm = admRes.adminProfile;
+    const admUserSnap = await getDoc(doc(db, 'users', adm.uid));
+    let mergedAdmin;
+    if (admUserSnap.exists()) {
+      const existing = admUserSnap.data();
+      mergedAdmin = {
+        ...existing,
+        uid: adm.uid,
+        displayName: adm.displayName,
+        email: adm.email,
+        photoURL: adm.photoURL || existing.photoURL || '',
+        role: 'admin',
+        isAdmin: true,
+        isVerified: true,
+        isBanned: false,
+        updatedAt: new Date().toISOString(),
+      };
+      await updateDoc(doc(db, 'users', adm.uid), {
+        displayName: mergedAdmin.displayName,
+        email: mergedAdmin.email,
+        photoURL: mergedAdmin.photoURL,
+        role: 'admin',
+        isAdmin: true,
+        isVerified: true,
+        isBanned: false,
+        updatedAt: mergedAdmin.updatedAt,
+      }).catch(() => {});
+    } else {
+      mergedAdmin = {
+        uid: adm.uid,
+        displayName: adm.displayName,
+        email: adm.email,
+        photoURL: adm.photoURL || '',
+        role: 'admin',
+        isAdmin: true,
+        isVerified: true,
+        isBanned: false,
+        banReason: '',
+        warnings: [],
+        warningsCount: 0,
+        lastWarning: null,
+        permissions: { ...DEFAULT_USER_PERMISSIONS, customEnabled: true, canModerateChat: true, canManageProjects: true },
+        xp: 0,
+        level: 1,
+        levelsCompletedCount: 0,
+        completedLanguages: [],
+        certificatesCount: 0,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      await setDoc(doc(db, 'users', adm.uid), mergedAdmin).catch(() => {});
+    }
+
+    // Bootstrap app_config/admin_profile if not stored yet
+    if (!storedAdmin) {
+      const { hash } = await callAuthServer({ action: 'hash', password });
+      await setDoc(doc(db, 'app_config', 'admin_profile'), {
+        uid: adm.uid,
+        displayName: adm.displayName,
+        email: adm.email,
+        photoURL: mergedAdmin.photoURL || '',
+        passwordHash: hash,
+        updatedAt: new Date().toISOString(),
+      }).catch(() => {});
+    }
+
+    const projected = publicUserProjection(mergedAdmin);
+    saveStoredUserSession(projected);
+    return projected;
+  }
+
+  // 2. Standard user lookup by email OR displayName
+  const usersRef = collection(db, 'users');
+  let matchingDocs = [];
+  const emailSnap = await getDocs(query(usersRef, where('email', '==', cleanEmail), limit(5)));
+  if (!emailSnap.empty) {
+    matchingDocs = emailSnap.docs.map((d) => d.data());
+  } else {
+    const nameSnap = await getDocs(query(usersRef, where('displayName', '==', cleanIdentifier), limit(10)));
+    if (!nameSnap.empty) {
+      matchingDocs = nameSnap.docs.map((d) => d.data());
+    }
+  }
+
+  for (const userData of matchingDocs) {
+    if (userData?.passwordHash) {
+      const check = await callAuthServer({
+        action: 'verify',
+        password,
+        hash: userData.passwordHash,
+      });
+      if (check.valid) {
+        if (userData.isBanned) {
+          throw new Error(`USER_BANNED:${userData.banReason || ''}`);
+        }
+        const projected = publicUserProjection(userData);
+        saveStoredUserSession(projected);
+        return projected;
+      }
+    }
+  }
+
+  throw new Error('INVALID_CREDENTIALS');
+}
+
+export async function loginWithGoogleAccount() {
+  const res = await signInWithPopup(auth, googleProvider);
+  const u = res.user;
+  const userRef = doc(db, 'users', u.uid);
+  const snap = await getDoc(userRef);
+  let record;
+  const fallbackEmail = (u.email || `${u.uid}@google.codelab`).toLowerCase().slice(0, 160);
+  const isAdm = isAdminEmail(fallbackEmail);
+  if (snap.exists()) {
+    record = snap.data();
+    if (isAdm && (!record.isAdmin || !record.isVerified)) {
+      record.isAdmin = true;
+      record.isVerified = true;
+      record.role = 'admin';
+      await setDoc(userRef, { isAdmin: true, isVerified: true, role: 'admin' }, { merge: true });
+    }
+    if (record.isBanned && !isAdm) {
+      throw new Error(`USER_BANNED:${record.banReason || ''}`);
+    }
+  } else {
+    const fallbackName = (u.displayName || (u.email ? u.email.split('@')[0] : 'Coder')).slice(0, 100) || 'Coder';
+    record = {
+      uid: u.uid,
+      displayName: fallbackName,
+      email: fallbackEmail,
+      photoURL: String(u.photoURL || '').slice(0, 440000),
+      role: isAdm ? 'admin' : 'user',
+      isAdmin: isAdm,
+      isVerified: isAdm,
+      isBanned: false,
+      banReason: '',
+      warnings: [],
+      warningsCount: 0,
+      lastWarning: null,
+      permissions: isAdm ? { ...DEFAULT_USER_PERMISSIONS, customEnabled: true, canModerateChat: true, canManageProjects: true } : { ...DEFAULT_USER_PERMISSIONS },
+      xp: 0,
+      level: 1,
+      levelsCompletedCount: 0,
+      completedLanguages: [],
+      certificatesCount: 0,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    await setDoc(userRef, record);
+  }
+  const projected = publicUserProjection(record);
+  saveStoredUserSession(projected);
+  return projected;
+}
+
+export async function updateUserProfileAndCredentials({
+  currentUser,
+  displayName,
+  email,
+  newPassword,
+  photoURL,
+}) {
+  if (!currentUser?.uid) throw new Error('Not authenticated');
+  const cleanName = String(displayName ?? currentUser.displayName ?? '').trim().slice(0, 100);
+  const cleanEmail = String(email ?? currentUser.email ?? '').trim().toLowerCase().slice(0, 160);
+  if (!cleanName || !cleanEmail) throw new Error('Name and email are required');
+
+  const patch = {
+    displayName: cleanName,
+    email: cleanEmail,
+    photoURL: (photoURL !== undefined ? String(photoURL || '') : String(currentUser.photoURL || '')).slice(0, 440000),
+    updatedAt: new Date().toISOString(),
+  };
+
+  if (newPassword && String(newPassword).trim()) {
+    if (String(newPassword).trim().length < 4) {
+      throw new Error('Password must be at least 4 characters');
+    }
+    const { hash } = await callAuthServer({ action: 'hash', password: String(newPassword).trim() });
+    patch.passwordHash = hash;
+  }
+
+  try {
+    await setDoc(doc(db, 'users', currentUser.uid), patch, { merge: true });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `users/${currentUser.uid}`);
+  }
+
+  if (currentUser.isAdmin) {
+    const admSnap = await getDoc(doc(db, 'app_config', 'admin_profile'));
+    const existingAdm = admSnap.exists() ? admSnap.data() : {};
+    const nextAdminCfg = {
+      uid: currentUser.uid,
+      displayName: cleanName,
+      email: cleanEmail,
+      photoURL: patch.photoURL,
+      passwordHash: patch.passwordHash || existingAdm.passwordHash || '',
+      updatedAt: patch.updatedAt,
+    };
+    if (nextAdminCfg.passwordHash) {
+      await setDoc(doc(db, 'app_config', 'admin_profile'), nextAdminCfg, { merge: true }).catch(() => {});
+    }
+  }
+
+  const refreshed = await getDoc(doc(db, 'users', currentUser.uid));
+  const projected = publicUserProjection(refreshed.exists() ? refreshed.data() : { ...currentUser, ...patch });
+  saveStoredUserSession(projected);
+  return projected;
+}
+
+export async function logoutUserAccount() {
+  saveStoredUserSession(null);
+  try {
+    await signOut(auth);
+  } catch {}
+}
+
+export function subscribeCurrentUserDoc(uid, callback) {
+  if (!uid) return () => {};
+  return onSnapshot(
+    doc(db, 'users', uid),
+    (snap) => {
+      if (!snap.exists()) {
+        callback({ deleted: true, user: null });
+        return;
+      }
+      const projected = publicUserProjection(snap.data());
+      callback({ deleted: false, user: projected });
+    },
+    (err) => {
+      console.warn('Current user listener warning:', err?.message);
+    }
+  );
+}
+
+export function subscribeLeaderboardUsers(callback) {
+  const q = query(collection(db, 'users'), orderBy('xp', 'desc'), limit(150));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => publicUserProjection(d.data()))
+        .filter((u) => u && !u.isBanned);
+      callback(list);
+    },
+    (err) => {
+      console.warn('Leaderboard listener error:', err?.message);
+    }
+  );
+}
+
+export async function syncUserStatsToFirestore(uid, stats) {
+  if (!uid) return;
+  const xp = Math.max(0, Number(stats?.xp || 0));
+  const level = computeLevelFromXp(xp);
+  const patch = {
+    xp,
+    level,
+    updatedAt: new Date().toISOString(),
+  };
+  if (typeof stats?.levelsCompletedCount === 'number') {
+    patch.levelsCompletedCount = stats.levelsCompletedCount;
+  }
+  if (Array.isArray(stats?.completedLanguages)) {
+    patch.completedLanguages = stats.completedLanguages;
+  }
+  if (typeof stats?.certificatesCount === 'number') {
+    patch.certificatesCount = stats.certificatesCount;
+  }
+  try {
+    await setDoc(doc(db, 'users', uid), patch, { merge: true });
+    const stored = loadStoredUserSession();
+    if (stored && stored.uid === uid) {
+      saveStoredUserSession({ ...stored, ...patch });
+    }
+  } catch (err) {
+    console.warn('Sync user stats warning:', err?.message);
+  }
+}
+
+export async function saveUserCurriculumToFirestore(uid, progressData) {
+  if (!uid || !progressData) return;
+  try {
+    await setDoc(
+      doc(db, 'user_progress', uid),
+      {
+        uid,
+        meta: progressData.meta || {},
+        byLang: progressData.byLang || {},
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
+  } catch (err) {
+    console.warn('Save curriculum to Firestore warning:', err?.message);
+  }
+}
+
+export async function loadUserCurriculumFromFirestore(uid) {
+  if (!uid) return null;
+  try {
+    const snap = await getDoc(doc(db, 'user_progress', uid));
+    if (!snap.exists()) return null;
+    const d = snap.data();
+    return { meta: d.meta || {}, byLang: d.byLang || {} };
+  } catch {
+    return null;
+  }
+}
+
+// ---------- Certificates ----------
+
+export async function issueLanguageCertificate({
+  uid,
+  userName,
+  userPhoto = '',
+  langId,
+  langLabel,
+  totalLevels,
+  xpEarned = 0,
+}) {
+  if (!uid || !langId) return null;
+  const certId = sanitizeDocId(`cert_${uid}_${langId}`);
+  const certRef = doc(db, 'certificates', certId);
+  const existing = await getDoc(certRef);
+  if (existing.exists()) {
+    return existing.data();
+  }
+
+  const verificationCode = `CL-${langId.toUpperCase().slice(0, 6)}-${Math.random()
+    .toString(36)
+    .slice(2, 8)
+    .toUpperCase()}`;
+
+  const cert = {
+    id: certId,
+    uid,
+    userName: String(userName || 'Coder').slice(0, 120),
+    userPhoto: String(userPhoto || ''),
+    langId: String(langId),
+    langLabel: String(langLabel || langId),
+    totalLevels: Number(totalLevels || 0),
+    xpEarned: Number(xpEarned || 0),
+    verificationCode,
+    issuedAt: new Date().toISOString(),
+  };
+
+  try {
+    await setDoc(certRef, cert);
+    await setDoc(
+      doc(db, 'users', uid),
+      {
+        completedLanguages: arrayUnion(langId),
+        certificatesCount: increment(1),
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `certificates/${certId}`);
+  }
+  return cert;
+}
+
+export function subscribeUserCertificates(uid, callback) {
+  if (!uid) return () => {};
+  const q = query(collection(db, 'certificates'), where('uid', '==', uid));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data())
+        .sort((a, b) => String(b.issuedAt || '').localeCompare(String(a.issuedAt || '')));
+      callback(list);
+    },
+    (err) => console.warn('Certificates listener error:', err?.message)
+  );
+}
+
+// ---------- Cloud Projects + Publish Links + Import Permissions ----------
+
+function sanitizeProjectFilesForFirestore(files = {}) {
+  const out = {};
+  let totalSize = 0;
+  for (const [k, v] of Object.entries(files || {})) {
+    if (typeof v === 'string') {
+      if (totalSize + v.length > 750000) continue;
+      out[k] = v;
+      totalSize += v.length;
+    } else if (v && typeof v === 'object') {
+      const str = JSON.stringify(v);
+      if (totalSize + str.length > 750000) continue;
+      out[k] = v;
+      totalSize += str.length;
+    }
+  }
+  return out;
+}
+
+export async function saveCloudProject({
+  id,
+  owner,
+  name,
+  description = '',
+  entryFile = 'index.html',
+  files = {},
+  visibility = 'public',
+  allowImport = false,
+}) {
+  if (!owner?.uid) throw new Error('Sign in required to save cloud project');
+  if (owner.isBanned) throw new Error('Your account is suspended from saving projects');
+  if (!hasUserPermission(owner, 'canPublishProjects')) {
+    throw new Error('NO_PUBLISH_PERMISSION');
+  }
+  const projectId = sanitizeDocId(id || `proj_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
+  const safeFiles = sanitizeProjectFilesForFirestore(files);
+  const fileKeys = Object.keys(safeFiles);
+  const exts = Array.from(
+    new Set(
+      fileKeys
+        .map((p) => {
+          const base = p.split('/').pop() || '';
+          const dot = base.indexOf('.');
+          return dot >= 0 ? base.slice(dot + 1).toLowerCase() : base.toLowerCase();
+        })
+        .filter(Boolean)
+    )
+  ).slice(0, 6);
+
+  const existingSnap = await getDoc(doc(db, 'projects', projectId));
+  const existing = existingSnap.exists() ? existingSnap.data() : null;
+
+  const payload = {
+    id: projectId,
+    ownerId: owner.uid,
+    ownerName: String(owner.displayName || 'Coder').slice(0, 100),
+    ownerPhoto: String(owner.photoURL || ''),
+    name: String(name || 'my-codelab-project').trim().slice(0, 120) || 'my-codelab-project',
+    description: String(description || '').trim().slice(0, 600),
+    entryFile: entryFile && safeFiles[entryFile] !== undefined ? entryFile : fileKeys[0] || 'index.html',
+    files: safeFiles,
+    fileCount: fileKeys.length,
+    extensions: exts,
+    visibility: visibility === 'private' ? 'private' : 'public',
+    allowImport: Boolean(allowImport),
+    viewsCount: existing?.viewsCount || 0,
+    forksCount: existing?.forksCount || 0,
+    createdAt: existing?.createdAt || new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+
+  try {
+    await setDoc(doc(db, 'projects', projectId), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `projects/${projectId}`);
+  }
+  return payload;
+}
+
+export async function updateCloudProjectSettings(projectId, patch) {
+  if (!projectId) return;
+  try {
+    await updateDoc(doc(db, 'projects', projectId), {
+      ...patch,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `projects/${projectId}`);
+  }
+}
+
+export async function deleteCloudProject(projectId) {
+  if (!projectId) return;
+  try {
+    await deleteDoc(doc(db, 'projects', projectId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `projects/${projectId}`);
+  }
+}
+
+export async function getCloudProjectById(projectId) {
+  if (!projectId) return null;
+  const cleanId = sanitizeDocId(projectId);
+  const snap = await getDoc(doc(db, 'projects', cleanId));
+  return snap.exists() ? snap.data() : null;
+}
+
+export async function incrementCloudProjectViews(projectId) {
+  if (!projectId) return;
+  try {
+    await updateDoc(doc(db, 'projects', projectId), { viewsCount: increment(1) });
+  } catch {}
+}
+
+export async function incrementCloudProjectForks(projectId) {
+  if (!projectId) return;
+  try {
+    await updateDoc(doc(db, 'projects', projectId), { forksCount: increment(1) });
+  } catch {}
+}
+
+export function subscribePublicProjects(callback) {
+  const q = query(collection(db, 'projects'), where('visibility', '==', 'public'), limit(80));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data())
+        .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+      callback(list);
+    },
+    (err) => console.warn('Public projects listener error:', err?.message)
+  );
+}
+
+export function subscribeMyProjects(ownerId, callback) {
+  if (!ownerId) return () => {};
+  const q = query(collection(db, 'projects'), where('ownerId', '==', ownerId));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data())
+        .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+      callback(list);
+    },
+    (err) => console.warn('My projects listener error:', err?.message)
+  );
+}
+
+export async function requestProjectImport({ project, requester, message = '' }) {
+  if (!project?.id || !requester?.uid) throw new Error('Missing requester or project');
+  const reqId = sanitizeDocId(`req_${project.id}_${requester.uid}`);
+  const payload = {
+    id: reqId,
+    projectId: project.id,
+    projectName: String(project.name || '').slice(0, 120),
+    ownerId: project.ownerId,
+    requesterId: requester.uid,
+    requesterName: String(requester.displayName || 'User').slice(0, 100),
+    requesterEmail: String(requester.email || '').slice(0, 160),
+    requesterPhoto: String(requester.photoURL || ''),
+    status: 'pending',
+    message: String(message || '').trim().slice(0, 400),
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  try {
+    await setDoc(doc(db, 'import_requests', reqId), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `import_requests/${reqId}`);
+  }
+  return payload;
+}
+
+export async function respondToImportRequest(requestId, status) {
+  if (!requestId || !['approved', 'rejected'].includes(status)) return;
+  try {
+    await updateDoc(doc(db, 'import_requests', requestId), {
+      status,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `import_requests/${requestId}`);
+  }
+}
+
+export function subscribeOwnerImportRequests(ownerId, callback) {
+  if (!ownerId) return () => {};
+  const q = query(collection(db, 'import_requests'), where('ownerId', '==', ownerId));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data())
+        .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+      callback(list);
+    },
+    (err) => console.warn('Owner import requests listener error:', err?.message)
+  );
+}
+
+export function subscribeRequesterImportRequests(requesterId, callback) {
+  if (!requesterId) return () => {};
+  const q = query(collection(db, 'import_requests'), where('requesterId', '==', requesterId));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const map = {};
+      for (const d of snap.docs) {
+        const data = d.data();
+        if (data?.projectId) map[data.projectId] = data;
+      }
+      callback(map);
+    },
+    (err) => console.warn('Requester import requests listener error:', err?.message)
+  );
+}
+
+// ---------- Community Group Chat & Private 1-on-1 Messages ----------
+
+export function getDirectRoomId(uidA, uidB) {
+  const [a, b] = [String(uidA || ''), String(uidB || '')].sort();
+  return sanitizeDocId(`dm_${a}_${b}`);
+}
+
+export async function fetchChatSettingsOnce() {
+  try {
+    const snap = await getDoc(doc(db, 'app_config', 'chat_settings'));
+    if (snap.exists()) return normalizeChatSettings(snap.data());
+  } catch {}
+  return { ...DEFAULT_CHAT_SETTINGS };
+}
+
+export function subscribeChatSettings(callback) {
+  return onSnapshot(
+    doc(db, 'app_config', 'chat_settings'),
+    (snap) => {
+      if (snap.exists()) {
+        callback(normalizeChatSettings(snap.data()));
+      } else {
+        callback({ ...DEFAULT_CHAT_SETTINGS });
+      }
+    },
+    (err) => console.warn('Chat settings listener warning:', err?.message)
+  );
+}
+
+export async function adminUpdateChatSettings(actor, patch) {
+  if (!actor?.uid || (!actor.isAdmin && !hasUserPermission(actor, 'canModerateChat'))) {
+    throw new Error('UNAUTHORIZED_ADMIN_ACTION');
+  }
+  const current = await fetchChatSettingsOnce();
+  const next = normalizeChatSettings({
+    ...current,
+    ...patch,
+    updatedAt: new Date().toISOString(),
+    updatedBy: actor.displayName || actor.uid,
+  });
+  const docPayload = {
+    // Preserve app_config base shape required by Firestore rules alongside chat settings fields
+    uid: 'chat_settings',
+    displayName: 'Chat Settings',
+    email: 'chat-settings@codelab.local',
+    passwordHash: 'chat_settings_config_v1',
+    ...next,
+  };
+  await setDoc(doc(db, 'app_config', 'chat_settings'), docPayload, { merge: true });
+  return next;
+}
+
+export async function sendGroupChatMessage({
+  sender,
+  type = 'text',
+  text = '',
+  audioDataUrl = '',
+  audioDuration = 0,
+  attachmentKind = '',
+  fileName = '',
+  fileDataUrl = '',
+  fileMime = '',
+  fileSize = 0,
+}) {
+  if (!sender?.uid) throw new Error('Sign in required');
+  const msgType = type === 'audio' ? 'audio' : 'text';
+  const cleanFileDataUrl = msgType === 'text' ? String(fileDataUrl || '').slice(0, 620000) : '';
+  const cleanText = String(text || '').slice(0, 4000);
+  if (msgType === 'text' && !cleanText.trim() && !cleanFileDataUrl) {
+    throw new Error('EMPTY_MESSAGE');
+  }
+  const settings = await fetchChatSettingsOnce();
+  const access = evaluateChatSendAccess(sender, 'group', settings, cleanFileDataUrl ? 'file' : msgType);
+  if (!access.allowed) {
+    throw new Error(access.reason || 'CHAT_SEND_DENIED');
+  }
+  const msgId = sanitizeDocId(`msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
+  const payload = {
+    id: msgId,
+    roomId: 'global',
+    senderId: sender.uid,
+    senderName: String(sender.displayName || 'User').slice(0, 100),
+    senderPhoto: String(sender.photoURL || ''),
+    senderRole: sender.isAdmin ? 'admin' : 'user',
+    senderVerified: Boolean(sender.isVerified || sender.isAdmin),
+    type: msgType,
+    text: cleanText,
+    audioDataUrl: msgType === 'audio' ? String(audioDataUrl || '').slice(0, 740000) : '',
+    audioDuration: Number(audioDuration || 0),
+    attachmentKind: cleanFileDataUrl ? String(attachmentKind || 'file').slice(0, 24) : '',
+    fileName: cleanFileDataUrl ? String(fileName || 'file').slice(0, 180) : '',
+    fileDataUrl: cleanFileDataUrl,
+    fileMime: cleanFileDataUrl ? String(fileMime || '').slice(0, 120) : '',
+    fileSize: cleanFileDataUrl ? Number(fileSize || 0) : 0,
+    deleted: false,
+    createdAt: new Date().toISOString(),
+  };
+  try {
+    await setDoc(doc(db, 'chat_messages', msgId), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `chat_messages/${msgId}`);
+  }
+  return payload;
+}
+
+export async function deleteGroupChatMessage(messageId) {
+  if (!messageId) return;
+  try {
+    await updateDoc(doc(db, 'chat_messages', messageId), {
+      deleted: true,
+      text: '',
+      audioDataUrl: '',
+      fileDataUrl: '',
+      fileName: '',
+      attachmentKind: '',
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `chat_messages/${messageId}`);
+  }
+}
+
+export function subscribeGroupChatMessages(callback) {
+  const q = query(collection(db, 'chat_messages'), orderBy('createdAt', 'asc'), limit(200));
+  return onSnapshot(
+    q,
+    (snap) => {
+      callback(snap.docs.map((d) => d.data()));
+    },
+    (err) => console.warn('Group chat listener error:', err?.message)
+  );
+}
+
+export async function sendDirectChatMessage({
+  sender,
+  recipientId,
+  type = 'text',
+  text = '',
+  audioDataUrl = '',
+  audioDuration = 0,
+  attachmentKind = '',
+  fileName = '',
+  fileDataUrl = '',
+  fileMime = '',
+  fileSize = 0,
+}) {
+  if (!sender?.uid || !recipientId) throw new Error('Sign in required');
+  const msgType = type === 'audio' ? 'audio' : 'text';
+  const cleanFileDataUrl = msgType === 'text' ? String(fileDataUrl || '').slice(0, 620000) : '';
+  const cleanText = String(text || '').slice(0, 4000);
+  if (msgType === 'text' && !cleanText.trim() && !cleanFileDataUrl) {
+    throw new Error('EMPTY_MESSAGE');
+  }
+  const settings = await fetchChatSettingsOnce();
+  const access = evaluateChatSendAccess(sender, 'dm', settings, cleanFileDataUrl ? 'file' : msgType);
+  if (!access.allowed) {
+    throw new Error(access.reason || 'CHAT_SEND_DENIED');
+  }
+  const roomId = getDirectRoomId(sender.uid, recipientId);
+  const msgId = sanitizeDocId(`dm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
+  const payload = {
+    id: msgId,
+    roomId,
+    senderId: sender.uid,
+    senderName: String(sender.displayName || 'User').slice(0, 100),
+    senderPhoto: String(sender.photoURL || ''),
+    senderRole: sender.isAdmin ? 'admin' : 'user',
+    senderVerified: Boolean(sender.isVerified || sender.isAdmin),
+    recipientId: String(recipientId),
+    type: msgType,
+    text: cleanText,
+    audioDataUrl: msgType === 'audio' ? String(audioDataUrl || '').slice(0, 740000) : '',
+    audioDuration: Number(audioDuration || 0),
+    attachmentKind: cleanFileDataUrl ? String(attachmentKind || 'file').slice(0, 24) : '',
+    fileName: cleanFileDataUrl ? String(fileName || 'file').slice(0, 180) : '',
+    fileDataUrl: cleanFileDataUrl,
+    fileMime: cleanFileDataUrl ? String(fileMime || '').slice(0, 120) : '',
+    fileSize: cleanFileDataUrl ? Number(fileSize || 0) : 0,
+    deleted: false,
+    createdAt: new Date().toISOString(),
+  };
+  try {
+    await setDoc(doc(db, 'direct_messages', msgId), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `direct_messages/${msgId}`);
+  }
+  return payload;
+}
+
+export async function deleteDirectChatMessage(messageId) {
+  if (!messageId) return;
+  try {
+    await updateDoc(doc(db, 'direct_messages', messageId), {
+      deleted: true,
+      text: '',
+      audioDataUrl: '',
+      fileDataUrl: '',
+      fileName: '',
+      attachmentKind: '',
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `direct_messages/${messageId}`);
+  }
+}
+
+export function subscribeDirectChatMessages(roomId, callback) {
+  if (!roomId) return () => {};
+  const q = query(collection(db, 'direct_messages'), where('roomId', '==', roomId));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data())
+        .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+      callback(list);
+    },
+    (err) => console.warn('Direct chat listener error:', err?.message)
+  );
+}
+
+// ---------- Real-Time Collaborative Coding ----------
+
+export async function createCollabSession({ owner, projectName = 'Live Collab Project', files = {}, activeFile = 'index.html' }) {
+  if (!owner?.uid) throw new Error('Sign in required');
+  if (owner.isBanned || !hasUserPermission(owner, 'canCollaborate')) {
+    throw new Error('NO_COLLAB_PERMISSION');
+  }
+  const sessionId = sanitizeDocId(`collab_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
+  const inviteCode = `CL-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  const safeFiles = sanitizeProjectFilesForFirestore(files);
+
+  const payload = {
+    id: sessionId,
+    projectName: String(projectName || 'Live Collab').slice(0, 120),
+    ownerId: owner.uid,
+    ownerName: String(owner.displayName || 'Host').slice(0, 100),
+    inviteCode,
+    files: safeFiles,
+    activeFile: activeFile || Object.keys(safeFiles)[0] || 'index.html',
+    lastEditedBy: owner.uid,
+    lastEditedByName: String(owner.displayName || 'Host').slice(0, 100),
+    lastEditRev: 1,
+    participants: {
+      [owner.uid]: {
+        uid: owner.uid,
+        displayName: owner.displayName || 'Host',
+        photoURL: owner.photoURL || '',
+        activeFile: activeFile || '',
+        lastActiveAt: Date.now(),
+      },
+    },
+    jitsiRoom: `CodeLabCollab_${sessionId}`,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+
+  try {
+    await setDoc(doc(db, 'collaborations', sessionId), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `collaborations/${sessionId}`);
+  }
+  return payload;
+}
+
+export async function joinCollabSessionByIdOrCode(idOrCode, user) {
+  if (!user?.uid || !idOrCode) throw new Error('Missing room code or user');
+  if (user.isBanned || !hasUserPermission(user, 'canCollaborate')) {
+    throw new Error('NO_COLLAB_PERMISSION');
+  }
+  const raw = String(idOrCode).trim();
+  let sessionDoc = null;
+
+  const directRef = doc(db, 'collaborations', sanitizeDocId(raw));
+  const directSnap = await getDoc(directRef);
+  if (directSnap.exists()) {
+    sessionDoc = directSnap.data();
+  } else {
+    const qSnap = await getDocs(
+      query(collection(db, 'collaborations'), where('inviteCode', '==', raw.toUpperCase()), limit(1))
+    );
+    if (!qSnap.empty) {
+      sessionDoc = qSnap.docs[0].data();
+    }
+  }
+
+  if (!sessionDoc) {
+    throw new Error('ROOM_NOT_FOUND');
+  }
+
+  const nextParticipants = {
+    ...(sessionDoc.participants || {}),
+    [user.uid]: {
+      uid: user.uid,
+      displayName: user.displayName || 'Collaborator',
+      photoURL: user.photoURL || '',
+      activeFile: sessionDoc.activeFile || '',
+      lastActiveAt: Date.now(),
+    },
+  };
+
+  await updateDoc(doc(db, 'collaborations', sessionDoc.id), {
+    participants: nextParticipants,
+    updatedAt: new Date().toISOString(),
+  });
+
+  return { ...sessionDoc, participants: nextParticipants };
+}
+
+export async function pushCollabWorkspaceUpdate(sessionId, { files, activeFile, editorUid, editorName, rev }) {
+  if (!sessionId) return;
+  const safeFiles = sanitizeProjectFilesForFirestore(files);
+  try {
+    await updateDoc(doc(db, 'collaborations', sessionId), {
+      files: safeFiles,
+      activeFile: activeFile || Object.keys(safeFiles)[0] || 'index.html',
+      lastEditedBy: editorUid || '',
+      lastEditedByName: editorName || '',
+      lastEditRev: Number(rev || Date.now()),
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    console.warn('Collab sync update warning:', err?.message);
+  }
+}
+
+export function subscribeCollabSession(sessionId, callback) {
+  if (!sessionId) return () => {};
+  return onSnapshot(
+    doc(db, 'collaborations', sanitizeDocId(sessionId)),
+    (snap) => {
+      if (snap.exists()) callback(snap.data());
+      else callback(null);
+    },
+    (err) => console.warn('Collab listener error:', err?.message)
+  );
+}
+
+export async function leaveCollabSession(sessionId, uid) {
+  if (!sessionId || !uid) return;
+  try {
+    const ref = doc(db, 'collaborations', sanitizeDocId(sessionId));
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    const parts = { ...(snap.data().participants || {}) };
+    delete parts[uid];
+    await updateDoc(ref, { participants: parts, updatedAt: new Date().toISOString() });
+  } catch {}
+}
+
+// ---------- Admin User Management, Verification, Warnings, Bans & Full Inspection ----------
+
+function assertIsAdmin(adminUser) {
+  if (!adminUser?.uid || !adminUser.isAdmin) {
+    throw new Error('ADMIN_ONLY');
+  }
+}
+
+export function subscribeAllUsersAdmin(callback) {
+  const q = query(collection(db, 'users'), limit(300));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => publicUserProjection(d.data()))
+        .filter(Boolean)
+        .sort((a, b) => {
+          if (a.isAdmin !== b.isAdmin) return a.isAdmin ? -1 : 1;
+          return String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || ''));
+        });
+      callback(list);
+    },
+    (err) => console.warn('Admin users listener warning:', err?.message)
+  );
+}
+
+export function subscribeAllProjectsAdmin(callback) {
+  const q = query(collection(db, 'projects'), limit(200));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data())
+        .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+      callback(list);
+    },
+    (err) => console.warn('Admin projects listener warning:', err?.message)
+  );
+}
+
+export async function adminFetchUserActivityDetails(targetUid) {
+  if (!targetUid) return null;
+  const [userSnap, projSnap, certSnap, progressSnap, chatSnap, dmSentSnap] = await Promise.all([
+    getDoc(doc(db, 'users', targetUid)).catch(() => null),
+    getDocs(query(collection(db, 'projects'), where('ownerId', '==', targetUid))).catch(() => null),
+    getDocs(query(collection(db, 'certificates'), where('uid', '==', targetUid))).catch(() => null),
+    getDoc(doc(db, 'user_progress', targetUid)).catch(() => null),
+    getDocs(query(collection(db, 'chat_messages'), where('senderId', '==', targetUid), limit(50))).catch(() => null),
+    getDocs(query(collection(db, 'direct_messages'), where('senderId', '==', targetUid), limit(50))).catch(() => null),
+  ]);
+
+  const user = userSnap?.exists() ? publicUserProjection(userSnap.data()) : null;
+  const projects = projSnap ? projSnap.docs.map((d) => d.data()).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))) : [];
+  const certificates = certSnap ? certSnap.docs.map((d) => d.data()).sort((a, b) => String(b.issuedAt || '').localeCompare(String(a.issuedAt || ''))) : [];
+  const progress = progressSnap?.exists() ? progressSnap.data() : null;
+  const groupMessages = chatSnap ? chatSnap.docs.map((d) => d.data()).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))) : [];
+  const directMessages = dmSentSnap ? dmSentSnap.docs.map((d) => d.data()).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))) : [];
+
+  return {
+    user,
+    projects,
+    certificates,
+    progress,
+    groupMessages,
+    directMessages,
+  };
+}
+
+export async function adminSetUserVerified(adminUser, targetUid, isVerified) {
+  assertIsAdmin(adminUser);
+  if (!targetUid) return;
+  await updateDoc(doc(db, 'users', targetUid), {
+    isVerified: Boolean(isVerified),
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function adminWarnUser(adminUser, targetUid, reason) {
+  assertIsAdmin(adminUser);
+  if (!targetUid) return;
+  const cleanReason = String(reason || '').trim().slice(0, 300);
+  if (!cleanReason) throw new Error('WARNING_REASON_REQUIRED');
+  const snap = await getDoc(doc(db, 'users', targetUid));
+  if (!snap.exists()) throw new Error('USER_NOT_FOUND');
+  const existing = snap.data();
+  const prevWarnings = Array.isArray(existing.warnings) ? existing.warnings : [];
+  const warningEntry = {
+    id: `warn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    reason: cleanReason,
+    byName: adminUser.displayName || 'Admin',
+    createdAt: new Date().toISOString(),
+  };
+  const nextWarnings = [warningEntry, ...prevWarnings].slice(0, 30);
+  await updateDoc(doc(db, 'users', targetUid), {
+    warnings: nextWarnings,
+    warningsCount: nextWarnings.length,
+    lastWarning: warningEntry,
+    updatedAt: new Date().toISOString(),
+  });
+  return warningEntry;
+}
+
+export async function adminClearUserWarnings(adminUser, targetUid) {
+  assertIsAdmin(adminUser);
+  if (!targetUid) return;
+  await updateDoc(doc(db, 'users', targetUid), {
+    warnings: [],
+    warningsCount: 0,
+    lastWarning: null,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function adminSetUserBanned(adminUser, targetUid, isBanned, banReason = '') {
+  assertIsAdmin(adminUser);
+  if (!targetUid || targetUid === adminUser.uid) throw new Error('CANNOT_BAN_SELF');
+  await updateDoc(doc(db, 'users', targetUid), {
+    isBanned: Boolean(isBanned),
+    banReason: Boolean(isBanned) ? String(banReason || '').trim().slice(0, 300) : '',
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function adminUpdateUserPermissions(adminUser, targetUid, permissions) {
+  assertIsAdmin(adminUser);
+  if (!targetUid) return;
+  const normalized = normalizeUserPermissions(permissions);
+  await updateDoc(doc(db, 'users', targetUid), {
+    permissions: normalized,
+    role: normalized.customEnabled && normalized.canModerateChat ? 'moderator' : 'user',
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function adminDeleteUserAccount(adminUser, targetUid) {
+  assertIsAdmin(adminUser);
+  if (!targetUid || targetUid === adminUser.uid) throw new Error('CANNOT_DELETE_SELF');
+  const targetSnap = await getDoc(doc(db, 'users', targetUid));
+  if (targetSnap.exists() && targetSnap.data()?.isAdmin) {
+    throw new Error('CANNOT_DELETE_ADMIN');
+  }
+  await deleteDoc(doc(db, 'users', targetUid));
+  await deleteDoc(doc(db, 'user_progress', targetUid)).catch(() => {});
+}
+

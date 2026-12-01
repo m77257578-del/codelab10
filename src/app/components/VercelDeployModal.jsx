@@ -434,24 +434,24 @@ export default function VercelDeployModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-0 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden"
+        className="w-full sm:max-w-2xl h-[100dvh] sm:h-auto sm:max-h-[90vh] flex flex-col bg-white dark:bg-[#0f172a] border-0 sm:border border-slate-200 dark:border-slate-700 rounded-none sm:rounded-2xl shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-slate-900 dark:bg-white text-white dark:text-slate-900">
+        <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-slate-900 dark:bg-white text-white dark:text-slate-900 shrink-0">
               <Triangle className="w-3.5 h-3.5 fill-current" />
             </span>
-            <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm sm:text-base">
+            <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm sm:text-base truncate">
               {t('vercelModalTitle')}
             </h3>
             {vercelUser && (
-              <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 shrink-0">
                 @{vercelUser.username}
               </span>
             )}
@@ -460,14 +460,15 @@ export default function VercelDeployModal({
             type="button"
             onClick={onClose}
             aria-label={t('closeAria')}
-            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/30 text-xs font-semibold shrink-0"
           >
             <X className="w-4 h-4" />
+            <span>{locale === 'en' ? 'Exit' : 'خروج'}</span>
           </button>
         </div>
 
         {/* Body */}
-        <div className="p-5 space-y-4 overflow-y-auto">
+        <div className="p-4 sm:p-5 space-y-4 flex-1 min-h-0 overflow-y-auto">
           {!vercelUser || !vercelSessionToken ? (
             <div className="space-y-4 py-1">
               {vercelLink && (
