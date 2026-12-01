@@ -59,11 +59,13 @@ import {
   saveActiveAiProvider,
   saveAiKeyForProvider,
 } from '../lib/aiPluginsEngine';
+import { EXTERNAL_LIBRARIES_100 } from '../lib/externalLibsCatalog';
+import ExternalLibsBrowser from './ExternalLibsBrowser';
 
 export default function MarketplaceModal({
   open,
   onClose,
-  initialTab = 'extensions', // 'extensions' | 'packages' | 'installed' | 'ai-keys'
+  initialTab = 'extensions', // 'extensions' | 'libraries' | 'packages' | 'installed' | 'ai-keys'
   locale = 'ar',
   files = {},
   activeFile = '',
@@ -75,6 +77,7 @@ export default function MarketplaceModal({
   onOpenToolPlugin,
   onInjectCdnResult,
   onUninstallCdnPackage,
+  onInsertCodeSnippet,
   onResetAllInstalled,
 }) {
   const isEn = locale === 'en';
@@ -478,6 +481,11 @@ export default function MarketplaceModal({
                 en: `Extensions (${allAvailableExtensions.length}+)`,
               },
               {
+                id: 'libraries',
+                ar: `مكتبات +${EXTERNAL_LIBRARIES_100.length} (Fonts & Icons)`,
+                en: `${EXTERNAL_LIBRARIES_100.length}+ Libs (Fonts & Icons)`,
+              },
+              {
                 id: 'packages',
                 ar: `حزم npm و CDN (${CDN_CATALOG.length}+)`,
                 en: `npm / CDN (${CDN_CATALOG.length}+)`,
@@ -489,8 +497,8 @@ export default function MarketplaceModal({
               },
               {
                 id: 'ai-keys',
-                ar: `مفاتيح AI (${connectedProviderCount}/8)`,
-                en: `AI Keys (${connectedProviderCount}/8)`,
+                ar: `مفاتيح AI (${connectedProviderCount}/${AI_PROVIDERS.length})`,
+                en: `AI Keys (${connectedProviderCount}/${AI_PROVIDERS.length})`,
               },
             ].map((tab) => (
               <button
@@ -523,13 +531,17 @@ export default function MarketplaceModal({
                   onChange={(e) => setQuery(e.target.value)}
                   data-testid="marketplace-search-input"
                   placeholder={
-                    modeTab === 'packages'
+                    modeTab === 'libraries'
                       ? isEn
-                        ? 'Search curated CDN libraries or live npm registry (e.g. gsap, zod, three)...'
-                        : 'ابحث في المكتبات الجاهزة أو سجل npm الحقيقي (مثل gsap, zod, chart.js)...'
-                      : isEn
-                        ? 'Search Extensions in Marketplace (Themes, Error Lens, Rainbow Brackets, Snippets, AI)...'
-                        : 'ابحث في متجر الإضافات (سمات، Error Lens، Rainbow Brackets، اختصارات، AI)...'
+                        ? 'Search 120+ libs (Google Fonts, Cairo, Font Awesome, Bootstrap Icons, GSAP, Chart.js)...'
+                        : 'ابحث في +122 مكتبة (Google Fonts، Cairo، Font Awesome، أيقونات، GSAP، Chart.js)...'
+                      : modeTab === 'packages'
+                        ? isEn
+                          ? 'Search curated CDN libraries or live npm registry (e.g. gsap, zod, three)...'
+                          : 'ابحث في المكتبات الجاهزة أو سجل npm الحقيقي (مثل gsap, zod, chart.js)...'
+                        : isEn
+                          ? 'Search Extensions in Marketplace (Themes, Error Lens, Rainbow Brackets, Snippets, AI)...'
+                          : 'ابحث في متجر الإضافات (سمات، Error Lens، Rainbow Brackets، اختصارات، AI)...'
                   }
                   className="w-full ps-9 pe-8 py-1.5 rounded-md border border-[#cecece] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-xs outline-none focus:border-[#007acc]"
                 />
@@ -589,18 +601,18 @@ export default function MarketplaceModal({
                   <KeyRound className="w-4 h-4 text-[#007acc]" />
                   <span>
                     {isEn
-                      ? 'Bring Your Own AI Key — 8 Supported Providers (Auto Model Detection)'
-                      : 'ربط مفتاح الذكاء الاصطناعي الشخصي — 8 أدوات عالمية (تشغيل تلقائي بدون تحديد نموذج)'}
+                      ? `Bring Your Own AI Key — ${AI_PROVIDERS.length} Supported Providers (Auto Model Detection)`
+                      : `ربط مفتاح الذكاء الاصطناعي الشخصي — ${AI_PROVIDERS.length} نماذج عالمية (تشغيل تلقائي بدون تحديد نموذج)`}
                   </span>
                 </h3>
                 <p className="text-xs text-[#616161] dark:text-[#9d9d9d] leading-relaxed">
                   {isEn
-                    ? 'Choose any provider below and paste your API key. Keys stay in your browser localStorage only. CodeLab automatically discovers the working model enabled on your key — no manual model picking needed.'
-                    : 'اختر أي أداة من الأدوات الـ 8 أدناه وألصق مفتاحك الشخصي. تُحفظ المفاتيح في متصفحك فقط، ويتم اكتشاف وتشغيل النموذج المتاح لمفتاحك تلقائياً دون إلزامك بتحديد نموذج معين.'}
+                    ? 'Choose any provider below (including GitHub Copilot, Gemini, OpenAI, Claude, etc.) and paste your API key. Keys stay in your browser localStorage only. CodeLab automatically discovers the working model enabled on your key.'
+                    : `اختر أي نموذج من النماذج الـ ${AI_PROVIDERS.length} أدناه (مثل GitHub Copilot و Gemini و OpenAI و Claude) وألصق مفتاحك الشخصي. تُحفظ المفاتيح في متصفحك فقط ويتم تشغيل النموذج تلقائياً.`}
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                 {AI_PROVIDERS.map((prov) => {
                   const isActive = activeProvider === prov.id;
                   const isConnected = Boolean(String(keysMap[prov.id] || '').trim());
@@ -721,6 +733,18 @@ export default function MarketplaceModal({
               </form>
             </div>
           </div>
+        ) : modeTab === 'libraries' ? (
+          <ExternalLibsBrowser
+            files={files}
+            activeFile={activeFile}
+            locale={locale}
+            query={query}
+            mobilePane={mobilePane}
+            setMobilePane={setMobilePane}
+            onInjectFiles={(res, libItem) => onInjectCdnResult?.(res, libItem)}
+            onInsertSnippet={(snippet, label) => onInsertCodeSnippet?.(snippet, label)}
+            onNotify={showToast}
+          />
         ) : (
           /* SPLIT-PANE VS CODE MARKETPLACE LAYOUT (Full-pane switcher on mobile) */
           <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
@@ -1615,8 +1639,8 @@ export default function MarketplaceModal({
                         <Sparkles className="w-4 h-4 text-[#007acc] shrink-0" />
                         <span>
                           {isEn
-                            ? `Supports 8 BYOK AI providers (${connectedProviderCount}/8 connected) with automatic model detection.`
-                            : `يدعم 8 أدوات ذكاء اصطناعي بمفتاحك (${connectedProviderCount}/8 متصل) مع اختيار تلقائي للنموذج.`}
+                            ? `Supports ${AI_PROVIDERS.length} BYOK AI providers (${connectedProviderCount}/${AI_PROVIDERS.length} connected) with automatic model detection.`
+                            : `يدعم ${AI_PROVIDERS.length} نماذج ذكاء اصطناعي بمفتاحك (${connectedProviderCount}/${AI_PROVIDERS.length} متصل) مع اختيار تلقائي للنموذج.`}
                         </span>
                       </div>
                       <button

@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import {
   adminClearUserWarnings,
+  adminDeleteAllNonAdminUsers,
   adminDeleteUserAccount,
   adminFetchUserActivityDetails,
   adminSetUserBanned,
@@ -91,6 +92,7 @@ export default function AdminDashboardModal({
   const [banReasonInput, setBanReasonInput] = useState('');
   const [permsDraft, setPermsDraft] = useState({ ...DEFAULT_USER_PERMISSIONS });
   const [confirmDeleteUid, setConfirmDeleteUid] = useState('');
+  const [confirmDeleteAllOpen, setConfirmDeleteAllOpen] = useState(false);
   const [busyAction, setBusyAction] = useState('');
 
   useEffect(() => {
@@ -312,6 +314,25 @@ export default function AdminDashboardModal({
     }
   };
 
+  const handleDeleteAllNonAdminUsers = async () => {
+    setBusyAction('delete_all_users');
+    try {
+      const res = await adminDeleteAllNonAdminUsers(currentUser);
+      setSelectedUserId('');
+      setUserDetails(null);
+      setConfirmDeleteAllOpen(false);
+      onNotice?.(
+        isEn
+          ? `Deleted ${res.deletedCount} non-admin user(s)`
+          : `تم حذف ${res.deletedCount} حساب مستخدم والاحتفاظ بحساب المدير فقط`
+      );
+    } catch (err) {
+      onNotice?.(err?.message || 'Bulk delete failed');
+    } finally {
+      setBusyAction('');
+    }
+  };
+
   const handleToggleChatLock = async (field) => {
     setBusyAction(`chatlock_${field}`);
     try {
@@ -520,6 +541,45 @@ export default function AdminDashboardModal({
                       </button>
                     ))}
                   </div>
+                  {users.some((u) => !u.isAdmin) && (
+                    <div className="pt-1">
+                      {confirmDeleteAllOpen ? (
+                        <div className="flex items-center justify-between gap-2 p-2 rounded-xl bg-rose-500/15 border border-rose-500/40 text-[11px]">
+                          <span className="font-bold text-rose-500">
+                            {isEn ? 'Delete ALL non-admin users?' : 'تأكيد حذف كل الأعضاء ماعدا المدير؟'}
+                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              disabled={busyAction === 'delete_all_users'}
+                              onClick={handleDeleteAllNonAdminUsers}
+                              className="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold"
+                            >
+                              {isEn ? 'Confirm' : 'تأكيد'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteAllOpen(false)}
+                              className="px-2 py-1 rounded-lg border border-slate-400/40"
+                            >
+                              {isEn ? 'Cancel' : 'إلغاء'}
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteAllOpen(true)}
+                          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-500/35 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-[11px] font-bold transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>
+                            {isEn ? 'Delete All Users Except Admin' : 'حذف جميع المستخدمين ماعدا المدير'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-200 dark:divide-slate-800">

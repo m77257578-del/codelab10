@@ -10,6 +10,8 @@ import {
   Sparkles,
   AlertCircle,
   Camera,
+  Eye,
+  EyeOff,
   X,
   Trash2,
 } from 'lucide-react';
@@ -25,6 +27,7 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess, isEn }) {
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [photoURL, setPhotoURL] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -34,6 +37,7 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess, isEn }) {
       setIsSignUp(false);
       setError('');
       setPassword('');
+      setShowPassword(false);
       setPhotoURL('');
     }
   }, [isOpen]);
@@ -62,6 +66,16 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess, isEn }) {
       if (isSignUp) {
         if (!displayName.trim() || !email.trim() || !password) {
           setError(isEn ? 'Please fill in name, email, and password' : 'يرجى إدخال الاسم والبريد الإلكتروني وكلمة المرور');
+          setLoading(false);
+          return;
+        }
+        const trimmedEmail = email.trim().toLowerCase();
+        if (/@(gmai|gmial|gmal|gmail\.co|hotmal|yaho)\.com$/i.test(trimmedEmail)) {
+          setError(
+            isEn
+              ? 'Please double-check your email domain (did you mean @gmail.com / @hotmail.com / @yahoo.com?)'
+              : 'تأكد من كتابة البريد الإلكتروني بشكل صحيح (مثال: @gmail.com بدلاً من خطأ مطبعي)'
+          );
           setLoading(false);
           return;
         }
@@ -296,16 +310,27 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess, isEn }) {
               {isEn ? 'Password' : 'كلمة المرور'}
             </label>
             <div className="relative">
-              <Lock className="absolute end-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#858585]" />
+              <Lock className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#858585] pointer-events-none" />
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 dir="ltr"
                 required
+                data-testid="auth-password-input"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full bg-[#2d2d2d] border border-[#3c3c3c] rounded-xl px-4 py-2.5 pe-10 text-sm text-white placeholder-[#656565] focus:outline-none focus:border-[#007acc]"
+                className="w-full bg-[#2d2d2d] border border-[#3c3c3c] rounded-xl ps-9 pe-10 py-2.5 text-sm text-white placeholder-[#656565] focus:outline-none focus:border-[#007acc]"
               />
+              <button
+                type="button"
+                data-testid="auth-toggle-password-btn"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? (isEn ? 'Hide password' : 'إخفاء كلمة المرور') : isEn ? 'Show password' : 'إظهار كلمة المرور'}
+                title={showPassword ? (isEn ? 'Hide password' : 'إخفاء كلمة المرور') : isEn ? 'Show password' : 'إظهار كلمة المرور'}
+                className="absolute end-3 top-1/2 -translate-y-1/2 text-[#9d9d9d] hover:text-white transition-colors"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
             </div>
           </div>
 

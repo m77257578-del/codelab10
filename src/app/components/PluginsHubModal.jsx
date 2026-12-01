@@ -21,6 +21,7 @@ import {
   GitCompare,
   KeyRound,
   Layers,
+  Library,
   Maximize2,
   MessageSquareCode,
   Minimize2,
@@ -110,6 +111,7 @@ export default function PluginsHubModal({
   codingStats,
   pomodoroState,
   onPomodoroAction,
+  onOpenExternalLibs,
 }) {
   const isEn = locale === 'en';
   const dir = isEn ? 'ltr' : 'rtl';
@@ -581,8 +583,8 @@ export default function PluginsHubModal({
                 </h2>
                 <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 truncate">
                   {isEn
-                    ? '8 AI Providers (Auto-Model Detection) · Runs directly from your browser with your own key'
-                    : 'يدعم 8 أدوات ذكاء اصطناعي (اكتشاف تلقائي للنموذج) · يعمل من متصفحك بمفتاحك الشخصي'}
+                    ? `${AI_PROVIDERS.length} AI Providers (incl. GitHub Copilot · Auto-Model) · Runs with your own key`
+                    : `يدعم ${AI_PROVIDERS.length} نماذج ذكاء اصطناعي (بينها GitHub Copilot · اكتشاف تلقائي) بمفتاحك الشخصي`}
                 </p>
               </div>
             </div>
@@ -647,8 +649,8 @@ export default function PluginsHubModal({
                       ? 'AI Key Connected'
                       : 'مفتاح الذكاء محفوظ'
                     : isEn
-                      ? 'Connect AI Key (8 Tools)'
-                      : 'ربط مفتاح AI (8 أدوات)'}
+                      ? `Connect AI Key (${AI_PROVIDERS.length} Models)`
+                      : `ربط مفتاح AI (${AI_PROVIDERS.length} نماذج)`}
               </span>
             </button>
 
@@ -1809,6 +1811,35 @@ export default function PluginsHubModal({
                 {/* 9. QUICK CDN & NPM PACKAGE MANAGER */}
                 {selectedPlugin === 'cdn-manager' && (
                   <div className="space-y-4">
+                    {onOpenExternalLibs && (
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-2xl border border-indigo-500/30 bg-gradient-to-r from-indigo-500/10 via-sky-500/10 to-purple-500/10 px-4 py-3">
+                        <div className="flex items-start gap-2.5">
+                          <div className="p-2 rounded-xl bg-indigo-500/15 text-indigo-500 dark:text-indigo-300 shrink-0">
+                            <Library className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                              {isEn
+                                ? '122+ External Libraries Hub (Google Fonts · Font Awesome · Icons · Linking Guide)'
+                                : 'مركز +122 مكتبة خارجية (Google Fonts · Font Awesome · الأيقونات · طرق الربط)'}
+                            </div>
+                            <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
+                              {isEn
+                                ? 'Live typography & clickable icon cheatsheets with step-by-step HTML, CSS (@import) & JS linking snippets.'
+                                : 'معاينة حية للخطوط العربية والإنجليزية، لوحة الأيقونات الجاهزة للنسخ والإدراج، وروابط الربط في HTML و CSS و JS.'}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={onOpenExternalLibs}
+                          className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold whitespace-nowrap shrink-0 transition-colors"
+                        >
+                          {isEn ? 'Open 122+ Libs Hub' : 'فتح دليل +122 مكتبة'}
+                        </button>
+                      </div>
+                    )}
+
                     <div className="flex flex-col sm:flex-row gap-2">
                       <div className="relative flex-1">
                         <Search className="w-4 h-4 text-slate-400 absolute top-2.5 start-3" />

@@ -1,7 +1,7 @@
-// 105 Curated External Developer Libraries, Google Fonts, Icons & CDN Snippets Hub
+// 122+ Curated External Developer Libraries, Google Fonts, Icons & CDN Snippets Hub
 
 export const EXTERNAL_LIB_CATEGORIES = [
-  { id: 'all', labelAr: 'الكل (105)', labelEn: 'All (105)' },
+  { id: 'all', labelAr: 'الكل (122)', labelEn: 'All (122)' },
   { id: 'fonts', labelAr: 'الخطوط (Google Fonts)', labelEn: 'Google Fonts' },
   { id: 'icons', labelAr: 'الأيقونات (Font Awesome+)', labelEn: 'Icons' },
   { id: 'css', labelAr: 'تنسيق وواجهات CSS', labelEn: 'CSS & UI' },
@@ -14,14 +14,18 @@ export const EXTERNAL_LIB_CATEGORIES = [
 export const TOP_FONT_AWESOME_ICONS = [
   { name: 'Home', cls: 'fa-solid fa-house' },
   { name: 'User', cls: 'fa-solid fa-user' },
+  { name: 'Users', cls: 'fa-solid fa-users' },
   { name: 'Search', cls: 'fa-solid fa-magnifying-glass' },
   { name: 'Heart', cls: 'fa-solid fa-heart' },
   { name: 'Star', cls: 'fa-solid fa-star' },
   { name: 'Cart', cls: 'fa-solid fa-cart-shopping' },
+  { name: 'Bag', cls: 'fa-solid fa-bag-shopping' },
   { name: 'Bell', cls: 'fa-solid fa-bell' },
   { name: 'Envelope', cls: 'fa-solid fa-envelope' },
+  { name: 'Comment', cls: 'fa-solid fa-comment-dots' },
   { name: 'Phone', cls: 'fa-solid fa-phone' },
   { name: 'Check', cls: 'fa-solid fa-check' },
+  { name: 'Circle Check', cls: 'fa-solid fa-circle-check' },
   { name: 'X / Close', cls: 'fa-solid fa-xmark' },
   { name: 'Settings', cls: 'fa-solid fa-gear' },
   { name: 'Trash', cls: 'fa-solid fa-trash' },
@@ -30,20 +34,28 @@ export const TOP_FONT_AWESOME_ICONS = [
   { name: 'Download', cls: 'fa-solid fa-download' },
   { name: 'Upload', cls: 'fa-solid fa-upload' },
   { name: 'Share', cls: 'fa-solid fa-share-nodes' },
+  { name: 'Copy', cls: 'fa-solid fa-copy' },
   { name: 'Lock', cls: 'fa-solid fa-lock' },
   { name: 'Unlock', cls: 'fa-solid fa-unlock' },
   { name: 'Eye', cls: 'fa-solid fa-eye' },
+  { name: 'Eye Slash', cls: 'fa-solid fa-eye-slash' },
   { name: 'Calendar', cls: 'fa-solid fa-calendar-days' },
   { name: 'Clock', cls: 'fa-solid fa-clock' },
   { name: 'Location', cls: 'fa-solid fa-location-dot' },
   { name: 'Code', cls: 'fa-solid fa-code' },
+  { name: 'Terminal', cls: 'fa-solid fa-terminal' },
   { name: 'Rocket', cls: 'fa-solid fa-rocket' },
   { name: 'Bolt', cls: 'fa-solid fa-bolt' },
+  { name: 'Fire', cls: 'fa-solid fa-fire' },
   { name: 'Globe', cls: 'fa-solid fa-globe' },
   { name: 'Moon', cls: 'fa-solid fa-moon' },
   { name: 'Sun', cls: 'fa-solid fa-sun' },
   { name: 'Bars Menu', cls: 'fa-solid fa-bars' },
   { name: 'Arrow Right', cls: 'fa-solid fa-arrow-right' },
+  { name: 'Arrow Left', cls: 'fa-solid fa-arrow-left' },
+  { name: 'Play', cls: 'fa-solid fa-play' },
+  { name: 'Image', cls: 'fa-solid fa-image' },
+  { name: 'Bookmark', cls: 'fa-regular fa-bookmark' },
   { name: 'GitHub', cls: 'fa-brands fa-github' },
   { name: 'WhatsApp', cls: 'fa-brands fa-whatsapp' },
   { name: 'Instagram', cls: 'fa-brands fa-instagram' },
@@ -55,26 +67,108 @@ export const TOP_BOOTSTRAP_ICONS = [
   { name: 'Person', cls: 'bi bi-person-circle' },
   { name: 'Search', cls: 'bi bi-search' },
   { name: 'Heart', cls: 'bi bi-heart-fill' },
+  { name: 'Star', cls: 'bi bi-star-fill' },
   { name: 'Cart', cls: 'bi bi-cart3' },
   { name: 'Bell', cls: 'bi bi-bell-fill' },
+  { name: 'Envelope', cls: 'bi bi-envelope-fill' },
   { name: 'Gear', cls: 'bi bi-gear-fill' },
   { name: 'Check Circle', cls: 'bi bi-check-circle-fill' },
   { name: 'Lightning', cls: 'bi bi-lightning-charge-fill' },
   { name: 'Chat', cls: 'bi bi-chat-dots-fill' },
   { name: 'Code Slash', cls: 'bi bi-code-slash' },
+  { name: 'Rocket', cls: 'bi bi-rocket-takeoff-fill' },
   { name: 'Moon Stars', cls: 'bi bi-moon-stars-fill' },
+  { name: 'Sun', cls: 'bi bi-sun-fill' },
+  { name: 'Trash', cls: 'bi bi-trash3-fill' },
+  { name: 'Download', cls: 'bi bi-download' },
 ];
 
 export const TOP_MATERIAL_SYMBOLS = [
-  'home', 'search', 'person', 'favorite', 'shopping_cart', 'notifications',
-  'settings', 'check_circle', 'delete', 'edit', 'download', 'share',
+  'home', 'search', 'person', 'favorite', 'star', 'shopping_cart', 'notifications',
+  'settings', 'check_circle', 'delete', 'edit', 'download', 'upload', 'share',
   'lock', 'visibility', 'mail', 'call', 'schedule', 'location_on',
-  'code', 'rocket_launch', 'bolt', 'dark_mode', 'light_mode', 'menu',
+  'code', 'terminal', 'rocket_launch', 'bolt', 'dark_mode', 'light_mode', 'menu', 'arrow_forward',
+];
+
+export const TOP_REMIX_ICONS = [
+  { name: 'Home', cls: 'ri-home-4-line' },
+  { name: 'User', cls: 'ri-user-3-line' },
+  { name: 'Search', cls: 'ri-search-line' },
+  { name: 'Heart', cls: 'ri-heart-fill' },
+  { name: 'Star', cls: 'ri-star-fill' },
+  { name: 'Flash', cls: 'ri-flashlight-fill' },
+  { name: 'Code', cls: 'ri-code-s-slash-line' },
+  { name: 'Rocket', cls: 'ri-rocket-2-line' },
+  { name: 'Settings', cls: 'ri-settings-3-line' },
+  { name: 'Cart', cls: 'ri-shopping-cart-2-line' },
+  { name: 'Bell', cls: 'ri-notification-3-line' },
+  { name: 'GitHub', cls: 'ri-github-fill' },
+];
+
+export const TOP_BOXICONS = [
+  { name: 'Home', cls: 'bx bx-home-alt' },
+  { name: 'User', cls: 'bx bx-user' },
+  { name: 'Search', cls: 'bx bx-search' },
+  { name: 'Heart', cls: 'bx bxs-heart' },
+  { name: 'Star', cls: 'bx bxs-star' },
+  { name: 'Rocket', cls: 'bx bx-rocket' },
+  { name: 'Code', cls: 'bx bx-code-alt' },
+  { name: 'Bell', cls: 'bx bx-bell' },
+  { name: 'Cart', cls: 'bx bx-cart' },
+  { name: 'Cog', cls: 'bx bx-cog' },
+  { name: 'Check', cls: 'bx bx-check-circle' },
+  { name: 'GitHub', cls: 'bx bxl-github' },
+];
+
+export const TOP_TABLER_ICONS = [
+  { name: 'Home', cls: 'ti ti-home' },
+  { name: 'User', cls: 'ti ti-user' },
+  { name: 'Search', cls: 'ti ti-search' },
+  { name: 'Heart', cls: 'ti ti-heart' },
+  { name: 'Star', cls: 'ti ti-star' },
+  { name: 'Rocket', cls: 'ti ti-rocket' },
+  { name: 'Code', cls: 'ti ti-code' },
+  { name: 'Bolt', cls: 'ti ti-bolt' },
+  { name: 'Bell', cls: 'ti ti-bell' },
+  { name: 'Settings', cls: 'ti ti-settings' },
+  { name: 'Check', cls: 'ti ti-circle-check' },
+  { name: 'GitHub', cls: 'ti ti-brand-github' },
+];
+
+export const TOP_DEVICON_ICONS = [
+  { name: 'HTML5', cls: 'devicon-html5-plain colored' },
+  { name: 'CSS3', cls: 'devicon-css3-plain colored' },
+  { name: 'JavaScript', cls: 'devicon-javascript-plain colored' },
+  { name: 'TypeScript', cls: 'devicon-typescript-plain colored' },
+  { name: 'React', cls: 'devicon-react-original colored' },
+  { name: 'Next.js', cls: 'devicon-nextjs-plain' },
+  { name: 'Tailwind', cls: 'devicon-tailwindcss-original colored' },
+  { name: 'Node.js', cls: 'devicon-nodejs-plain colored' },
+  { name: 'Python', cls: 'devicon-python-plain colored' },
+  { name: 'Git', cls: 'devicon-git-plain colored' },
+  { name: 'Docker', cls: 'devicon-docker-plain colored' },
+  { name: 'Firebase', cls: 'devicon-firebase-plain colored' },
+];
+
+export const TOP_FLAG_ICONS = [
+  { name: 'Egypt (EG)', cls: 'fi fi-eg', htmlTag: '<span class="fi fi-eg"></span>' },
+  { name: 'Saudi Arabia (SA)', cls: 'fi fi-sa', htmlTag: '<span class="fi fi-sa"></span>' },
+  { name: 'UAE (AE)', cls: 'fi fi-ae', htmlTag: '<span class="fi fi-ae"></span>' },
+  { name: 'Jordan (JO)', cls: 'fi fi-jo', htmlTag: '<span class="fi fi-jo"></span>' },
+  { name: 'Morocco (MA)', cls: 'fi fi-ma', htmlTag: '<span class="fi fi-ma"></span>' },
+  { name: 'Kuwait (KW)', cls: 'fi fi-kw', htmlTag: '<span class="fi fi-kw"></span>' },
+  { name: 'Qatar (QA)', cls: 'fi fi-qa', htmlTag: '<span class="fi fi-qa"></span>' },
+  { name: 'Palestine (PS)', cls: 'fi fi-ps', htmlTag: '<span class="fi fi-ps"></span>' },
+  { name: 'USA (US)', cls: 'fi fi-us', htmlTag: '<span class="fi fi-us"></span>' },
+  { name: 'UK (GB)', cls: 'fi fi-gb', htmlTag: '<span class="fi fi-gb"></span>' },
+  { name: 'Germany (DE)', cls: 'fi fi-de', htmlTag: '<span class="fi fi-de"></span>' },
+  { name: 'France (FR)', cls: 'fi fi-fr', htmlTag: '<span class="fi fi-fr"></span>' },
 ];
 
 function gf(id, name, familyQuery, cssFamily, descAr, descEn, sampleAr = 'مرحباً بك في كود لاب — تصميم عربي احترافي 123', sampleEn = 'Clean Typography for Modern Web Apps 0123') {
-  const linkTag = `<link rel="preconnect" href="https://fonts.googleapis.com">\n<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n<link href="https://fonts.googleapis.com/css2?family=${familyQuery}&display=swap" rel="stylesheet">`;
-  const cssImport = `@import url('https://fonts.googleapis.com/css2?family=${familyQuery}&display=swap');`;
+  const fontUrl = `https://fonts.googleapis.com/css2?family=${familyQuery}&display=swap`;
+  const linkTag = `<link rel="preconnect" href="https://fonts.googleapis.com">\n<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n<link href="${fontUrl}" rel="stylesheet">`;
+  const cssImport = `@import url('${fontUrl}');`;
   return {
     id,
     name: `Google Fonts: ${name}`,
@@ -86,6 +180,7 @@ function gf(id, name, familyQuery, cssFamily, descAr, descEn, sampleAr = 'مرح
     howAr: `1) ضع وسم <link> داخل <head> في ملف HTML (أو @import في أعلى ملف CSS).\n2) طبّق خاصية font-family: ${cssFamily}; على body أو العنصر المطلوب.`,
     howEn: `1) Paste the <link> inside HTML <head> (or @import at top of CSS).\n2) Set font-family: ${cssFamily}; on body or your elements.`,
     htmlTag: linkTag,
+    previewCssUrl: fontUrl,
     cssCode: `${cssImport}\n\nbody {\n  font-family: ${cssFamily};\n}`,
     usageCode: `<style>\n  body {\n    font-family: ${cssFamily};\n  }\n</style>\n<h1 style="font-family: ${cssFamily};">${sampleAr}</h1>`,
     detectRe: new RegExp(name.replace(/\s+/g, '\\+?\\s*'), 'i'),
@@ -123,6 +218,16 @@ export const EXTERNAL_LIBRARIES_100 = [
   gf('gf-plus-jakarta', 'Plus Jakarta Sans', 'Plus+Jakarta+Sans:wght@400;500;600;700;800', "'Plus Jakarta Sans', sans-serif", 'خط عصري أنيق لتصميمات المواقع الاحترافية.', 'Sharp modern geometric UI typeface.'),
   gf('gf-jetbrains-mono', 'JetBrains Mono', 'JetBrains+Mono:wght@400;500;600;700', "'JetBrains Mono', monospace", 'أفضل خط برمجي أحادي المسافة لعرض الأكواد بوضوح.', 'Developer monospace font built specifically for code.'),
   gf('gf-fira-code', 'Fira Code', 'Fira+Code:wght@400;500;600;700', "'Fira Code', monospace", 'خط برمجي يدعم ربط الرموز البرمجية (Ligatures).', 'Popular coding monospace font with programming ligatures.'),
+  gf('gf-noto-kufi-arabic', 'Noto Kufi Arabic', 'Noto+Kufi+Arabic:wght@400;500;600;700;800', "'Noto Kufi Arabic', sans-serif", 'خط كوفي عربي عصري ومميز للشعارات وعناوين البطاقات.', 'Modern Arabic Kufi typeface ideal for headings & branding.'),
+  gf('gf-markazi-text', 'Markazi Text', 'Markazi+Text:wght@400;500;600;700', "'Markazi Text', serif", 'خط عربي مقروء بوضوح ممتاز للفقرات والمدونات.', 'Classic legible Arabic serif typeface for editorial text.'),
+  gf('gf-aref-ruqaa', 'Aref Ruqaa', 'Aref+Ruqaa:wght@400;700', "'Aref Ruqaa', serif", 'خط رقعة عربي فني أنيق للعناوين والاقتباسات.', 'Artistic Ruqaa calligraphy Arabic font for headers & quotes.'),
+  gf('gf-reem-kufi', 'Reem Kufi', 'Reem+Kufi:wght@400;500;600;700', "'Reem Kufi', sans-serif", 'خط كوفي هندسي ناعم للمشاريع الحديثة.', 'Contemporary Kufi Arabic font with playful curves.'),
+  gf('gf-montserrat', 'Montserrat', 'Montserrat:wght@400;500;600;700;800', "'Montserrat', sans-serif", 'خط إنجليزي هندسي بارز لصفحات الهبوط والشعارات.', 'Bold geometric display sans-serif for headers & hero banners.'),
+  gf('gf-open-sans', 'Open Sans', 'Open+Sans:wght@400;500;600;700', "'Open Sans', sans-serif", 'خط إنجليزي مريح جداً للقراءة في كل المنصات.', 'Friendly humanist sans-serif optimized for legibility.'),
+  gf('gf-lato', 'Lato', 'Lato:wght@300;400;700;900', "'Lato', sans-serif", 'خط نظيف ومتوازن لتطبيقات الأعمال ولوحات التحكم.', 'Warm yet crisp sans-serif widely used in dashboards.'),
+  gf('gf-playfair-display', 'Playfair Display', 'Playfair+Display:ital,wght@0,400;0,700;1,400', "'Playfair Display', serif", 'خط Serif فاخر للمجلات والمتاجر الراقية.', 'High-contrast editorial serif typeface for luxury titles.'),
+  gf('gf-space-grotesk', 'Space Grotesk', 'Space+Grotesk:wght@400;500;600;700', "'Space Grotesk', sans-serif", 'خط تقني هندسي حديث لمواقع الذكاء الاصطناعي والـ SaaS.', 'Tech-forward proportional sans-serif for SaaS & dev tools.'),
+  gf('gf-dm-sans', 'DM Sans', 'DM+Sans:wght@400;500;700', "'DM Sans', sans-serif", 'خط هندسي منخفض التباين رائع في الواجهات الحديثة.', 'Low-contrast geometric sans-serif for crisp product UI.'),
 
   // ================= 2. ICON LIBRARIES (14) =================
   lib({
@@ -135,6 +240,8 @@ export const EXTERNAL_LIBRARIES_100 = [
     howAr: '1) ضع رابط <link> داخل <head>.\n2) استخدم أي وسم <i class="fa-solid fa-NAME"></i> داخل HTML واضغط على أي أيقونة بالأسفل لنسخ كودها فوراً.',
     howEn: '1) Paste the <link> into HTML <head>.\n2) Drop <i class="fa-solid fa-NAME"></i> anywhere in your markup.',
     htmlTag: '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />',
+    previewCssUrl: 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css',
+    cssCode: "@import url('https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css');",
     usageCode: '<button>\n  <i class="fa-solid fa-rocket"></i> انطلق الآن\n</button>\n<i class="fa-brands fa-github fa-xl"></i>',
     detectRe: /font-awesome|fontawesome/i,
     iconSamples: TOP_FONT_AWESOME_ICONS,
@@ -149,6 +256,8 @@ export const EXTERNAL_LIBRARIES_100 = [
     howAr: '1) أضف رابط الخط داخل <head>.\n2) اكتب <span class="material-symbols-outlined">اسم_الأيقونة</span>.',
     howEn: '1) Add the stylesheet link in <head>.\n2) Render <span class="material-symbols-outlined">icon_name</span>.',
     htmlTag: '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />',
+    previewCssUrl: 'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0',
+    cssCode: "@import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0');",
     usageCode: '<span class="material-symbols-outlined">rocket_launch</span>\n<span class="material-symbols-outlined">home</span>',
     detectRe: /Material\+Symbols/i,
     materialSamples: TOP_MATERIAL_SYMBOLS,
@@ -163,6 +272,8 @@ export const EXTERNAL_LIBRARIES_100 = [
     howAr: '1) أضف رابط CSS داخل <head>.\n2) استخدم <i class="bi bi-heart-fill"></i> في أي مكان.',
     howEn: '1) Include CSS in <head>.\n2) Use <i class="bi bi-heart-fill"></i> in your HTML.',
     htmlTag: '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />',
+    previewCssUrl: 'https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css',
+    cssCode: "@import url('https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css');",
     usageCode: '<i class="bi bi-heart-fill text-danger"></i>\n<i class="bi bi-code-slash"></i>',
     detectRe: /bootstrap-icons/i,
     iconSamples: TOP_BOOTSTRAP_ICONS,
@@ -191,8 +302,11 @@ export const EXTERNAL_LIBRARIES_100 = [
     howAr: 'أضف الرابط في <head> واستخدم <i class="ri-home-4-line"></i>.',
     howEn: 'Include link in <head> and render <i class="ri-home-4-line"></i>.',
     htmlTag: '<link href="https://cdn.jsdelivr.net/npm/remixicon@4.3.0/fonts/remixicon.css" rel="stylesheet" />',
+    previewCssUrl: 'https://cdn.jsdelivr.net/npm/remixicon@4.3.0/fonts/remixicon.css',
+    cssCode: "@import url('https://cdn.jsdelivr.net/npm/remixicon@4.3.0/fonts/remixicon.css');",
     usageCode: '<i class="ri-home-4-line"></i>\n<i class="ri-flashlight-fill"></i>',
     detectRe: /remixicon/i,
+    iconSamples: TOP_REMIX_ICONS,
   }),
   lib({
     id: 'icon-boxicons',
@@ -204,8 +318,11 @@ export const EXTERNAL_LIBRARIES_100 = [
     howAr: 'أضف الرابط في <head> ثم استخدم <i class="bx bx-user"></i>.',
     howEn: 'Add link to <head> and use <i class="bx bx-user"></i>.',
     htmlTag: '<link href="https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css" rel="stylesheet" />',
+    previewCssUrl: 'https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css',
+    cssCode: "@import url('https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css');",
     usageCode: '<i class="bx bx-home-alt"></i>\n<i class="bx bxl-github"></i>',
     detectRe: /boxicons/i,
+    iconSamples: TOP_BOXICONS,
   }),
   lib({
     id: 'icon-tabler',
@@ -217,8 +334,11 @@ export const EXTERNAL_LIBRARIES_100 = [
     howAr: 'أضف الرابط في <head> واستخدم <i class="ti ti-brand-github"></i>.',
     howEn: 'Add CSS link to <head> and render <i class="ti ti-home"></i>.',
     htmlTag: '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css" />',
+    previewCssUrl: 'https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css',
+    cssCode: "@import url('https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css');",
     usageCode: '<i class="ti ti-home"></i>\n<i class="ti ti-rocket"></i>',
     detectRe: /tabler-icons/i,
+    iconSamples: TOP_TABLER_ICONS,
   }),
   lib({
     id: 'icon-ionicons',
@@ -298,8 +418,11 @@ export const EXTERNAL_LIBRARIES_100 = [
     howAr: 'أضف الرابط في <head> واستخدم <i class="devicon-react-original colored"></i>.',
     howEn: 'Add link in <head> and use <i class="devicon-react-original colored"></i>.',
     htmlTag: '<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/devicon.min.css" />',
+    previewCssUrl: 'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/devicon.min.css',
+    cssCode: "@import url('https://cdn.jsdelivr.net/gh/devicons/devicon@latest/devicon.min.css');",
     usageCode: '<i class="devicon-html5-plain colored"></i>\n<i class="devicon-javascript-plain colored"></i>\n<i class="devicon-python-plain colored"></i>',
     detectRe: /devicon/i,
+    iconSamples: TOP_DEVICON_ICONS,
   }),
   lib({
     id: 'icon-flag-icons',
@@ -311,8 +434,11 @@ export const EXTERNAL_LIBRARIES_100 = [
     howAr: 'أضف الرابط في <head> واستخدم <span class="fi fi-eg"></span> أو <span class="fi fi-sa"></span>.',
     howEn: 'Include CSS in <head> and render <span class="fi fi-eg"></span>.',
     htmlTag: '<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/lipis/flag-icons@7.2.3/css/flag-icons.min.css" />',
+    previewCssUrl: 'https://cdn.jsdelivr.net/gh/lipis/flag-icons@7.2.3/css/flag-icons.min.css',
+    cssCode: "@import url('https://cdn.jsdelivr.net/gh/lipis/flag-icons@7.2.3/css/flag-icons.min.css');",
     usageCode: '<span class="fi fi-eg"></span> <span class="fi fi-sa"></span> <span class="fi fi-us"></span>',
     detectRe: /flag-icons/i,
+    iconSamples: TOP_FLAG_ICONS,
   }),
 
   // ================= 3. CSS & UI FRAMEWORKS (16) =================
@@ -1311,7 +1437,112 @@ export const EXTERNAL_LIBRARIES_100 = [
     usageCode: '<script>const wb = XLSX.utils.book_new();</script>',
     detectRe: /sheetjs|xlsx\.full/i,
   }),
+  lib({
+    id: 'tool-zod',
+    name: 'Zod Schema Validation',
+    category: 'frameworks',
+    version: '3.23.8',
+    placement: 'body',
+    descAr: 'التحقق من صحة البيانات والنماذج في JavaScript و TypeScript.',
+    descEn: 'TypeScript-first schema declaration and validation library.',
+    howAr: 'استورد { z } عبر esm.sh ثم عرّف المخطط عبر z.object({...}).parse(data).',
+    howEn: 'Import { z } via esm.sh and validate inputs with schema.safeParse(data).',
+    htmlTag: '<script type="module">import { z } from "https://esm.sh/zod"; window.z = z;</script>',
+    esmImport: "import { z } from 'https://esm.sh/zod';",
+    usageCode: '<script type="module">\n  import { z } from "https://esm.sh/zod";\n  const User = z.object({ email: z.string().email() });\n  console.log(User.safeParse({ email: "dev@codelab.app" }));\n</script>',
+    detectRe: /esm\.sh\/zod/i,
+  }),
+  lib({
+    id: 'tool-howler',
+    name: 'Howler.js (Audio Engine)',
+    category: 'tools',
+    version: '2.2.4',
+    placement: 'body',
+    descAr: 'تشغيل الصوتيات والمؤثرات الصوتية للألعاب والتطبيقات باحترافية.',
+    descEn: 'Modern Web Audio API library for games and interactive UI.',
+    howAr: 'أضف السكربت ثم أنشئ new Howl({ src: ["sound.mp3"] }).play().',
+    howEn: 'Load Howler.js and play audio with new Howl({ src: [...] }).play().',
+    htmlTag: '<script src="https://cdnjs.cloudflare.com/ajax/libs/howler/2.2.4/howler.min.js"></script>',
+    usageCode: '<script>\n  const sound = new Howl({ src: ["click.mp3"], volume: 0.7 });\n</script>',
+    detectRe: /howler\.min\.js/i,
+  }),
+  lib({
+    id: 'tool-cropper',
+    name: 'Cropper.js (Image Cropper)',
+    category: 'tools',
+    version: '1.6.2',
+    descAr: 'قص وتدوير وتعديل أبعاد الصور مباشرة في المتصفح.',
+    descEn: 'JavaScript image cropper for avatars and uploads.',
+    howAr: 'أضف CSS في <head> و JS ثم نفّذ new Cropper(imgEl, { aspectRatio: 1 }).',
+    howEn: 'Include Cropper CSS + JS and initialize new Cropper(image, options).',
+    htmlTag: '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.css" />\n<script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.js"></script>',
+    usageCode: '<img id="img" src="photo.jpg" style="max-width:100%" />\n<script>const cropper = new Cropper(document.getElementById("img"), { aspectRatio: 1 });</script>',
+    detectRe: /cropper\.min/i,
+  }),
+  lib({
+    id: 'tool-quill',
+    name: 'Quill Rich Text Editor',
+    category: 'tools',
+    version: '2.0.2',
+    descAr: 'محرر نصوص منسق WYSIWYG جاهز للمقالات والرسائل.',
+    descEn: 'Powerful, extensible rich text editor for the modern web.',
+    howAr: 'أضف CSS في <head> والسكربت ثم أنشئ new Quill("#editor", { theme: "snow" }).',
+    howEn: 'Include Snow theme CSS + Quill JS and mount new Quill("#editor", { theme: "snow" }).',
+    htmlTag: '<link href="https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.snow.css" rel="stylesheet" />\n<script src="https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.js"></script>',
+    usageCode: '<div id="editor"><p>اكتب مقالك هنا...</p></div>\n<script>new Quill("#editor", { theme: "snow" });</script>',
+    detectRe: /quill\.snow|quill\.js/i,
+  }),
+  lib({
+    id: 'tool-luxon',
+    name: 'Luxon (Dates & Timezones)',
+    category: 'frameworks',
+    version: '3.5.0',
+    placement: 'body',
+    descAr: 'إدارة التواريخ والمناطق الزمنية باحترافية من فريق Moment.',
+    descEn: 'Powerful modern wrapper for JavaScript dates and timezones.',
+    howAr: 'أضف السكربت واستخدم luxon.DateTime.now().setLocale("ar").toLocaleString().',
+    howEn: 'Load Luxon global script and use luxon.DateTime.now().toISO().',
+    htmlTag: '<script src="https://cdn.jsdelivr.net/npm/luxon@3.5.0/build/global/luxon.min.js"></script>',
+    usageCode: '<script>console.log(luxon.DateTime.now().setLocale("ar").toLocaleString());</script>',
+    detectRe: /luxon\.min\.js/i,
+  }),
+  lib({
+    id: 'tool-socketio',
+    name: 'Socket.IO Client',
+    category: 'tools',
+    version: '4.8.0',
+    placement: 'body',
+    descAr: 'اتصال WebSocket لحظي للدردشة والإشعارات الفورية والألعاب.',
+    descEn: 'Real-time bidirectional event-based WebSocket client.',
+    howAr: 'أضف السكربت ثم اتصل بالخادم عبر const socket = io("https://...");.',
+    howEn: 'Include Socket.IO client script and connect via const socket = io(url).',
+    htmlTag: '<script src="https://cdn.socket.io/4.8.0/socket.io.min.js"></script>',
+    usageCode: '<script>\n  const socket = io("https://your-server.com");\n  socket.on("connect", () => console.log("Connected:", socket.id));\n</script>',
+    detectRe: /socket\.io/i,
+  }),
 ];
+
+export function extractCdnUrls(libItem) {
+  if (!libItem) return [];
+  const urls = [];
+  const seen = new Set();
+  const text = `${libItem.htmlTag || ''}\n${libItem.cssCode || ''}\n${libItem.esmImport || ''}`;
+  const matches = text.match(/https?:\/\/[^\s"'<>`)]+/gi) || [];
+  for (const raw of matches) {
+    const clean = raw.replace(/[;,]+$/, '');
+    if (
+      clean === 'https://fonts.googleapis.com' ||
+      clean === 'https://fonts.gstatic.com'
+    ) {
+      continue;
+    }
+    if (!seen.has(clean)) {
+      seen.add(clean);
+      urls.push(clean);
+    }
+  }
+  return urls;
+}
 
 export function filterExternalLibraries(category = 'all', query = '') {
   const q = String(query || '').trim().toLowerCase();
@@ -1323,9 +1554,23 @@ export function filterExternalLibraries(category = 'all', query = '') {
       item.descAr.toLowerCase().includes(q) ||
       item.descEn.toLowerCase().includes(q) ||
       item.htmlTag.toLowerCase().includes(q) ||
+      (item.usageCode || '').toLowerCase().includes(q) ||
       item.category.toLowerCase().includes(q)
     );
   });
+}
+
+export function detectInstalledExternalLibs(files = {}) {
+  const joined = Object.values(files || {})
+    .filter((v) => typeof v === 'string')
+    .join('\n');
+  const installed = new Set();
+  for (const item of EXTERNAL_LIBRARIES_100) {
+    if (item.detectRe && item.detectRe.test(joined)) {
+      installed.add(item.id);
+    }
+  }
+  return installed;
 }
 
 export function injectExternalLibSnippet(files = {}, activeFile = '', libItem) {
@@ -1359,4 +1604,85 @@ export function injectExternalLibSnippet(files = {}, activeFile = '', libItem) {
     changed: true,
     alreadyPresent: false,
   };
+}
+
+export function injectExternalLibCssImport(files = {}, activeFile = '', libItem) {
+  if (!libItem?.cssCode) return { files, targetFile: activeFile, changed: false };
+  const targetCss =
+    activeFile && /\.(css|scss|less)$/i.test(activeFile)
+      ? activeFile
+      : Object.keys(files).find((k) => /\.(css|scss|less)$/i.test(k)) || 'style.css';
+  const existing = typeof files[targetCss] === 'string' ? files[targetCss] : '';
+  if (libItem.detectRe && libItem.detectRe.test(existing)) {
+    return { files, targetFile: targetCss, changed: false, alreadyPresent: true };
+  }
+  const updated = existing ? `${libItem.cssCode}\n\n${existing}` : `${libItem.cssCode}\n`;
+  return {
+    files: { ...files, [targetCss]: updated },
+    targetFile: targetCss,
+    changed: true,
+    alreadyPresent: false,
+  };
+}
+
+export function insertUsageSnippetIntoFiles(files = {}, activeFile = '', snippet = '') {
+  if (!snippet) return { files, targetFile: activeFile, changed: false };
+  const targetFile =
+    activeFile && typeof files[activeFile] === 'string'
+      ? activeFile
+      : Object.keys(files).find((k) => /\.html?$/i.test(k)) || Object.keys(files)[0] || 'index.html';
+  const existing = typeof files[targetFile] === 'string' ? files[targetFile] : '';
+  let nextContent;
+  if (/\.html?$/i.test(targetFile) && /<\/body>/i.test(existing)) {
+    const indented = `  ${snippet.split('\n').join('\n  ')}`;
+    nextContent = existing.replace(/<\/body>/i, `${indented}\n</body>`);
+  } else {
+    nextContent = existing ? `${existing.trimEnd()}\n\n${snippet}\n` : `${snippet}\n`;
+  }
+  return {
+    files: { ...files, [targetFile]: nextContent },
+    targetFile,
+    changed: true,
+  };
+}
+
+export function removeExternalLibSnippet(files = {}, libItem) {
+  if (!libItem) return { files, removedFrom: [] };
+  const nextFiles = { ...files };
+  const removedFrom = [];
+  const tagLines = String(libItem.htmlTag || '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(
+      (l) =>
+        l &&
+        !l.includes('rel="preconnect" href="https://fonts.googleapis.com"') &&
+        !l.includes('rel="preconnect" href="https://fonts.gstatic.com"')
+    );
+  const cssLines = String(libItem.cssCode || '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith('@import'));
+
+  for (const [fname, content] of Object.entries(nextFiles)) {
+    if (typeof content !== 'string') continue;
+    let updated = content;
+    if (libItem.htmlTag && updated.includes(libItem.htmlTag)) {
+      updated = updated.replace(libItem.htmlTag, '');
+    }
+    for (const ln of [...tagLines, ...cssLines]) {
+      if (updated.includes(ln)) {
+        updated = updated
+          .split('\n')
+          .filter((fileLine) => fileLine.trim() !== ln)
+          .join('\n');
+      }
+    }
+    updated = updated.replace(/\n{3,}/g, '\n\n');
+    if (updated !== content) {
+      nextFiles[fname] = updated;
+      removedFrom.push(fname);
+    }
+  }
+  return { files: nextFiles, removedFrom };
 }

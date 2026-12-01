@@ -20,6 +20,7 @@ import {
   Loader2,
   Globe,
   Eye,
+  EyeOff,
   Zap,
 } from 'lucide-react';
 import {
@@ -66,6 +67,7 @@ export default function VercelDeployModal({
 
   // Auth form state
   const [tokenInput, setTokenInput] = useState('');
+  const [showToken, setShowToken] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState(null);
 
@@ -539,15 +541,25 @@ export default function VercelDeployModal({
                     <ExternalLink className="w-3 h-3" />
                   </a>
                 </div>
-                <input
-                  type="password"
-                  value={tokenInput}
-                  onChange={(e) => setTokenInput(e.target.value)}
-                  placeholder={t('vercelTokenPlaceholder')}
-                  dir="ltr"
-                  autoComplete="off"
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-mono text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-sky-500"
-                />
+                <div className="relative">
+                  <input
+                    type={showToken ? 'text' : 'password'}
+                    value={tokenInput}
+                    onChange={(e) => setTokenInput(e.target.value)}
+                    placeholder={t('vercelTokenPlaceholder')}
+                    dir="ltr"
+                    autoComplete="off"
+                    className="w-full ps-3 pe-9 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-mono text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowToken((v) => !v)}
+                    aria-label={showToken ? 'Hide token' : 'Show token'}
+                    className="absolute inset-y-0 end-2.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                  >
+                    {showToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
                   {t('vercelTokenHint')}
                 </p>

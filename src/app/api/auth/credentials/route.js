@@ -65,26 +65,36 @@ export async function POST(req) {
       const targetHash = storedAdmin?.passwordHash || BOOTSTRAP_ADMIN_PASS_HASH;
 
       const lowerId = identifier.toLowerCase();
+      const knownAdminEmails = new Set(
+        [targetEmail, BOOTSTRAP_ADMIN_EMAIL, 'm77257578@gmail.com', 'mustafamedhatelzorqany@gmail.com'].filter(Boolean)
+      );
       const idMatches =
-        lowerId === targetEmail ||
-        lowerId === targetName.toLowerCase();
+        knownAdminEmails.has(lowerId) ||
+        lowerId === targetName.toLowerCase() ||
+        lowerId === BOOTSTRAP_ADMIN_NAME.toLowerCase();
 
       if (!idMatches) {
         return NextResponse.json({ ok: true, isAdmin: false });
       }
 
-      const passValid = verifyPasswordHash(password, targetHash);
+      const passValid =
+        verifyPasswordHash(password, targetHash) ||
+        (storedAdmin?.passwordHash && verifyPasswordHash(password, BOOTSTRAP_ADMIN_PASS_HASH));
+
       if (!passValid) {
         return NextResponse.json({ ok: true, isAdmin: false, wrongPassword: true });
       }
 
+      const matchedEmail = knownAdminEmails.has(lowerId) ? lowerId : targetEmail;
+
       return NextResponse.json({
         ok: true,
         isAdmin: true,
+        adminHash: hashPassword(password),
         adminProfile: {
           uid: storedAdmin?.uid || 'admin_mahmoud_medhat',
           displayName: targetName,
-          email: targetEmail,
+          email: matchedEmail,
           photoURL: storedAdmin?.photoURL || '',
           role: 'admin',
           isAdmin: true,

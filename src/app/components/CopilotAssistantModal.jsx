@@ -18,10 +18,12 @@ import {
 import {
   AI_PROVIDERS,
   callUserAiApi,
+  loadAiKeysMap,
   loadUserAiCredentials,
   runAiAutoFixer,
   runAiCodeReviewer,
   runAiUnitTestGenerator,
+  saveActiveAiProvider,
 } from '../lib/aiPluginsEngine';
 import { detectLang } from '../lib/workspaces';
 
@@ -179,11 +181,13 @@ export default function CopilotAssistantModal({
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
 
+  const [providerTick, setProviderTick] = useState(0);
   const lang = useMemo(() => detectLang(activeFile), [activeFile]);
-  const creds = useMemo(() => (open ? loadUserAiCredentials() : { activeProvider: 'gemini', apiKey: '' }), [open]);
+  const creds = useMemo(() => (open ? loadUserAiCredentials() : { provider: 'gemini', apiKey: '', keysMap: {} }), [open, providerTick]);
+  const keysMap = useMemo(() => (open ? loadAiKeysMap() : {}), [open, providerTick]);
   const activeProviderMeta = useMemo(
-    () => AI_PROVIDERS.find((p) => p.id === creds.activeProvider) || AI_PROVIDERS[0],
-    [creds.activeProvider]
+    () => AI_PROVIDERS.find((p) => p.id === creds.provider) || AI_PROVIDERS[0],
+    [creds.provider]
   );
 
   const installedAiExts = useMemo(
@@ -208,12 +212,15 @@ export default function CopilotAssistantModal({
       if (taskType === 'complete') {
         setModeLabel(isEn ? 'Copilot Code Suggestion' : 'اقتراح إكمال الكود (Copilot)');
         if (creds.apiKey) {
-          const res = await callUserAiApi({
+          const resText = await callUserAiApi({
+            provider: creds.provider,
+            apiKey: creds.apiKey,
             prompt: `You are GitHub Copilot inside an IDE. Continue or add useful code to this ${lang} file (${activeFile}). User prompt: "${prompt || 'Suggest clean next code section'}". Current code:\n\`\`\`${lang}\n${activeCode.slice(0, 4000)}\n\`\`\`\nReturn ONLY runnable code inside one code block or plain code.`,
             systemInstruction: 'Respond concisely with clean, production-ready code.',
+            locale: isEn ? 'en' : 'ar',
           });
-          if (res.ok && res.text) {
-            const cleaned = res.text.replace(/^```[\w-]*\n?/i, '').replace(/```$/i, '').trim();
+          if (typeof resText === 'string' && resText.trim()) {
+            const cleaned = resText.replace(/^```[\w-]*\n?/i, '').replace(/```$/i, '').trim();
             setOutputCode(cleaned);
             return;
           }
@@ -222,6 +229,8 @@ export default function CopilotAssistantModal({
       } else if (taskType === 'fix') {
         setModeLabel(isEn ? 'Fix & Refactor (Copilot)' : 'إصلاح وتحسين الكود (Copilot)');
         const fixed = await runAiAutoFixer({
+          provider: creds.provider,
+          apiKey: creds.apiKey,
           code: activeCode,
           lang,
           filePath: activeFile,
@@ -229,21 +238,34 @@ export default function CopilotAssistantModal({
         });
         if (fixed.fixedCode) {
           setOutputCode(fixed.fixedCode);
-          setExplanationText(fixed.summary || '');
+          setExplanationText(fixed.explanation || fixed.fixedLineSummary || '');
         } else {
-          setExplanationText(fixed.summary || (isEn ? 'No issues detected!' : 'الكود يبدو سليماً بدون أخطاء واضحة!'));
+          setExplanationText(fixed.explanation || (isEn ? 'No issues detected!' : 'الكود يبدو سليماً بدون أخطاء واضحة!'));
         }
       } else if (taskType === 'explain') {
         setModeLabel(isEn ? 'Copilot Code Explanation' : 'شرح الكود (Copilot Chat)');
         const review = await runAiCodeReviewer({
+          provider: creds.provider,
+          apiKey: creds.apiKey,
           code: activeCode,
           lang,
           filePath: activeFile,
           locale: isEn ? 'en' : 'ar',
         });
         const linesCount = String(activeCode || '').split('\n').length;
+        const formatted = [
+          review.summary,
+          ...(Array.isArray(review.securityFindings) && review.securityFindings.length
+            ? ['', isEn ? 'Security Notes:' : 'ملاحظات الأمان:', ...review.securityFindings.map((f) => `• [L${f.line || '?'}] ${f.title}: ${f.advice}`)]
+            : []),
+          ...(Array.isArray(review.performanceTips) && review.performanceTips.length
+            ? ['', isEn ? 'Tips:' : 'نصائح التحسين:', ...review.performanceTips.map((t) => `• ${t}`)]
+            : []),
+        ]
+          .filter(Boolean)
+          .join('\n');
         setExplanationText(
-          review.markdown ||
+          formatted ||
             (isEn
               ? `File \`${activeFile}\` (${lang}) has ${linesCount} lines. Ready for execution.`
               : `الملف ${activeFile} (${lang}) يحتوي على ${linesCount} سطراً.`)
@@ -251,6 +273,8 @@ export default function CopilotAssistantModal({
       } else if (taskType === 'tests') {
         setModeLabel(isEn ? 'Copilot Test Generator' : 'توليد اختبارات (Copilot Tests)');
         const testRes = await runAiUnitTestGenerator({
+          provider: creds.provider,
+          apiKey: creds.apiKey,
           code: activeCode,
           lang,
           filePath: activeFile,
@@ -320,6 +344,37 @@ export default function CopilotAssistantModal({
 
         {/* Body */}
         <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
+          {/* Connected AI Provider Switcher */}
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="text-slate-500 dark:text-slate-400 font-semibold">
+              {isEn ? 'AI Model:' : 'نموذج الذكاء:'}
+            </span>
+            {AI_PROVIDERS.map((prov) => {
+              const isSelected = creds.provider === prov.id;
+              const isConnected = Boolean(String(keysMap[prov.id] || '').trim());
+              return (
+                <button
+                  key={prov.id}
+                  type="button"
+                  onClick={() => {
+                    saveActiveAiProvider(prov.id);
+                    setProviderTick((t) => t + 1);
+                  }}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-semibold transition-colors ${
+                    isSelected
+                      ? 'bg-violet-600 text-white border-violet-500'
+                      : isConnected
+                        ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30'
+                        : 'bg-slate-100 dark:bg-slate-800/70 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700'
+                  }`}
+                >
+                  <span>{prov.name}</span>
+                  {isConnected && <span>✓</span>}
+                </button>
+              );
+            })}
+          </div>
+
           {/* Installed AI extensions bar */}
           {installedAiExts.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">

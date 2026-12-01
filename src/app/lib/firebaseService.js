@@ -268,22 +268,20 @@ export async function loginUserAccount({ email, password }) {
     storedAdmin,
   });
 
-  if (admRes.wrongPassword) {
-    throw new Error('INVALID_CREDENTIALS');
-  }
-
   if (admRes.isAdmin && admRes.adminProfile) {
     const adm = admRes.adminProfile;
     const admUserSnap = await getDoc(doc(db, 'users', adm.uid));
     let mergedAdmin;
+    const syncedHash = admRes.adminHash || storedAdmin?.passwordHash || '';
     if (admUserSnap.exists()) {
       const existing = admUserSnap.data();
       mergedAdmin = {
         ...existing,
         uid: adm.uid,
         displayName: adm.displayName,
-        email: adm.email,
+        email: existing.email || adm.email,
         photoURL: adm.photoURL || existing.photoURL || '',
+        ...(syncedHash && !existing.passwordHash ? { passwordHash: syncedHash } : {}),
         role: 'admin',
         isAdmin: true,
         isVerified: true,
@@ -294,6 +292,7 @@ export async function loginUserAccount({ email, password }) {
         displayName: mergedAdmin.displayName,
         email: mergedAdmin.email,
         photoURL: mergedAdmin.photoURL,
+        ...(syncedHash && !existing.passwordHash ? { passwordHash: syncedHash } : {}),
         role: 'admin',
         isAdmin: true,
         isVerified: true,
@@ -306,6 +305,7 @@ export async function loginUserAccount({ email, password }) {
         displayName: adm.displayName,
         email: adm.email,
         photoURL: adm.photoURL || '',
+        ...(syncedHash ? { passwordHash: syncedHash } : {}),
         role: 'admin',
         isAdmin: true,
         isVerified: true,
@@ -328,13 +328,13 @@ export async function loginUserAccount({ email, password }) {
 
     // Bootstrap app_config/admin_profile if not stored yet
     if (!storedAdmin) {
-      const { hash } = await callAuthServer({ action: 'hash', password });
+      const hashToSave = syncedHash || (await callAuthServer({ action: 'hash', password })).hash;
       await setDoc(doc(db, 'app_config', 'admin_profile'), {
         uid: adm.uid,
         displayName: adm.displayName,
-        email: adm.email,
+        email: mergedAdmin.email,
         photoURL: mergedAdmin.photoURL || '',
-        passwordHash: hash,
+        passwordHash: hashToSave,
         updatedAt: new Date().toISOString(),
       }).catch(() => {});
     }
@@ -344,7 +344,7 @@ export async function loginUserAccount({ email, password }) {
     return projected;
   }
 
-  // 2. Standard user lookup by email OR displayName
+  // 2. Standard user (or custom-password admin) lookup by email OR displayName
   const usersRef = collection(db, 'users');
   let matchingDocs = [];
   const emailSnap = await getDocs(query(usersRef, where('email', '==', cleanEmail), limit(5)));
@@ -365,7 +365,7 @@ export async function loginUserAccount({ email, password }) {
         hash: userData.passwordHash,
       });
       if (check.valid) {
-        if (userData.isBanned) {
+        if (userData.isBanned && !userData.isAdmin) {
           throw new Error(`USER_BANNED:${userData.banReason || ''}`);
         }
         const projected = publicUserProjection(userData);
@@ -385,7 +385,12 @@ export async function loginWithGoogleAccount() {
   const snap = await getDoc(userRef);
   let record;
   const fallbackEmail = (u.email || `${u.uid}@google.codelab`).toLowerCase().slice(0, 160);
-  const isAdm = isAdminEmail(fallbackEmail);
+  let storedAdmEmail = '';
+  try {
+    const admSnap = await getDoc(doc(db, 'app_config', 'admin_profile'));
+    if (admSnap.exists()) storedAdmEmail = String(admSnap.data()?.email || '').trim().toLowerCase();
+  } catch {}
+  const isAdm = isAdminEmail(fallbackEmail) || (storedAdmEmail && fallbackEmail === storedAdmEmail);
   if (snap.exists()) {
     record = snap.data();
     if (isAdm && (!record.isAdmin || !record.isVerified)) {
@@ -1364,4 +1369,20 @@ export async function adminDeleteUserAccount(adminUser, targetUid) {
   await deleteDoc(doc(db, 'users', targetUid));
   await deleteDoc(doc(db, 'user_progress', targetUid)).catch(() => {});
 }
+
+export async function adminDeleteAllNonAdminUsers(adminUser) {
+  assertIsAdmin(adminUser);
+  const snap = await getDocs(collection(db, 'users'));
+  let deletedCount = 0;
+  for (const d of snap.docs) {
+    const data = d.data();
+    const isTargetAdmin = Boolean(data?.isAdmin) || data?.role === 'admin' || d.id === adminUser.uid;
+    if (isTargetAdmin) continue;
+    await deleteDoc(doc(db, 'users', d.id));
+    await deleteDoc(doc(db, 'user_progress', d.id)).catch(() => {});
+    deletedCount += 1;
+  }
+  return { deletedCount };
+}
+
 

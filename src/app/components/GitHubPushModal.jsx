@@ -19,6 +19,8 @@ import {
   FolderGit2,
   PlusCircle,
   CheckCircle2,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import {
   buildGitHubSnapshot,
@@ -85,6 +87,7 @@ export default function GitHubPushModal({
   const [pushing, setPushing] = useState(false);
   const [oauthConfig, setOauthConfig] = useState({ checked: false, configured: true, redirectUri: '' });
   const [patInput, setPatInput] = useState('');
+  const [showPat, setShowPat] = useState(false);
   const [patLoading, setPatLoading] = useState(false);
   const [patError, setPatError] = useState(null);
   const [errorMsg, setErrorMsg] = useState(null);
@@ -653,16 +656,26 @@ export default function GitHubPushModal({
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-2 leading-relaxed">
                     {t('tokenLoginDesc')}
                   </p>
-                  <input
-                    type="password"
-                    required
-                    dir="ltr"
-                    data-testid="github-pat-input"
-                    value={patInput}
-                    onChange={(e) => setPatInput(e.target.value)}
-                    placeholder={t('tokenPlaceholder')}
-                    className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 outline-none focus:border-sky-500"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showPat ? 'text' : 'password'}
+                      required
+                      dir="ltr"
+                      data-testid="github-pat-input"
+                      value={patInput}
+                      onChange={(e) => setPatInput(e.target.value)}
+                      placeholder={t('tokenPlaceholder')}
+                      className="w-full ps-3 pe-9 py-2 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 outline-none focus:border-sky-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPat((v) => !v)}
+                      aria-label={showPat ? 'Hide token' : 'Show token'}
+                      className="absolute inset-y-0 end-2.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    >
+                      {showPat ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                 </div>
 
                 {patError && (

@@ -1,5 +1,5 @@
 // Multi-Provider Browser-Direct BYOK AI Engine for CodeLab Marketplace & Plugins
-// Supports 8 AI providers (Gemini, OpenAI, Claude, Groq, OpenRouter, Mistral, DeepSeek, xAI Grok)
+// Supports 9 AI providers (Gemini, OpenAI, Claude, GitHub Copilot, Groq, OpenRouter, Mistral, DeepSeek, xAI Grok)
 // Automatically discovers & selects the working model for the user's API key — zero manual model picking required.
 
 const STORAGE_USER_GEMINI_KEY = 'codelab_user_gemini_api_key_v1'; // backwards compatibility
@@ -79,6 +79,15 @@ export const AI_PROVIDERS = [
     descAr: 'نماذج Grok من xAI لكتابة وتحليل الأكواد.',
     descEn: 'xAI Grok models via OpenAI-compatible browser requests.',
   },
+  {
+    id: 'copilot',
+    name: 'GitHub Copilot',
+    badge: 'ghp_...',
+    docsUrl: 'github.com/settings/tokens',
+    placeholder: 'ghp_... / github_pat_...',
+    descAr: 'نماذج GitHub Copilot و GitHub Models (GPT-4o / Claude / DeepSeek) برمز GitHub الشخصي.',
+    descEn: 'GitHub Copilot & GitHub Models (GPT-4o / Claude / DeepSeek) via your GitHub token.',
+  },
 ];
 
 // Session cache of discovered working model per provider+key fingerprint
@@ -92,6 +101,7 @@ export function detectProviderFromKey(rawKey = '') {
   if (k.startsWith('gsk_')) return 'groq';
   if (k.startsWith('sk-or-')) return 'openrouter';
   if (k.startsWith('xai-')) return 'xai';
+  if (k.startsWith('ghp_') || k.startsWith('github_pat_') || k.startsWith('gho_') || k.startsWith('ghu_')) return 'copilot';
   if (k.startsWith('sk-proj-') || k.startsWith('sk-')) return 'openai';
   return null;
 }
@@ -441,6 +451,31 @@ async function callAnthropicAuto({ apiKey, systemInstruction, prompt, locale }) 
   throw new Error(lastErr || (isEn ? 'Could not reach Claude models.' : 'تعذر الاتصال بنماذج Claude.'));
 }
 
+async function callGitHubCopilotAuto({ apiKey, systemInstruction, prompt, expectJson, locale }) {
+  const isEn = locale === 'en';
+  const res = await fetch('/api/ai/copilot', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      apiKey,
+      systemInstruction,
+      prompt,
+      expectJson,
+      locale,
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.ok || !data?.text) {
+    throw new Error(
+      data?.error ||
+        (isEn
+          ? 'Could not reach GitHub Copilot / Models with this token.'
+          : 'تعذر الاتصال بنماذج GitHub Copilot بهذا الرمز.')
+    );
+  }
+  return { text: data.text, modelUsed: data.modelUsed || 'github-copilot' };
+}
+
 export async function callUserAiApi({
   provider,
   apiKey,
@@ -458,8 +493,8 @@ export async function callUserAiApi({
   if (!cleanKey) {
     throw new Error(
       isEn
-        ? 'Please add your own API key from any of the 8 supported AI providers (Gemini, OpenAI, Claude, Groq, OpenRouter, Mistral, DeepSeek, or xAI) to run AI tools directly from your browser.'
-        : 'أدخل مفتاح API الشخصي الخاص بك لأي من مزودي الذكاء الاصطناعي الـ 8 (Gemini أو OpenAI أو Claude أو Groq أو OpenRouter أو Mistral أو DeepSeek أو xAI) لتشغيل أدوات الذكاء من متصفحك مباشرة.'
+        ? `Please add your own API key from any of the ${AI_PROVIDERS.length} supported AI providers (Gemini, OpenAI, Claude, GitHub Copilot, Groq, OpenRouter, Mistral, DeepSeek, or xAI) to run AI tools directly.`
+        : `أدخل مفتاح API الشخصي الخاص بك لأي من مزودي الذكاء الاصطناعي الـ ${AI_PROVIDERS.length} (Gemini أو OpenAI أو Claude أو GitHub Copilot أو Groq أو OpenRouter أو Mistral أو DeepSeek أو xAI) لتشغيل أدوات الذكاء مباشرة.`
     );
   }
 
@@ -469,6 +504,8 @@ export async function callUserAiApi({
       out = await callGeminiAuto({ apiKey: cleanKey, systemInstruction, prompt, expectJson, locale });
     } else if (resolvedProvider === 'anthropic') {
       out = await callAnthropicAuto({ apiKey: cleanKey, systemInstruction, prompt, locale });
+    } else if (resolvedProvider === 'copilot') {
+      out = await callGitHubCopilotAuto({ apiKey: cleanKey, systemInstruction, prompt, expectJson, locale });
     } else if (OPENAI_COMPAT_ENDPOINTS[resolvedProvider]) {
       out = await callOpenAiCompatAuto({
         provider: resolvedProvider,

@@ -74,6 +74,7 @@ import {
   Shield,
   ShieldAlert,
   Sparkles,
+  Library,
 } from 'lucide-react';
 import AuthModal from './components/AuthModal';
 import ProfileSettingsModal from './components/ProfileSettingsModal';
@@ -139,6 +140,7 @@ import {
   saveInstalledExtensions,
 } from './lib/marketplaceCatalog';
 import { CDN_CATALOG, injectCdnPackageIntoFiles } from './lib/cdnPackageCatalog';
+import { insertUsageSnippetIntoFiles } from './lib/externalLibsCatalog';
 import {
   loadSavedFlashcards,
   removeFlashcardFromDeck,
@@ -2854,6 +2856,25 @@ export default function CodeLabIDE() {
     [locale, showNotice]
   );
 
+  const handleInsertCodeSnippet = useCallback(
+    (snippet, label) => {
+      if (!snippet) return;
+      const res = insertUsageSnippetIntoFiles(files, activeFile, snippet);
+      if (res?.changed && res.files) {
+        setFiles(res.files);
+        if (res.targetFile) {
+          setEditorGroups((prev) => openFileInGroup(prev, activeGroupId, res.targetFile));
+        }
+        showNotice(
+          locale === 'en'
+            ? `Inserted ${label || 'code snippet'} into ${res.targetFile}`
+            : `تم إدراج ${label || 'الكود'} داخل ${res.targetFile}`
+        );
+      }
+    },
+    [activeFile, activeGroupId, files, locale, showNotice]
+  );
+
   const handleRunExtensionAction = useCallback(
     (actionType) => {
       if (actionType === 'open-copilot') {
@@ -3147,8 +3168,9 @@ export default function CodeLabIDE() {
         : []),
       { id: 'quick-open', label: t('cmdQuickOpen'), shortcut: 'Ctrl+P', action: () => setQuickOpenOpen(true) },
       { id: 'open-marketplace', label: locale === 'en' ? 'Marketplace: Extensions & Color Themes' : 'متجر الإضافات والثيمات (VS Code)', shortcut: 'Ctrl+Shift+X', action: () => openMarketplaceModal('extensions') },
+      { id: 'marketplace-libraries', label: locale === 'en' ? 'External Libraries: 122+ (Google Fonts, Font Awesome, Icons & CDN)' : 'مكتبات خارجية +122: جوجل فونت، فونت أوسوم، الأيقونات وروابط CDN', shortcut: '', action: () => openMarketplaceModal('libraries') },
       { id: 'marketplace-packages', label: locale === 'en' ? 'Marketplace: Install npm / CDN Packages' : 'متجر الحزم: تثبيت مكتبات npm و CDN', shortcut: '', action: () => openMarketplaceModal('packages') },
-      { id: 'marketplace-ai', label: locale === 'en' ? 'Marketplace: Configure 8 AI Provider Keys' : 'متجر الإضافات: مفاتيح الذكاء الاصطناعي (8 أدوات)', shortcut: '', action: () => openMarketplaceModal('ai-keys') },
+      { id: 'marketplace-ai', label: locale === 'en' ? 'Marketplace: Configure 9 AI Provider Keys (incl. Copilot)' : 'متجر الإضافات: مفاتيح الذكاء الاصطناعي (9 نماذج بينها Copilot)', shortcut: '', action: () => openMarketplaceModal('ai-keys') },
       { id: 'open-plugins', label: locale === 'en' ? 'Open Plugins & AI Center' : 'فتح مركز الإضافات والذكاء الاصطناعي', shortcut: '', action: () => openPluginModal('ai-autofixer') },
       { id: 'plugin-autofix', label: locale === 'en' ? 'Plugin: AI Auto-Fixer (BYOK)' : 'إضافة: مُصلح الأخطاء بالذكاء الاصطناعي', shortcut: '', action: () => openPluginModal('ai-autofixer') },
       { id: 'plugin-cdn', label: locale === 'en' ? 'Plugin: Quick CDN Package Manager' : 'إضافة: مدير الحزم السريع (CDN)', shortcut: '', action: () => openPluginModal('cdn-manager') },
@@ -3697,6 +3719,17 @@ export default function CodeLabIDE() {
             >
               <Puzzle className="w-3.5 h-3.5 text-sky-500" />
               <span className="hidden md:inline">{locale === 'en' ? 'Plugins' : 'الإضافات'}</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="toolbar-extlibs-btn"
+              title={locale === 'en' ? '122+ External Libraries (Google Fonts, Font Awesome, Icons & CDN)' : 'أكثر من 122 مكتبة خارجية (Google Fonts، Font Awesome، أيقونات، CDN)'}
+              onClick={() => openMarketplaceModal('libraries')}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <Library className="w-3.5 h-3.5 text-amber-500" />
+              <span className="hidden md:inline">{locale === 'en' ? '120+ Libs' : 'مكتبات +122'}</span>
             </button>
 
             <button
@@ -5493,6 +5526,9 @@ export default function CodeLabIDE() {
             case 'open-marketplace':
               openMarketplaceModal('extensions');
               break;
+            case 'open-marketplace-libraries':
+              openMarketplaceModal('libraries');
+              break;
             case 'open-marketplace-packages':
               openMarketplaceModal('packages');
               break;
@@ -5642,6 +5678,10 @@ export default function CodeLabIDE() {
         onCreateOrOpenFile={handleCreateOrOpenFileFromPlugin}
         onInjectCdnResult={handleInjectCdnResult}
         onUninstallCdnPackage={handleUninstallCdnPackage}
+        onOpenExternalLibs={() => {
+          setPluginsOpen(false);
+          openMarketplaceModal('libraries');
+        }}
         savedFlashcards={savedFlashcards}
         onSaveFlashcard={handleSaveFlashcard}
         onRemoveFlashcard={handleRemoveFlashcard}
@@ -5667,6 +5707,7 @@ export default function CodeLabIDE() {
         }}
         onInjectCdnResult={handleInjectCdnResult}
         onUninstallCdnPackage={handleUninstallCdnPackage}
+        onInsertCodeSnippet={handleInsertCodeSnippet}
         onResetAllInstalled={handleResetAllExtensions}
       />
       <AuthModal

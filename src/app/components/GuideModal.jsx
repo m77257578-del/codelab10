@@ -81,26 +81,28 @@ function buildGuideSections(locale, langCount) {
             points: [
               'Browse 32+ curated libraries (Tailwind CSS, Bootstrap, DaisyUI, Font Awesome, Lucide, React, Vue 3, Chart.js, Three.js, GSAP, Axios, Zod, Supabase, Socket.IO) or search the live npm registry.',
               'One click injects the proper <script>/<link> tag into index.html (or ESM import into JS/TS) and optionally updates package.json dependencies automatically.',
+              '122+ External Libraries Hub: Dedicated browser for 28 Google Fonts (with live Arabic & English typography preview), Font Awesome / Material Symbols / Bootstrap Icons clickable cheatsheets, direct CDN URLs, and HTML/CSS (@import)/JS linking guides.',
               'Uninstall any installed package cleanly in one click to remove its injected tags and package.json entry.',
             ],
           },
         ],
         actions: [
           { id: 'open-marketplace', label: 'Open Extensions Marketplace' },
+          { id: 'open-marketplace-libraries', label: 'Browse 122+ Fonts, Icons & CDN Guide' },
           { id: 'open-marketplace-packages', label: 'Browse npm / CDN Store' },
         ],
       },
       {
         id: 'ai-plugins',
         icon: Puzzle,
-        title: '3. AI Coach (8 Providers) & Learning Plugins',
-        summary: 'Browser-direct BYOK AI across 8 providers (no manual model picker) plus interactive debugging and study tools.',
+        title: '3. AI Coach (9 Providers) & Learning Plugins',
+        summary: 'Browser-direct BYOK AI across 9 providers including GitHub Copilot (no manual model picker) plus interactive debugging and study tools.',
         cards: [
           {
-            heading: '8 AI Providers — Automatic Model Selection',
+            heading: '9 AI Providers (incl. GitHub Copilot) — Automatic Model Selection',
             badge: 'Zero Server Load · Auto-Model',
             points: [
-              'Connect your own API key from any of 8 providers: Google Gemini, OpenAI (ChatGPT), Anthropic Claude, Groq Cloud, OpenRouter, Mistral AI, DeepSeek, or xAI (Grok). Keys are saved locally in your browser only.',
+              'Connect your own API key from any of 9 providers: Google Gemini, OpenAI (ChatGPT), Anthropic Claude, GitHub Copilot, Groq Cloud, OpenRouter, Mistral AI, DeepSeek, or xAI (Grok). Keys are saved locally in your browser only.',
               'Never forced to pick a specific model: CodeLab detects your key prefix and automatically discovers & runs the best working model enabled on your key.',
               '4 AI Assistants: AI Auto-Fixer (explains & fixes errors in 1 click directly from Problems), Comment-to-Code (turns Arabic/English comments into code below the line), Code & Security Reviewer (instant offline XSS/eval/secret scan + deep AI review), and Unit Test Generator.',
             ],
@@ -118,7 +120,7 @@ function buildGuideSections(locale, langCount) {
         ],
         actions: [
           { id: 'open-plugins', label: 'Open AI & Learning Plugins' },
-          { id: 'open-marketplace-ai', label: 'Configure 8 AI Keys' },
+          { id: 'open-marketplace-ai', label: 'Configure 9 AI Keys' },
         ],
       },
       {
@@ -380,26 +382,28 @@ function buildGuideSections(locale, langCount) {
           points: [
             'يضم أكثر من 32 مكتبة جاهزة (Tailwind CSS, Bootstrap, DaisyUI, Font Awesome, Lucide, React, Vue 3, Chart.js, Three.js, GSAP, Axios, Zod, Supabase, Socket.IO) بالإضافة إلى بحث مباشر في سجل npm الحقيقي.',
             'بضغطة واحدة يُحقن وسم <script>/<link> في index.html أو جملة import في JS/TS مع خيار تحديث ملف package.json تلقائياً.',
+            'دليل +122 مكتبة خارجية (الخطوط والأيقونات): متصفح متكامل يضم 28 خط Google Fonts بمعاينة عربية وإنجليزية حية، ولوحات أيقونات Font Awesome و Bootstrap Icons و Material Symbols للنسخ والإدراج بضغطة، مع روابط CDN وطرق الربط في HTML و CSS (@import) و JS.',
             'يدعم الإزالة الكاملة (Uninstall) لحذف وسوم المكتبة وإزالتها من package.json بنظافة تامة.',
           ],
         },
       ],
       actions: [
         { id: 'open-marketplace', label: 'فتح متجر الإضافات' },
+        { id: 'open-marketplace-libraries', label: 'دليل +122 مكتبة (الخطوط والأيقونات)' },
         { id: 'open-marketplace-packages', label: 'فتح سوق حزم npm و CDN' },
       ],
     },
     {
       id: 'ai-plugins',
       icon: Puzzle,
-      title: '٣. إضافات الذكاء الاصطناعي (8 أدوات) والتعلم التفاعلي',
-      summary: 'أدوات ذكاء اصطناعي تعمل من متصفحك بـ 8 مزودين عالميين مع اختيار تلقائي للنموذج بدون تعقيد.',
+      title: '٣. إضافات الذكاء الاصطناعي (9 نماذج) والتعلم التفاعلي',
+      summary: 'أدوات ذكاء اصطناعي تعمل بـ 9 مزودين عالميين بينهم GitHub Copilot مع اختيار تلقائي للنموذج بدون تعقيد.',
       cards: [
         {
-          heading: '8 أدوات ذكاء اصطناعي بمفتاحك الشخصي (بدون تحديد نموذج)',
+          heading: '9 نماذج ذكاء اصطناعي بمفتاحك الشخصي (بينها GitHub Copilot)',
           badge: 'اكتشاف تلقائي للنموذج',
           points: [
-            'اختر من بين 8 مزودين: Google Gemini و OpenAI (ChatGPT) و Anthropic Claude و Groq Cloud و OpenRouter و Mistral AI و DeepSeek و xAI (Grok). يُحفظ مفتاحك محلياً في متصفحك فقط ولا يُرفع على خوادمنا.',
+            'اختر من بين 9 مزودين: Google Gemini و OpenAI (ChatGPT) و Anthropic Claude و GitHub Copilot و Groq Cloud و OpenRouter و Mistral AI و DeepSeek و xAI (Grok). يُحفظ مفتاحك محلياً في متصفحك فقط.',
             'لا يلزمك اختيار نموذج معين: يتعرف النظام على نوع مفتاحك تلقائياً ويجرب النماذج المتاحة لمفتاحك ويشغّل أفضلها تلقائياً.',
             '٤ أدوات ذكاء: مُصلح الأخطاء التلقائي (Auto-Fixer بجانب كل خطأ)، محول التعليقات لكود (بالعربي أو الإنجليزي)، مراجع الكود والأمان (فحص XSS/eval/أسرار محلي + مراجعة ذكية)، ومولد اختبارات الوحدة (Unit Tests).',
           ],
@@ -417,7 +421,7 @@ function buildGuideSections(locale, langCount) {
       ],
       actions: [
         { id: 'open-plugins', label: 'فتح مركز الإضافات والذكاء' },
-        { id: 'open-marketplace-ai', label: 'إعداد مفاتيح الذكاء الـ 8' },
+        { id: 'open-marketplace-ai', label: 'إعداد مفاتيح الذكاء الـ 9' },
       ],
     },
     {

@@ -1144,11 +1144,14 @@ export default function CodeEditorPane({
   runCbRef.current = onRunShortcut;
   const saveFlashcardCbRef = useRef(onSaveFlashcard);
   saveFlashcardCbRef.current = onSaveFlashcard;
+  const colorPickerRangeRef = useRef(null);
   const colorPickRef = useRef(null);
   colorPickRef.current = ({ from, to, rawText, rect }) => {
     const parsed = parseColorToken(rawText);
     if (!parsed) return;
+    colorPickerRangeRef.current = { from, to };
     setColorPickerState({
+      openSeq: Date.now(),
       from,
       to,
       rawText,
@@ -1735,30 +1738,24 @@ export default function CodeEditorPane({
         colorPickerState={colorPickerState}
         isDark={theme === 'dark'}
         isEn={locale === 'en'}
-        onClose={() => setColorPickerState(null)}
+        onClose={() => {
+          colorPickerRangeRef.current = null;
+          setColorPickerState(null);
+        }}
         onChangeColor={({ hex, alpha, format }) => {
-          if (!colorPickerState) return;
+          const activeRange = colorPickerRangeRef.current || colorPickerState;
+          if (!activeRange) return;
           const nextText = formatColorToken(hex, alpha, format);
           const v = viewRef.current;
           if (v) {
             const maxLen = v.state.doc.length;
-            const safeFrom = Math.min(colorPickerState.from, maxLen);
-            const safeTo = Math.min(colorPickerState.to, maxLen);
+            const safeFrom = Math.min(activeRange.from, maxLen);
+            const safeTo = Math.min(activeRange.to, maxLen);
+            const nextTo = safeFrom + nextText.length;
+            colorPickerRangeRef.current = { from: safeFrom, to: nextTo };
             v.dispatch({
               changes: { from: safeFrom, to: safeTo, insert: nextText },
             });
-            setColorPickerState((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    hex,
-                    alpha,
-                    format,
-                    rawText: nextText,
-                    to: safeFrom + nextText.length,
-                  }
-                : null
-            );
           }
         }}
       />

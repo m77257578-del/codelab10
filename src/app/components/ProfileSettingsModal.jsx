@@ -7,6 +7,8 @@ import {
   BadgeCheck,
   Camera,
   CheckCircle2,
+  Eye,
+  EyeOff,
   Lock,
   LogOut,
   Mail,
@@ -38,6 +40,7 @@ export default function ProfileSettingsModal({
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [photoURL, setPhotoURL] = useState('');
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
@@ -49,6 +52,7 @@ export default function ProfileSettingsModal({
       setEmail(user.email || '');
       setPhotoURL(user.photoURL || '');
       setNewPassword('');
+      setShowNewPassword(false);
       setMsg('');
       setErr('');
     }
@@ -334,15 +338,23 @@ export default function ProfileSettingsModal({
                   {isEn ? 'New Password (optional)' : 'كلمة المرور الجديدة (اتركها فارغة للإبقاء على الحالية)'}
                 </label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute end-3 top-1/2 -translate-y-1/2" />
+                  <Lock className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
-                    type="password"
+                    type={showNewPassword ? 'text' : 'password'}
                     dir="ltr"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3.5 py-2 pe-9 text-sm outline-none focus:border-sky-500"
+                    className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 ps-9 pe-10 py-2 text-sm outline-none focus:border-sky-500"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword((v) => !v)}
+                    aria-label={showNewPassword ? (isEn ? 'Hide password' : 'إخفاء كلمة المرور') : isEn ? 'Show password' : 'إظهار كلمة المرور'}
+                    className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                  >
+                    {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
                 </div>
               </div>
 
