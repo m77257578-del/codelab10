@@ -2,10 +2,8 @@
 import {
   auth,
   db,
-  googleProvider,
   OperationType,
   handleFirestoreError,
-  signInWithPopup,
   signOut,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
@@ -376,61 +374,6 @@ export async function loginUserAccount({ email, password }) {
   }
 
   throw new Error('INVALID_CREDENTIALS');
-}
-
-export async function loginWithGoogleAccount() {
-  const res = await signInWithPopup(auth, googleProvider);
-  const u = res.user;
-  const userRef = doc(db, 'users', u.uid);
-  const snap = await getDoc(userRef);
-  let record;
-  const fallbackEmail = (u.email || `${u.uid}@google.codelab`).toLowerCase().slice(0, 160);
-  let storedAdmEmail = '';
-  try {
-    const admSnap = await getDoc(doc(db, 'app_config', 'admin_profile'));
-    if (admSnap.exists()) storedAdmEmail = String(admSnap.data()?.email || '').trim().toLowerCase();
-  } catch {}
-  const isAdm = isAdminEmail(fallbackEmail) || (storedAdmEmail && fallbackEmail === storedAdmEmail);
-  if (snap.exists()) {
-    record = snap.data();
-    if (isAdm && (!record.isAdmin || !record.isVerified)) {
-      record.isAdmin = true;
-      record.isVerified = true;
-      record.role = 'admin';
-      await setDoc(userRef, { isAdmin: true, isVerified: true, role: 'admin' }, { merge: true });
-    }
-    if (record.isBanned && !isAdm) {
-      throw new Error(`USER_BANNED:${record.banReason || ''}`);
-    }
-  } else {
-    const fallbackName = (u.displayName || (u.email ? u.email.split('@')[0] : 'Coder')).slice(0, 100) || 'Coder';
-    record = {
-      uid: u.uid,
-      displayName: fallbackName,
-      email: fallbackEmail,
-      photoURL: String(u.photoURL || '').slice(0, 440000),
-      role: isAdm ? 'admin' : 'user',
-      isAdmin: isAdm,
-      isVerified: isAdm,
-      isBanned: false,
-      banReason: '',
-      warnings: [],
-      warningsCount: 0,
-      lastWarning: null,
-      permissions: isAdm ? { ...DEFAULT_USER_PERMISSIONS, customEnabled: true, canModerateChat: true, canManageProjects: true } : { ...DEFAULT_USER_PERMISSIONS },
-      xp: 0,
-      level: 1,
-      levelsCompletedCount: 0,
-      completedLanguages: [],
-      certificatesCount: 0,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-    await setDoc(userRef, record);
-  }
-  const projected = publicUserProjection(record);
-  saveStoredUserSession(projected);
-  return projected;
 }
 
 export async function updateUserProfileAndCredentials({

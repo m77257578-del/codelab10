@@ -18,7 +18,6 @@ import {
 import {
   compressAvatarImage,
   loginUserAccount,
-  loginWithGoogleAccount,
   registerUserAccount,
 } from '../lib/firebaseService';
 
@@ -126,44 +125,6 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess, isEn }) {
         setError(isEn ? 'Password must be at least 4 characters' : 'كلمة المرور يجب أن تكون 4 أحرف على الأقل');
       } else {
         setError(isEn ? 'Authentication failed, please try again' : 'تعذر تسجيل الدخول، تحقق من البيانات وحاول مجدداً');
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleGoogleSignIn = async () => {
-    setError('');
-    setLoading(true);
-    try {
-      const user = await loginWithGoogleAccount();
-      onLoginSuccess(user);
-      onClose();
-    } catch (err) {
-      const code = String(err?.code || err?.message || '');
-      if (code.startsWith('USER_BANNED')) {
-        const reason = code.split(':').slice(1).join(':').trim();
-        setError(
-          isEn
-            ? `Your account has been suspended by the administrator${reason ? `: ${reason}` : '.'}`
-            : `تم حظر حسابك من قِبل الإدارة${reason ? `: ${reason}` : '.'}`
-        );
-      } else if (code.includes('popup-blocked')) {
-        setError(
-          isEn
-            ? 'Popup was blocked by your browser. Please allow popups or use Email/Password below.'
-            : 'تم حظر النافذة المنبثقة من المتصفح. اسمح بالنوافذ المنبثقة أو سجل بالبريد وكلمة المرور.'
-        );
-      } else if (code.includes('popup-closed-by-user') || code.includes('cancelled-popup-request')) {
-        setError(isEn ? 'Google sign-in popup was closed' : 'تم إغلاق نافذة تسجيل الدخول بـ Google');
-      } else if (code.includes('unauthorized-domain')) {
-        setError(
-          isEn
-            ? 'This domain is not authorized for Google Sign-In yet. Use Email/Password sign-in above.'
-            : 'هذا النطاق غير مضاف في Google Sign-In بعد؛ يمكنك التسجيل بالبريد/الاسم وكلمة المرور بالأعلى.'
-        );
-      } else {
-        setError(isEn ? 'Google sign-in failed, please try Email/Password' : 'تعذر تسجيل الدخول بحساب Google، جرب البريد وكلمة المرور');
       }
     } finally {
       setLoading(false);
@@ -354,24 +315,6 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess, isEn }) {
             )}
           </button>
         </form>
-
-        <div className="relative flex items-center py-1">
-          <div className="flex-grow border-t border-[#2d2d2d]" />
-          <span className="px-3 text-[11px] text-[#858585]">{isEn ? 'OR' : 'أو'}</span>
-          <div className="flex-grow border-t border-[#2d2d2d]" />
-        </div>
-
-        <button
-          type="button"
-          onClick={handleGoogleSignIn}
-          disabled={loading}
-          className="w-full py-2.5 rounded-xl bg-[#252526] hover:bg-[#2f2f31] border border-[#3c3c3c] text-xs font-semibold text-white flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
-        >
-          <span className="w-4 h-4 rounded-full bg-white text-[#1e1e1e] font-bold text-[10px] flex items-center justify-center">
-            G
-          </span>
-          <span>{isEn ? 'Continue with Google' : 'المتابعة باستخدام Google'}</span>
-        </button>
 
         <div className="flex items-center justify-between text-xs text-[#9d9d9d] pt-2 border-t border-[#2d2d2d]">
           <span>

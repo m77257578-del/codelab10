@@ -3838,11 +3838,6 @@ body {
   background-color: rgb(31 138 210 / var(--tw-bg-opacity, 1));
 }
 
-.hover\:bg-\[\#2f2f31\]:hover{
-  --tw-bg-opacity: 1;
-  background-color: rgb(47 47 49 / var(--tw-bg-opacity, 1));
-}
-
 .hover\:bg-\[\#383838\]:hover{
   --tw-bg-opacity: 1;
   background-color: rgb(56 56 56 / var(--tw-bg-opacity, 1));
@@ -5178,8 +5173,8 @@ body {
     gap: 0.75rem;
   }
 
-  .sm\:gap-5{
-    gap: 1.25rem;
+  .sm\:gap-4{
+    gap: 1rem;
   }
 
   .sm\:gap-6{
@@ -5456,6 +5451,10 @@ body {
 
   .lg\:block{
     display: block;
+  }
+
+  .lg\:inline-block{
+    display: inline-block;
   }
 
   .lg\:inline{

@@ -3178,7 +3178,24 @@ export default function CodeLabIDE() {
       { id: 'plugin-translator', label: locale === 'en' ? 'Plugin: Cross-Language Code Translator' : 'إضافة: مُحول الأكواد بين اللغات', shortcut: '', action: () => openPluginModal('code-translator') },
       { id: 'plugin-pomodoro', label: locale === 'en' ? 'Plugin: Pomodoro & Coding Stats' : 'إضافة: مؤقت التركيز وإحصائياتك', shortcut: '', action: () => openPluginModal('pomodoro-stats') },
       { id: 'open-guide', label: t('cmdOpenGuide'), shortcut: '', action: () => setGuideOpen(true) },
-      { id: 'open-langref', label: t('navLangRef'), shortcut: '', action: () => setLangRefOpen(true) },
+      {
+        id: 'open-langref',
+        label: t('navLangRef'),
+        shortcut: '',
+        action: () => {
+          setLangRefRequestedTab('encyclopedia');
+          setLangRefOpen(true);
+        },
+      },
+      {
+        id: 'open-levels',
+        label: locale === 'en' ? 'Mastery Levels & Challenges' : 'المستويات والتحديات',
+        shortcut: '',
+        action: () => {
+          setLangRefRequestedTab('levels');
+          setLangRefOpen(true);
+        },
+      },
       { id: 'shortcuts', label: t('cmdShortcuts'), shortcut: '', action: () => setShortcutsOpen(true) },
       { id: 'review', label: t('cmdReview'), shortcut: '', action: () => setReviewOpen(true) },
     ],
@@ -3266,32 +3283,56 @@ export default function CodeLabIDE() {
           <span className="text-sm font-bold tracking-tight text-[#1e1e1e] dark:text-[#cccccc]">
             {t('brandName')}
           </span>
-          <span className="hidden md:inline text-[11px] font-mono text-[#616161] dark:text-[#8c8c8c]" dir="ltr">
+          <span className="hidden xl:inline text-[11px] font-mono text-[#616161] dark:text-[#8c8c8c]" dir="ltr">
             — {projectName}
           </span>
         </div>
 
-        <nav className="flex items-center gap-2.5 sm:gap-5 text-xs font-medium text-[#333333] dark:text-[#cccccc] overflow-x-auto no-scrollbar min-w-0">
+        <nav className="flex items-center gap-2 sm:gap-4 text-xs font-medium text-[#333333] dark:text-[#cccccc] overflow-x-auto no-scrollbar min-w-0">
           <button
             type="button"
             onClick={() => editorApiRef.current?.focus()}
-            className="hidden sm:inline-block hover:text-[#000000] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
+            className="hidden lg:inline-block hover:text-[#000000] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
           >
             {t('navEditor')}
           </button>
           <button
             type="button"
             onClick={() => setLanguagesOpen(true)}
-            className="hover:text-[#000000] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
+            className="hidden sm:inline-block hover:text-[#000000] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
           >
             {t('navLanguages')}
           </button>
           <button
             type="button"
             onClick={() => setTemplatesOpen(true)}
-            className="hover:text-[#000000] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
+            className="hidden lg:inline-block hover:text-[#000000] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
           >
             {t('navTemplates')}
+          </button>
+          <button
+            type="button"
+            data-testid="header-langref-btn"
+            onClick={() => {
+              setLangRefRequestedTab('encyclopedia');
+              setLangRefOpen(true);
+            }}
+            className="inline-flex items-center gap-1 hover:text-[#000000] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 text-emerald-700 dark:text-emerald-400 font-semibold"
+          >
+            <Languages className="w-3.5 h-3.5" />
+            <span>{t('navLangRef')}</span>
+          </button>
+          <button
+            type="button"
+            data-testid="header-levels-btn"
+            onClick={() => {
+              setLangRefRequestedTab('levels');
+              setLangRefOpen(true);
+            }}
+            className="inline-flex items-center gap-1 hover:text-[#000000] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 text-amber-700 dark:text-amber-400 font-semibold"
+          >
+            <Award className="w-3.5 h-3.5" />
+            <span>{locale === 'en' ? 'Levels' : 'المستويات'}</span>
           </button>
           <button
             type="button"
@@ -3304,17 +3345,8 @@ export default function CodeLabIDE() {
           </button>
           <button
             type="button"
-            data-testid="header-langref-btn"
-            onClick={() => setLangRefOpen(true)}
-            className="inline-flex items-center gap-1 hover:text-[#000000] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 text-emerald-700 dark:text-emerald-400 font-semibold"
-          >
-            <Languages className="w-3.5 h-3.5" />
-            <span>{t('navLangRef')}</span>
-          </button>
-          <button
-            type="button"
             onClick={() => setShortcutsOpen(true)}
-            className="hidden sm:inline-block hover:text-[#000000] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
+            className="hidden xl:inline-block hover:text-[#000000] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
           >
             {t('navShortcuts')}
           </button>
@@ -3741,6 +3773,47 @@ export default function CodeLabIDE() {
             >
               <PackagePlus className="w-3.5 h-3.5 text-emerald-500" />
               <span className="hidden xl:inline">npm / CDN</span>
+            </button>
+
+            <div className="w-px h-4 bg-slate-300 dark:bg-slate-700 mx-0.5 shrink-0" />
+
+            <button
+              type="button"
+              data-testid="toolbar-langref-btn"
+              title={t('langRefActivityTitle')}
+              onClick={() => {
+                setLangRefRequestedTab('encyclopedia');
+                setLangRefOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <Languages className="w-3.5 h-3.5 text-emerald-500" />
+              <span>{t('navLangRef')}</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="toolbar-levels-btn"
+              title={locale === 'en' ? 'Interactive Mastery Levels & Quizzes' : 'المستويات والتحديات التفاعلية'}
+              onClick={() => {
+                setLangRefRequestedTab('levels');
+                setLangRefOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <Award className="w-3.5 h-3.5 text-amber-500" />
+              <span>{locale === 'en' ? 'Levels' : 'المستويات'}</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="toolbar-guide-btn"
+              title={t('guideActivityTitle')}
+              onClick={() => setGuideOpen(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold text-sky-700 dark:text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-sky-500" />
+              <span>{t('navGuide')}</span>
             </button>
 
             {pomodoroState.running && (
@@ -4227,7 +4300,7 @@ export default function CodeLabIDE() {
                 data-testid="activity-guide-btn"
                 title={t('guideActivityTitle')}
                 onClick={() => setGuideOpen(true)}
-                className={`relative w-full h-10 flex items-center justify-center transition-colors ${
+                className={`relative w-full h-9 flex items-center justify-center transition-colors ${
                   guideOpen ? 'text-white' : 'hover:text-white'
                 }`}
               >
@@ -4240,8 +4313,11 @@ export default function CodeLabIDE() {
                 type="button"
                 data-testid="activity-langref-btn"
                 title={t('langRefActivityTitle')}
-                onClick={() => setLangRefOpen(true)}
-                className={`relative w-full h-10 flex items-center justify-center transition-colors ${
+                onClick={() => {
+                  setLangRefRequestedTab('encyclopedia');
+                  setLangRefOpen(true);
+                }}
+                className={`relative w-full h-9 flex items-center justify-center transition-colors ${
                   langRefOpen ? 'text-white' : 'hover:text-white'
                 }`}
               >
@@ -4249,6 +4325,20 @@ export default function CodeLabIDE() {
                   <span className="absolute start-0 inset-y-1.5 w-0.5 bg-white rounded-e" />
                 )}
                 <Languages className="w-5 h-5" />
+              </button>
+              <button
+                type="button"
+                data-testid="activity-levels-btn"
+                title={locale === 'en' ? 'Mastery Levels & Quizzes' : 'المستويات والتحديات'}
+                onClick={() => {
+                  setLangRefRequestedTab('levels');
+                  setLangRefOpen(true);
+                }}
+                className={`relative w-full h-9 flex items-center justify-center transition-colors ${
+                  langRefOpen && langRefRequestedTab === 'levels' ? 'text-amber-400' : 'hover:text-amber-300'
+                }`}
+              >
+                <Award className="w-5 h-5" />
               </button>
               <button
                 type="button"
