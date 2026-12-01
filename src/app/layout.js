@@ -3,7 +3,7 @@ import './globals.css';
 export const metadata = {
   title: 'CodeLab | كود لاب — محرر أكواد احترافي',
   description:
-    'بيئة تطوير متكاملة في المتصفح لكتابة وتشغيل أكواد الويب و100 لغة وتقنية برمجة مع العمل بدون إنترنت ومزامنة GitHub وVercel.',
+    'بيئة تطوير متكاملة في المتصفح لكتابة وتشغيل أكواد الويب و300 لغة وتقنية برمجة مع العمل بدون إنترنت ومزامنة GitHub وVercel.',
   manifest: '/manifest.webmanifest',
   icons: {
     icon: [

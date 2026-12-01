@@ -128,6 +128,7 @@ const CSS_SNIPPETS = [
 ];
 
 const JS_SNIPPETS = [
+  ['clg', 'VS Code: console.log()', 'console.log(${1});', 'snippet'],
   ['console.log', 'Print to console', 'console.log(${1});', 'function'],
   ['console.error', 'Log error', 'console.error(${1});', 'function'],
   ['console.table', 'Log table', 'console.table(${1});', 'function'],
@@ -431,6 +432,45 @@ const EXTRA_LANG_SNIPPETS = {
     ['\\section{}', 'Section heading', '\\section{${1:Title}}', 'keyword'],
     ['\\begin{}', 'Environment block', '\\begin{${1:itemize}}\n\t\\item ${2}\n\\end{${1:itemize}}', 'keyword'],
   ],
+  solidity: [
+    ['contract', 'Smart Contract', 'contract ${1:MyContract} {\n\t${2}\n}', 'class'],
+    ['function', 'Contract function', 'function ${1:set}(${2:uint256 _val}) public {\n\t${3}\n}', 'function'],
+    ['require', 'Require check', 'require(${1:msg.sender != address(0)}, "${2:Invalid}");', 'keyword'],
+    ['event', 'Emit event', 'event ${1:Updated}(address indexed ${2:user}, uint256 ${3:val});', 'keyword'],
+  ],
+  kubernetes: [
+    ['Deployment', 'K8s Deployment', 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: ${1:app}\nspec:\n  replicas: ${2:2}', 'property'],
+    ['Service', 'K8s Service', 'apiVersion: v1\nkind: Service\nmetadata:\n  name: ${1:app-svc}\nspec:\n  ports:\n    - port: ${2:80}', 'property'],
+  ],
+  terraform: [
+    ['resource', 'Terraform resource', 'resource "${1:aws_s3_bucket}" "${2:bucket}" {\n  bucket = "${3:my-bucket}"\n}', 'keyword'],
+    ['variable', 'Input variable', 'variable "${1:region}" {\n  default = "${2:us-east-1}"\n}', 'keyword'],
+    ['output', 'Output value', 'output "${1:endpoint}" {\n  value = ${2}\n}', 'keyword'],
+  ],
+  graphql: [
+    ['type', 'GraphQL Type', 'type ${1:User} {\n  id: ID!\n  ${2:name}: String!\n}', 'type'],
+    ['query', 'GraphQL Query', 'query ${1:GetUser} {\n  ${2:user}(id: "1") {\n    id\n  }\n}', 'keyword'],
+    ['mutation', 'GraphQL Mutation', 'mutation ${1:CreateUser} {\n  ${2}\n}', 'keyword'],
+  ],
+  prisma: [
+    ['model', 'Prisma Model', 'model ${1:User} {\n  id        Int      @id @default(autoincrement())\n  ${2:email}     String   @unique\n  createdAt DateTime @default(now())\n}', 'class'],
+  ],
+  flutter: [
+    ['StatelessWidget', 'Flutter Widget', 'class ${1:MyWidget} extends StatelessWidget {\n  Widget build(BuildContext context) => Text("${2:Hello}");\n}', 'class'],
+  ],
+  gdscript: [
+    ['func _ready', 'Node ready hook', 'func _ready():\n\t${1:pass}', 'function'],
+    ['func _process', 'Frame loop', 'func _process(delta):\n\t${1:pass}', 'function'],
+    ['@export', 'Export property', '@export var ${1:speed}: float = ${2:200.0}', 'keyword'],
+  ],
+  zig: [
+    ['pub fn main', 'Zig main', 'pub fn main() void {\n\t${1}\n}', 'function'],
+    ['std.debug.print', 'Debug print', 'std.debug.print("${1:Hello}\\n", .{${2}});', 'function'],
+  ],
+  pytorch: [
+    ['nn.Module', 'PyTorch Model', 'class ${1:Net}(nn.Module):\n\tdef __init__(self):\n\t\tsuper().__init__()\n\t\t${2}', 'class'],
+    ['torch.tensor', 'Create Tensor', 'torch.tensor([${1:1.0, 2.0}])', 'function'],
+  ],
 };
 
 function toCompletions(rows, defaultType = 'keyword', boost = 10) {
@@ -489,7 +529,7 @@ export function createLanguageCompletionSource(lang, filesRef) {
     const docText = context.state.doc.toString();
     const workspaceItems = extractWorkspaceCompletions(files, docText);
 
-    if (lang === 'html' || lang === 'svg' || lang === 'xml') {
+    if (['html', 'svg', 'xml', 'tailwind', 'bootstrap', 'alpine', 'htmx', 'vue', 'nuxt', 'svelte', 'sveltekit', 'astro', 'handlebars', 'ejs', 'twig', 'blade', 'jinja', 'nunjucks', 'mustache', 'liquid', 'razor', 'erb'].includes(lang)) {
       // Inside a tag attribute position? e.g. `<img sr` or `<div cl`
       const insideOpenTag = /<[a-zA-Z][\w-]*\s+[^>]*$/.test(beforeCursor);
       const insideSrcOrHref = /(?:src|href|poster)=["'][^"']*$/.test(beforeCursor);
@@ -537,7 +577,7 @@ export function createLanguageCompletionSource(lang, filesRef) {
       };
     }
 
-    if (lang === 'css' || lang === 'scss') {
+    if (['css', 'scss', 'less', 'stylus', 'postcss', 'cssmodules'].includes(lang)) {
       return {
         from,
         options: [...toCompletions(CSS_SNIPPETS, 'property', 20), ...workspaceItems],
@@ -545,8 +585,8 @@ export function createLanguageCompletionSource(lang, filesRef) {
       };
     }
 
-    if (lang === 'js' || lang === 'jsx' || lang === 'ts' || lang === 'tsx') {
-      const list = lang === 'ts' || lang === 'tsx' || lang === 'jsx' ? [...JS_SNIPPETS, ...TS_EXTRA] : JS_SNIPPETS;
+    if (['js', 'jsx', 'ts', 'tsx', 'nextjs', 'solid', 'qwik', 'preact', 'remix', 'lit', 'angular', 'nestjs', 'express', 'hono', 'trpc', 'deno', 'bun', 'vite', 'playwright', 'reactnative', 'drizzle', 'pulumi', 'threejs'].includes(lang)) {
+      const list = lang !== 'js' ? [...JS_SNIPPETS, ...TS_EXTRA] : JS_SNIPPETS;
       return {
         from,
         options: [...toCompletions(list, 'function', 18), ...workspaceItems],
@@ -554,15 +594,16 @@ export function createLanguageCompletionSource(lang, filesRef) {
       };
     }
 
-    if (lang === 'python') {
+    if (['python', 'fastapi', 'django', 'flask', 'pytorch', 'tensorflow', 'keras', 'jax', 'sklearn', 'pandas', 'numpy', 'huggingface', 'langchain', 'pyspark', 'polars', 'triton', 'sagemath', 'mojo'].includes(lang)) {
+      const pyExtra = EXTRA_LANG_SNIPPETS[lang] || [];
       return {
         from,
-        options: [...toCompletions(PYTHON_SNIPPETS, 'keyword', 18), ...workspaceItems],
+        options: [...toCompletions([...pyExtra, ...PYTHON_SNIPPETS], 'keyword', 18), ...workspaceItems],
         validFor: /^[\w_]*$/,
       };
     }
 
-    if (lang === 'c' || lang === 'cpp') {
+    if (['c', 'cpp', 'objcpp', 'cuda', 'opencl', 'wgsl', 'glsl', 'hlsl'].includes(lang)) {
       return {
         from,
         options: [...toCompletions(CPP_SNIPPETS, 'keyword', 18), ...workspaceItems],
@@ -578,7 +619,92 @@ export function createLanguageCompletionSource(lang, filesRef) {
       };
     }
 
-    const extra = EXTRA_LANG_SNIPPETS[lang];
+    if (['sql', 'postgresql', 'mysql', 'sqlite', 'plsql', 'tsql', 'duckdb', 'dbt'].includes(lang)) {
+      return {
+        from,
+        options: [...toCompletions(EXTRA_LANG_SNIPPETS.sql, 'keyword', 18), ...workspaceItems],
+        validFor: /^[\w._*()-]*$/,
+      };
+    }
+
+    const aliasMap = {
+      dockercompose: 'yaml',
+      helm: 'yaml',
+      ansible: 'yaml',
+      githubactions: 'yaml',
+      gitlabci: 'yaml',
+      circleci: 'yaml',
+      openapi: 'yaml',
+      asyncapi: 'yaml',
+      cloudformation: 'yaml',
+      awssam: 'yaml',
+      serverless: 'yaml',
+      traefik: 'yaml',
+      envoy: 'yaml',
+      opentofu: 'terraform',
+      packer: 'terraform',
+      bicep: 'terraform',
+      cue: 'terraform',
+      jsonnet: 'terraform',
+      nix: 'terraform',
+      ink: 'rust',
+      anchor: 'rust',
+      move: 'rust',
+      cairo: 'rust',
+      sway: 'rust',
+      noir: 'rust',
+      tact: 'solidity',
+      yul: 'solidity',
+      cadence: 'solidity',
+      gomod: 'go',
+      beanshell: 'java',
+      apex: 'java',
+      ballerina: 'java',
+      gradle: 'groovy',
+      qsharp: 'csharp',
+      vala: 'csharp',
+      jetpackcompose: 'kotlin',
+      swiftui: 'swift',
+      vagrant: 'ruby',
+      elixir: 'ruby',
+      crystal: 'ruby',
+      zsh: 'bash',
+      fish: 'bash',
+      nushell: 'bash',
+      awk: 'bash',
+      sed: 'bash',
+      expect: 'bash',
+      cron: 'bash',
+      json5: 'json',
+      jsonc: 'json',
+      jsonld: 'json',
+      jupyter: 'json',
+      avro: 'json',
+      onnx: 'json',
+      luau: 'lua',
+      love2d: 'lua',
+      pico8: 'lua',
+      mdx: 'markdown',
+      asciidoc: 'markdown',
+      rst: 'markdown',
+      org: 'markdown',
+      typst: 'latex',
+      purescript: 'haskell',
+      elm: 'haskell',
+      ocaml: 'haskell',
+      fsharp: 'haskell',
+      idris: 'haskell',
+      coq: 'haskell',
+      lean: 'haskell',
+      agda: 'haskell',
+      lisp: 'clojure',
+      scheme: 'clojure',
+      racket: 'clojure',
+      cargo: 'toml',
+      caddyfile: 'nginx',
+    };
+
+    const extra = EXTRA_LANG_SNIPPETS[lang] || EXTRA_LANG_SNIPPETS[aliasMap[lang]];
     if (extra) {
       return {
         from,
@@ -587,11 +713,13 @@ export function createLanguageCompletionSource(lang, filesRef) {
       };
     }
 
-    if (!workspaceItems.length) return null;
+    // Universal fallback: always provide core language snippets + workspace symbols across all 300 languages
+    const fallbackPool =
+      JS_SNIPPETS.slice(0, 18);
     return {
       from,
-      options: workspaceItems,
-      validFor: /^[\w-]*$/,
+      options: [...toCompletions(fallbackPool, 'keyword', 10), ...workspaceItems],
+      validFor: /^[\w.$@-]*$/,
     };
   };
 }
@@ -602,6 +730,25 @@ export function getMobileBarConfig(lang) {
     case 'html':
     case 'xml':
     case 'svg':
+    case 'tailwind':
+    case 'bootstrap':
+    case 'alpine':
+    case 'htmx':
+    case 'vue':
+    case 'nuxt':
+    case 'svelte':
+    case 'sveltekit':
+    case 'astro':
+    case 'handlebars':
+    case 'ejs':
+    case 'twig':
+    case 'blade':
+    case 'jinja':
+    case 'nunjucks':
+    case 'mustache':
+    case 'liquid':
+    case 'razor':
+    case 'erb':
       return {
         symbols: ['<', '>', '/', '=', '"', "'", '!', '-', ':'],
         quickItems: HTML_TAGS.map(([label, detail, tpl]) => ({ label: `<${label}>`, detail, tpl })).concat(
@@ -610,6 +757,10 @@ export function getMobileBarConfig(lang) {
       };
     case 'css':
     case 'scss':
+    case 'less':
+    case 'stylus':
+    case 'postcss':
+    case 'cssmodules':
       return {
         symbols: ['{', '}', ':', ';', '.', '#', '%', '(', ')', '!', '"'],
         quickItems: CSS_SNIPPETS.map(([label, detail, tpl]) => ({ label, detail, tpl })),
@@ -618,19 +769,62 @@ export function getMobileBarConfig(lang) {
     case 'jsx':
     case 'ts':
     case 'tsx':
+    case 'nextjs':
+    case 'solid':
+    case 'qwik':
+    case 'preact':
+    case 'remix':
+    case 'lit':
+    case 'angular':
+    case 'nestjs':
+    case 'express':
+    case 'hono':
+    case 'trpc':
+    case 'deno':
+    case 'bun':
+    case 'vite':
+    case 'playwright':
+    case 'reactnative':
+    case 'drizzle':
+    case 'pulumi':
+    case 'threejs':
       return {
         symbols: ['(', ')', '{', '}', '[', ']', '=>', ';', '=', ':', "'", '"', '`', '.', '?', '&', '|'],
-        quickItems: (lang === 'ts' || lang === 'tsx' || lang === 'jsx' ? [...JS_SNIPPETS, ...TS_EXTRA] : JS_SNIPPETS).map(
+        quickItems: (lang !== 'js' ? [...JS_SNIPPETS, ...TS_EXTRA] : JS_SNIPPETS).map(
           ([label, detail, tpl]) => ({ label, detail, tpl })
         ),
       };
     case 'python':
+    case 'fastapi':
+    case 'django':
+    case 'flask':
+    case 'pytorch':
+    case 'tensorflow':
+    case 'keras':
+    case 'jax':
+    case 'sklearn':
+    case 'pandas':
+    case 'numpy':
+    case 'huggingface':
+    case 'langchain':
+    case 'pyspark':
+    case 'polars':
+    case 'triton':
+    case 'sagemath':
+    case 'mojo':
+    case 'gdscript':
       return {
         symbols: [':', '(', ')', '[', ']', '{', '}', '"', "'", '=', '#', '_', '->', '+='],
-        quickItems: PYTHON_SNIPPETS.map(([label, detail, tpl]) => ({ label, detail, tpl })),
+        quickItems: [...(EXTRA_LANG_SNIPPETS[lang] || []), ...PYTHON_SNIPPETS].map(([label, detail, tpl]) => ({ label, detail, tpl })),
       };
     case 'c':
     case 'cpp':
+    case 'objcpp':
+    case 'cuda':
+    case 'opencl':
+    case 'wgsl':
+    case 'glsl':
+    case 'hlsl':
       return {
         symbols: ['{', '}', '(', ')', '[', ']', ';', '#', '<', '>', '<<', '>>', '->', '::', '&', '*'],
         quickItems: CPP_SNIPPETS.map(([label, detail, tpl]) => ({ label, detail, tpl })),
@@ -646,6 +840,13 @@ export function getMobileBarConfig(lang) {
         })),
       };
     case 'sql':
+    case 'postgresql':
+    case 'mysql':
+    case 'sqlite':
+    case 'plsql':
+    case 'tsql':
+    case 'duckdb':
+    case 'dbt':
       return {
         symbols: ['(', ')', ';', ',', "'", '*', '=', '>', '<', '.'],
         quickItems: EXTRA_LANG_SNIPPETS.sql.map(([label, detail, tpl]) => ({ label, detail, tpl })),
@@ -657,11 +858,18 @@ export function getMobileBarConfig(lang) {
       };
     case 'go':
     case 'rust':
+    case 'zig':
     case 'kotlin':
     case 'swift':
     case 'dart':
+    case 'flutter':
     case 'ruby':
     case 'bash':
+    case 'solidity':
+    case 'graphql':
+    case 'prisma':
+    case 'terraform':
+    case 'kubernetes':
       return {
         symbols: ['{', '}', '(', ')', '[', ']', ':=', '->', '=>', ';', ':', '"', "'", '$', '|'],
         quickItems: (EXTRA_LANG_SNIPPETS[lang] || JS_SNIPPETS.slice(0, 12)).map(([label, detail, tpl]) => ({
@@ -671,6 +879,10 @@ export function getMobileBarConfig(lang) {
         })),
       };
     case 'json':
+    case 'json5':
+    case 'jsonc':
+    case 'jsonld':
+    case 'jupyter':
       return {
         symbols: ['{', '}', '[', ']', '"', ':', ',', 'true', 'false', 'null'],
         quickItems: EXTRA_LANG_SNIPPETS.json.map(([label, detail, tpl]) => ({ label, detail, tpl })),

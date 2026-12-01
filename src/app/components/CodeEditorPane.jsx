@@ -19,7 +19,14 @@ import {
   toggleComment,
   undo,
 } from '@codemirror/commands';
-import { acceptCompletion, autocompletion, snippet, startCompletion } from '@codemirror/autocomplete';
+import {
+  acceptCompletion,
+  autocompletion,
+  nextSnippetField,
+  prevSnippetField,
+  snippet,
+  startCompletion,
+} from '@codemirror/autocomplete';
 import { HighlightStyle, StreamLanguage, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { tags as t } from '@lezer/highlight';
 import {
@@ -49,6 +56,7 @@ import { markdown } from '@codemirror/lang-markdown';
 
 import { csharp, kotlin, scala, dart, objectiveC } from '@codemirror/legacy-modes/mode/clike';
 import { ruby } from '@codemirror/legacy-modes/mode/ruby';
+import { crystal } from '@codemirror/legacy-modes/mode/crystal';
 import { swift } from '@codemirror/legacy-modes/mode/swift';
 import { shell } from '@codemirror/legacy-modes/mode/shell';
 import { powerShell } from '@codemirror/legacy-modes/mode/powershell';
@@ -56,6 +64,7 @@ import { lua } from '@codemirror/legacy-modes/mode/lua';
 import { r } from '@codemirror/legacy-modes/mode/r';
 import { perl } from '@codemirror/legacy-modes/mode/perl';
 import { haskell } from '@codemirror/legacy-modes/mode/haskell';
+import { elm } from '@codemirror/legacy-modes/mode/elm';
 import { erlang } from '@codemirror/legacy-modes/mode/erlang';
 import { julia } from '@codemirror/legacy-modes/mode/julia';
 import { groovy } from '@codemirror/legacy-modes/mode/groovy';
@@ -88,27 +97,58 @@ import { http } from '@codemirror/legacy-modes/mode/http';
 import { cmake } from '@codemirror/legacy-modes/mode/cmake';
 import { tcl } from '@codemirror/legacy-modes/mode/tcl';
 import { vb } from '@codemirror/legacy-modes/mode/vb';
+import { vbScript } from '@codemirror/legacy-modes/mode/vbscript';
 import { gherkin } from '@codemirror/legacy-modes/mode/gherkin';
 import { smalltalk } from '@codemirror/legacy-modes/mode/smalltalk';
 import { diff } from '@codemirror/legacy-modes/mode/diff';
 import { spreadsheet } from '@codemirror/legacy-modes/mode/spreadsheet';
 import { fSharp, oCaml } from '@codemirror/legacy-modes/mode/mllike';
+import { sas } from '@codemirror/legacy-modes/mode/sas';
+import { octave } from '@codemirror/legacy-modes/mode/octave';
+import { xQuery } from '@codemirror/legacy-modes/mode/xquery';
+import { puppet } from '@codemirror/legacy-modes/mode/puppet';
+import { eiffel } from '@codemirror/legacy-modes/mode/eiffel';
+import { dylan } from '@codemirror/legacy-modes/mode/dylan';
+import { factor } from '@codemirror/legacy-modes/mode/factor';
+import { mathematica } from '@codemirror/legacy-modes/mode/mathematica';
+import { protobuf } from '@codemirror/legacy-modes/mode/protobuf';
+import { apl } from '@codemirror/legacy-modes/mode/apl';
 
 import { diagnose } from '../lib/diagnostics';
 import { createLanguageCompletionSource } from '../lib/completions';
+import {
+  createColorDecoratorExtension,
+  formatColorToken,
+  parseColorToken,
+} from '../lib/colorDecorator';
 import { useI18n } from '../lib/LocaleContext';
 
 function getLangExtension(lang) {
   switch (lang) {
     case 'html':
+    case 'tailwind':
+    case 'bootstrap':
+    case 'alpine':
+    case 'htmx':
     case 'vue':
+    case 'nuxt':
     case 'svelte':
+    case 'sveltekit':
     case 'astro':
     case 'handlebars':
     case 'ejs':
+    case 'nunjucks':
+    case 'mustache':
+    case 'liquid':
     case 'twig':
+    case 'blade':
+    case 'razor':
+    case 'erb':
+    case 'marko':
       return html({ autoCloseTags: true, matchClosingTags: true });
     case 'css':
+    case 'cssmodules':
+    case 'postcss':
     case 'less':
       return css();
     case 'scss':
@@ -116,6 +156,8 @@ function getLangExtension(lang) {
     case 'stylus':
       return StreamLanguage.define(stylus);
     case 'pug':
+    case 'haml':
+    case 'slim':
       return StreamLanguage.define(pug);
     case 'jinja':
       return StreamLanguage.define(jinja2);
@@ -130,101 +172,267 @@ function getLangExtension(lang) {
         ? [javascript({ jsx: true }), javascriptLanguage.data.of({ autocomplete: scopeCompletionSource(window) })]
         : javascript({ jsx: true });
     case 'jsx':
+    case 'preact':
+    case 'express':
+    case 'threejs':
       return javascript({ jsx: true });
     case 'ts':
+    case 'angular':
+    case 'nestjs':
+    case 'lit':
+    case 'hono':
+    case 'trpc':
+    case 'drizzle':
+    case 'deno':
+    case 'bun':
+    case 'vite':
+    case 'playwright':
+    case 'pulumi':
     case 'prisma':
     case 'graphql':
-    case 'protobuf':
+    case 'thrift':
+    case 'capnp':
+    case 'flatbuffers':
+    case 'bicep':
+    case 'cue':
+    case 'jsonnet':
+    case 'solidity':
+    case 'tact':
+    case 'cadence':
+    case 'yul':
+    case 'circom':
+    case 'p4':
+    case 'shaderlab':
+    case 'reasonml':
+    case 'rescript':
+    case 'angelscript':
       return javascript({ typescript: true });
     case 'tsx':
+    case 'nextjs':
+    case 'solid':
+    case 'qwik':
+    case 'remix':
+    case 'reactnative':
       return javascript({ jsx: true, typescript: true });
     case 'python':
+    case 'fastapi':
+    case 'django':
+    case 'flask':
+    case 'pytorch':
+    case 'tensorflow':
+    case 'keras':
+    case 'jax':
+    case 'sklearn':
+    case 'pandas':
+    case 'numpy':
+    case 'huggingface':
+    case 'langchain':
+    case 'pyspark':
+    case 'polars':
+    case 'triton':
+    case 'sagemath':
     case 'mojo':
+    case 'vyper':
+    case 'gdscript':
+    case 'renpy':
+    case 'starlark':
+    case 'meson':
+    case 'bazel':
       return python();
     case 'c':
     case 'cpp':
+    case 'objcpp':
+    case 'cuda':
+    case 'opencl':
+    case 'wgsl':
+    case 'glsl':
+    case 'hlsl':
+    case 'pike':
+    case 'stan':
+    case 'mlir':
+    case 'awk':
       return cpp();
     case 'java':
+    case 'beanshell':
+    case 'ballerina':
+    case 'apex':
       return java();
     case 'rust':
+    case 'ink':
+    case 'anchor':
     case 'zig':
     case 'v':
     case 'odin':
     case 'gleam':
-    case 'solidity':
+    case 'carbon':
+    case 'move':
+    case 'cairo':
+    case 'sway':
+    case 'noir':
       return rust();
     case 'go':
+    case 'gomod':
       return go();
     case 'php':
       return php();
     case 'sql':
+    case 'postgresql':
+    case 'mysql':
+    case 'sqlite':
+    case 'plsql':
+    case 'tsql':
+    case 'duckdb':
+    case 'dbt':
+    case 'abap':
       return sql({ upperCaseKeywords: true });
     case 'xml':
+    case 'xslt':
     case 'svg':
+    case 'maven':
       return xml();
+    case 'xquery':
+      return StreamLanguage.define(xQuery);
     case 'yaml':
+    case 'dockercompose':
+    case 'kubernetes':
+    case 'helm':
+    case 'cloudformation':
+    case 'awssam':
+    case 'serverless':
+    case 'ansible':
+    case 'githubactions':
+    case 'gitlabci':
+    case 'circleci':
+    case 'openapi':
+    case 'asyncapi':
+    case 'traefik':
+    case 'envoy':
       return yaml();
     case 'json':
+    case 'json5':
+    case 'jsonc':
+    case 'jsonld':
+    case 'jupyter':
+    case 'avro':
+    case 'onnx':
       return json();
     case 'markdown':
     case 'mdx':
+    case 'asciidoc':
+    case 'rst':
+    case 'org':
       return markdown();
     case 'csharp':
+    case 'qsharp':
+    case 'vala':
     case 'terraform':
+    case 'opentofu':
+    case 'packer':
     case 'nix':
       return StreamLanguage.define(csharp);
     case 'objc':
       return StreamLanguage.define(objectiveC);
     case 'kotlin':
+    case 'jetpackcompose':
       return StreamLanguage.define(kotlin);
     case 'scala':
       return StreamLanguage.define(scala);
     case 'dart':
+    case 'flutter':
       return StreamLanguage.define(dart);
     case 'ruby':
     case 'elixir':
-    case 'crystal':
+    case 'vagrant':
+    case 'genie':
+    case 'chapel':
+    case 'pony':
       return StreamLanguage.define(ruby);
+    case 'crystal':
+      return StreamLanguage.define(crystal);
     case 'swift':
+    case 'swiftui':
       return StreamLanguage.define(swift);
     case 'bash':
+    case 'zsh':
+    case 'fish':
+    case 'nushell':
     case 'makefile':
     case 'nim':
+    case 'sed':
+    case 'expect':
+    case 'cron':
+    case 'rexx':
+    case 'autohotkey':
+    case 'applescript':
+    case 'batch':
+    case 'jq':
+    case 'kusto':
+    case 'promql':
+    case 'logql':
+    case 'mermaid':
+    case 'plantuml':
+    case 'graphviz':
+    case 'regex':
+    case 'michelson':
       return StreamLanguage.define(shell);
     case 'powershell':
       return StreamLanguage.define(powerShell);
     case 'lua':
+    case 'luau':
+    case 'love2d':
+    case 'pico8':
       return StreamLanguage.define(lua);
     case 'r':
       return StreamLanguage.define(r);
     case 'perl':
       return StreamLanguage.define(perl);
     case 'haskell':
-    case 'elm':
+    case 'purescript':
+    case 'idris':
+    case 'coq':
+    case 'lean':
+    case 'agda':
+    case 'dhall':
+    case 'mercury':
       return StreamLanguage.define(haskell);
+    case 'elm':
+      return StreamLanguage.define(elm);
     case 'erlang':
     case 'prolog':
       return StreamLanguage.define(erlang);
     case 'julia':
       return StreamLanguage.define(julia);
     case 'groovy':
+    case 'gradle':
+    case 'jenkinsfile':
       return StreamLanguage.define(groovy);
     case 'clojure':
+    case 'clarity':
+    case 'guix':
       return StreamLanguage.define(clojure);
     case 'asm':
+    case 'armasm':
+    case 'riscv':
+    case 'llvm':
       return StreamLanguage.define(gas);
     case 'pascal':
     case 'ada':
+    case 'modula2':
       return StreamLanguage.define(pascal);
     case 'fortran':
       return StreamLanguage.define(fortran);
     case 'toml':
+    case 'cargo':
       return StreamLanguage.define(toml);
     case 'dockerfile':
       return StreamLanguage.define(dockerFile);
     case 'nginx':
+    case 'caddyfile':
+    case 'apache':
       return StreamLanguage.define(nginx);
     case 'latex':
+    case 'typst':
+    case 'bibtex':
       return StreamLanguage.define(stex);
     case 'd':
       return StreamLanguage.define(dLang);
@@ -234,10 +442,12 @@ function getLangExtension(lang) {
       return StreamLanguage.define(commonLisp);
     case 'scheme':
     case 'racket':
+    case 'func':
       return StreamLanguage.define(scheme);
     case 'haxe':
       return StreamLanguage.define(haxe);
     case 'systemverilog':
+    case 'verilog':
       return StreamLanguage.define(verilog);
     case 'vhdl':
       return StreamLanguage.define(vhdl);
@@ -249,6 +459,7 @@ function getLangExtension(lang) {
       return StreamLanguage.define(sparql);
     case 'ini':
     case 'dotenv':
+    case 'systemd':
       return StreamLanguage.define(properties);
     case 'http':
       return StreamLanguage.define(http);
@@ -258,18 +469,45 @@ function getLangExtension(lang) {
       return StreamLanguage.define(tcl);
     case 'vb':
       return StreamLanguage.define(vb);
+    case 'vbscript':
+      return StreamLanguage.define(vbScript);
     case 'gherkin':
+    case 'robotframework':
       return StreamLanguage.define(gherkin);
     case 'smalltalk':
+    case 'io':
       return StreamLanguage.define(smalltalk);
     case 'diff':
       return StreamLanguage.define(diff);
     case 'csv':
+    case 'tsv':
       return StreamLanguage.define(spreadsheet);
     case 'fsharp':
       return StreamLanguage.define(fSharp);
     case 'ocaml':
       return StreamLanguage.define(oCaml);
+    case 'sas':
+    case 'spss':
+    case 'stata':
+      return StreamLanguage.define(sas);
+    case 'octave':
+    case 'matlab':
+    case 'scilab':
+      return StreamLanguage.define(octave);
+    case 'wolfram':
+      return StreamLanguage.define(mathematica);
+    case 'puppet':
+      return StreamLanguage.define(puppet);
+    case 'eiffel':
+      return StreamLanguage.define(eiffel);
+    case 'dylan':
+      return StreamLanguage.define(dylan);
+    case 'factor':
+      return StreamLanguage.define(factor);
+    case 'protobuf':
+      return StreamLanguage.define(protobuf);
+    case 'apl':
+      return StreamLanguage.define(apl);
     default:
       return [];
   }
@@ -420,6 +658,7 @@ export default function CodeEditorPane({
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [minimapViewport, setMinimapViewport] = useState({ firstVisibleLine: 1, lastVisibleLine: 30 });
   const [activeLine, setActiveLine] = useState(1);
+  const [colorPickerState, setColorPickerState] = useState(null);
   const config = useMemo(() => getMobileBarConfig(lang), [lang]);
   const viewRef = useRef(null);
   const scrollCleanupRef = useRef(null);
@@ -432,6 +671,21 @@ export default function CodeEditorPane({
   focusCbRef.current = onFocusChange;
   const runCbRef = useRef(onRunShortcut);
   runCbRef.current = onRunShortcut;
+  const colorPickRef = useRef(null);
+  colorPickRef.current = ({ from, to, rawText, rect }) => {
+    const parsed = parseColorToken(rawText);
+    if (!parsed) return;
+    setColorPickerState({
+      from,
+      to,
+      rawText,
+      hex: parsed.hex,
+      alpha: parsed.alpha,
+      format: parsed.format,
+      top: Math.min(window.innerHeight - 240, Math.max(12, (rect?.bottom || 120) + 6)),
+      left: Math.min(window.innerWidth - 260, Math.max(12, rect?.left || 80)),
+    });
+  };
 
   const minimapDiagnostics = useMemo(
     () => diagnose(typeof value === 'string' ? value : '', lang, locale),
@@ -494,12 +748,13 @@ export default function CodeEditorPane({
       EditorState.languageData.of(() => [{ autocomplete: completionSource }]),
       autocompletion({
         activateOnTyping: true,
-        activateOnTypingDelay: 50,
+        activateOnTypingDelay: 80,
         icons: true,
         maxRenderedOptions: 25,
-        closeOnBlur: false,
+        closeOnBlur: true,
         defaultKeymap: true,
       }),
+      createColorDecoratorExtension(colorPickRef),
       syntaxHighlighting(theme === 'dark' ? darkHighlightStyle : lightHighlightStyle),
       indentUnit.of(' '.repeat(tabSize)),
       createIndentGuides(tabSize),
@@ -508,7 +763,8 @@ export default function CodeEditorPane({
       lintGutter(),
       localLinter,
       keymap.of([
-        { key: 'Tab', run: acceptCompletion },
+        { key: 'Tab', run: (view) => acceptCompletion(view) || nextSnippetField(view) },
+        { key: 'Shift-Tab', run: (view) => prevSnippetField(view) },
         indentWithTab,
         { key: 'Ctrl-Space', run: startCompletion },
         { key: 'Mod-d', run: selectNextOccurrence, preventDefault: true },
@@ -782,6 +1038,178 @@ export default function CodeEditorPane({
           />
         )}
       </div>
+
+      {/* VS Code-style Inline Color Picker Popover */}
+      {colorPickerState && (
+        <div
+          className="fixed inset-0 z-50"
+          onMouseDown={() => setColorPickerState(null)}
+        >
+          <div
+            onMouseDown={(e) => e.stopPropagation()}
+            style={{ top: colorPickerState.top, left: colorPickerState.left }}
+            className="fixed w-64 rounded-xl border border-slate-700 bg-[#1e293b] text-slate-100 shadow-2xl p-3 space-y-2.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span
+                  className="w-4 h-4 rounded border border-slate-400 shrink-0"
+                  style={{ backgroundColor: formatColorToken(colorPickerState.hex, colorPickerState.alpha, 'rgb') }}
+                />
+                <span className="font-mono text-xs font-semibold text-sky-300">
+                  {formatColorToken(colorPickerState.hex, colorPickerState.alpha, colorPickerState.format)}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setColorPickerState(null)}
+                className="p-0.5 rounded text-slate-400 hover:text-white"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <input
+                type="color"
+                value={colorPickerState.hex}
+                onChange={(e) => {
+                  const nextHex = e.target.value;
+                  const nextText = formatColorToken(nextHex, colorPickerState.alpha, colorPickerState.format);
+                  const v = viewRef.current;
+                  if (v) {
+                    const maxLen = v.state.doc.length;
+                    const safeFrom = Math.min(colorPickerState.from, maxLen);
+                    const safeTo = Math.min(colorPickerState.to, maxLen);
+                    v.dispatch({
+                      changes: { from: safeFrom, to: safeTo, insert: nextText },
+                    });
+                    setColorPickerState((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            hex: nextHex,
+                            rawText: nextText,
+                            to: safeFrom + nextText.length,
+                          }
+                        : null
+                    );
+                  }
+                }}
+                className="w-12 h-9 rounded cursor-pointer border border-slate-600 bg-transparent p-0"
+              />
+              <div className="flex-1 space-y-1">
+                <div className="flex items-center justify-between text-[10px] text-slate-400">
+                  <span>Alpha</span>
+                  <span>{Math.round(colorPickerState.alpha * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={Math.round(colorPickerState.alpha * 100)}
+                  onChange={(e) => {
+                    const nextAlpha = Number(e.target.value) / 100;
+                    const nextText = formatColorToken(colorPickerState.hex, nextAlpha, colorPickerState.format);
+                    const v = viewRef.current;
+                    if (v) {
+                      const maxLen = v.state.doc.length;
+                      const safeFrom = Math.min(colorPickerState.from, maxLen);
+                      const safeTo = Math.min(colorPickerState.to, maxLen);
+                      v.dispatch({
+                        changes: { from: safeFrom, to: safeTo, insert: nextText },
+                      });
+                      setColorPickerState((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              alpha: nextAlpha,
+                              rawText: nextText,
+                              to: safeFrom + nextText.length,
+                            }
+                          : null
+                      );
+                    }
+                  }}
+                  className="w-full accent-sky-500"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1">
+              {['hex', 'rgb', 'hsl'].map((fmt) => (
+                <button
+                  key={fmt}
+                  type="button"
+                  onClick={() => {
+                    const nextText = formatColorToken(colorPickerState.hex, colorPickerState.alpha, fmt);
+                    const v = viewRef.current;
+                    if (v) {
+                      const maxLen = v.state.doc.length;
+                      const safeFrom = Math.min(colorPickerState.from, maxLen);
+                      const safeTo = Math.min(colorPickerState.to, maxLen);
+                      v.dispatch({
+                        changes: { from: safeFrom, to: safeTo, insert: nextText },
+                      });
+                      setColorPickerState((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              format: fmt,
+                              rawText: nextText,
+                              to: safeFrom + nextText.length,
+                            }
+                          : null
+                      );
+                    }
+                  }}
+                  className={`flex-1 py-1 rounded text-[11px] font-mono font-semibold uppercase border ${
+                    colorPickerState.format === fmt
+                      ? 'bg-sky-600 border-sky-500 text-white'
+                      : 'bg-slate-800 border-slate-700 text-slate-300 hover:border-sky-500'
+                  }`}
+                >
+                  {fmt}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap gap-1.5 pt-1 border-t border-slate-700/70">
+              {['#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#0f172a', '#ffffff'].map((sw) => (
+                <button
+                  key={sw}
+                  type="button"
+                  onClick={() => {
+                    const nextText = formatColorToken(sw, colorPickerState.alpha, colorPickerState.format);
+                    const v = viewRef.current;
+                    if (v) {
+                      const maxLen = v.state.doc.length;
+                      const safeFrom = Math.min(colorPickerState.from, maxLen);
+                      const safeTo = Math.min(colorPickerState.to, maxLen);
+                      v.dispatch({
+                        changes: { from: safeFrom, to: safeTo, insert: nextText },
+                      });
+                      setColorPickerState((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              hex: sw,
+                              rawText: nextText,
+                              to: safeFrom + nextText.length,
+                            }
+                          : null
+                      );
+                    }
+                  }}
+                  className="w-5 h-5 rounded border border-slate-500 hover:scale-110 transition-transform"
+                  style={{ backgroundColor: sw }}
+                  title={sw}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -11,4 +11,10 @@ module.exports = (phase) => ({
       bodySizeLimit: '100mb',
     },
   },
+  webpack: (config, { dev }) => {
+    if (dev) {
+      config.cache = false;
+    }
+    return config;
+  },
 });

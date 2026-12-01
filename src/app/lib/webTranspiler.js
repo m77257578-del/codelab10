@@ -22,94 +22,59 @@ import { renderMarkdownToHtml } from './markdownParser';
 import { injectInfiniteLoopGuards } from './loopGuard';
 import { HMR_CLIENT_SCRIPT } from './hmrEngine';
 
+export const PYTHON_FAMILY_LANGS = new Set([
+  'python', 'fastapi', 'django', 'flask', 'pytorch', 'tensorflow', 'keras', 'jax',
+  'sklearn', 'pandas', 'numpy', 'huggingface', 'langchain', 'pyspark', 'polars',
+  'triton', 'sagemath',
+]);
+
+export const SQL_FAMILY_LANGS = new Set([
+  'sql', 'postgresql', 'mysql', 'sqlite', 'plsql', 'tsql', 'duckdb', 'dbt',
+]);
+
+export const JS_TS_FAMILY_LANGS = new Set([
+  'js', 'jsx', 'ts', 'tsx', 'nextjs', 'solid', 'qwik', 'preact', 'remix', 'lit',
+  'angular', 'nestjs', 'express', 'hono', 'trpc', 'deno', 'bun', 'vite', 'playwright',
+  'reactnative', 'drizzle', 'pulumi', 'threejs',
+]);
+
+const DECLARATIVE_WEB_LANGS = new Set([
+  'sql', 'postgresql', 'mysql', 'sqlite', 'plsql', 'tsql', 'duckdb', 'dbt',
+  'xml', 'xslt', 'yaml', 'toml', 'latex', 'typst', 'bibtex', 'asciidoc', 'rst', 'org',
+  'dockerfile', 'dockercompose', 'kubernetes', 'helm', 'nginx', 'apache', 'caddyfile', 'traefik', 'envoy',
+  'graphql', 'protobuf', 'avro', 'thrift', 'capnp', 'flatbuffers',
+  'prisma', 'terraform', 'opentofu', 'bicep', 'cloudformation', 'awssam', 'serverless', 'ansible', 'puppet', 'packer', 'vagrant',
+  'githubactions', 'gitlabci', 'jenkinsfile', 'circleci',
+  'cypher', 'sparql', 'kusto', 'promql', 'logql', 'jq', 'xquery',
+  'ini', 'dotenv', 'csv', 'tsv', 'http', 'openapi', 'asyncapi', 'nix', 'guix',
+  'cmake', 'makefile', 'meson', 'bazel', 'gradle', 'maven', 'cargo', 'gomod', 'cue', 'dhall', 'jsonnet',
+  'systemd', 'cron', 'diff', 'regex', 'gherkin', 'robotframework', 'wasm',
+  'less', 'stylus', 'postcss', 'pug', 'handlebars', 'ejs', 'jinja', 'nunjucks', 'mustache', 'liquid',
+  'twig', 'blade', 'razor', 'erb', 'haml', 'slim', 'marko', 'astro', 'mdx',
+  'mermaid', 'plantuml', 'graphviz', 'jupyter', 'onnx', 'mlir', 'wgsl', 'glsl', 'hlsl', 'shaderlab',
+  'json5', 'jsonc', 'jsonld', 'p4',
+]);
+
 const STANDALONE_NON_WEB_LANGS = new Set([
-  'python',
-  'php',
-  'sql',
-  'c',
-  'cpp',
-  'java',
-  'csharp',
-  'go',
-  'rust',
-  'kotlin',
-  'swift',
-  'ruby',
-  'dart',
-  'lua',
-  'bash',
-  'powershell',
-  'r',
-  'perl',
-  'haskell',
-  'scala',
-  'erlang',
-  'julia',
-  'groovy',
-  'clojure',
-  'asm',
-  'pascal',
-  'fortran',
-  'yaml',
-  'toml',
-  'xml',
-  'latex',
-  'solidity',
-  'elixir',
-  'objc',
-  'fsharp',
-  'ocaml',
-  'nim',
-  'zig',
-  'elm',
-  'crystal',
-  'graphql',
-  'protobuf',
-  'v',
-  'dockerfile',
-  'nginx',
-  'astro',
-  'less',
-  'stylus',
-  'pug',
-  'handlebars',
-  'ejs',
-  'jinja',
-  'coffeescript',
-  'livescript',
-  'wasm',
-  'mdx',
-  'twig',
-  'd',
-  'ada',
-  'cobol',
-  'lisp',
-  'scheme',
-  'racket',
-  'prolog',
-  'haxe',
-  'mojo',
-  'gleam',
-  'odin',
-  'systemverilog',
-  'vhdl',
-  'forth',
-  'prisma',
-  'terraform',
-  'cypher',
-  'sparql',
-  'ini',
-  'dotenv',
-  'csv',
-  'http',
-  'nix',
-  'cmake',
-  'makefile',
-  'tcl',
-  'vb',
-  'gherkin',
-  'smalltalk',
-  'diff',
+  ...PYTHON_FAMILY_LANGS,
+  ...SQL_FAMILY_LANGS,
+  ...DECLARATIVE_WEB_LANGS,
+  'php', 'c', 'cpp', 'objcpp', 'csharp', 'java', 'kotlin', 'jetpackcompose', 'swift', 'swiftui',
+  'go', 'rust', 'ink', 'anchor', 'zig', 'v', 'odin', 'nim', 'crystal', 'mojo', 'carbon', 'gleam',
+  'd', 'ada', 'pascal', 'fortran', 'cobol', 'asm', 'armasm', 'riscv', 'llvm',
+  'haskell', 'purescript', 'ocaml', 'fsharp', 'erlang', 'elixir', 'clojure', 'scala',
+  'lisp', 'scheme', 'racket', 'prolog', 'mercury', 'idris', 'coq', 'lean', 'agda',
+  'forth', 'smalltalk', 'eiffel', 'vala', 'genie', 'objc', 'haxe', 'chapel', 'pony',
+  'factor', 'io', 'dylan', 'pike', 'modula2', 'systemverilog', 'verilog', 'vhdl', 'ballerina',
+  'qsharp', 'apex', 'abap', 'apl',
+  'ruby', 'perl', 'lua', 'luau', 'love2d', 'pico8', 'bash', 'zsh', 'fish', 'nushell',
+  'powershell', 'batch', 'tcl', 'awk', 'sed', 'applescript', 'autohotkey', 'vbscript', 'vb',
+  'groovy', 'beanshell', 'rexx', 'expect', 'wolfram', 'octave', 'matlab', 'scilab',
+  'r', 'julia', 'stan', 'sas', 'spss', 'stata', 'cuda', 'opencl',
+  'dart', 'flutter', 'gdscript', 'renpy', 'angelscript',
+  'coffeescript', 'livescript', 'elm', 'reasonml', 'rescript', 'starlark',
+  'solidity', 'vyper', 'move', 'cairo', 'func', 'tact', 'clarity', 'sway',
+  'cadence', 'michelson', 'yul', 'noir', 'circom',
 ]);
 
 export function isStandaloneTranspilableLang(lang = '') {
@@ -117,12 +82,7 @@ export function isStandaloneTranspilableLang(lang = '') {
 }
 
 export function isDeclarativeWebLang(lang = '') {
-  return new Set([
-    'sql', 'xml', 'yaml', 'toml', 'latex', 'dockerfile', 'nginx', 'graphql', 'protobuf',
-    'prisma', 'terraform', 'cypher', 'sparql', 'ini', 'dotenv', 'csv', 'http', 'nix',
-    'cmake', 'makefile', 'diff', 'gherkin', 'wasm', 'less', 'stylus', 'pug',
-    'handlebars', 'ejs', 'jinja', 'twig', 'astro', 'mdx',
-  ]).has(String(lang || '').toLowerCase());
+  return DECLARATIVE_WEB_LANGS.has(String(lang || '').toLowerCase());
 }
 
 function escapeHtml(value = '') {
@@ -773,44 +733,31 @@ function transpileOtherCompiledLanguages(lang, code = '') {
       }
       return stateLines.length ? stateLines.join('\n') : 'console.log("Solidity contract compiled");';
     }
-    case 'asm': {
+    case 'asm':
+    case 'armasm':
+    case 'riscv':
+    case 'llvm': {
       const instructions = clean
         .split('\n')
         .map((l) => l.trim())
         .filter((l) => l && !l.startsWith(';') && !l.startsWith('.'));
-      return `const asmInstructions = ${JSON.stringify(instructions, null, 2)};\nasmInstructions.forEach((op) => console.log("ASM:", op));`;
+      return `const asmInstructions = ${JSON.stringify(instructions, null, 2)};\nasmInstructions.forEach((op) => console.log("${lang.toUpperCase()}:", op));`;
     }
-    case 'd':
-    case 'ada':
-    case 'cobol':
-    case 'lisp':
-    case 'scheme':
-    case 'racket':
-    case 'prolog':
-    case 'haxe':
-    case 'mojo':
-    case 'gleam':
-    case 'odin':
-    case 'systemverilog':
-    case 'vhdl':
-    case 'forth':
-    case 'tcl':
-    case 'vb':
-    case 'smalltalk':
-    case 'coffeescript':
-    case 'livescript': {
+    default: {
       const outputs = [];
-      for (const m of clean.matchAll(/(?:writeln|Put_Line|DISPLAY|displayln|display|format\s+t|write|trace|print|io\.println|fmt\.println|\$display|puts|Console\.WriteLine|console\.log|Transcript\s+show:)\s*\(?\s*["']([^"']+)["']/gi)) {
+      for (const m of clean.matchAll(/(?:writeln|Put_Line|DISPLAY|displayln|display|format\s+t|write\s*:?|trace|println!|println|print|io\.println|io:println|fmt\.println|std\.debug\.print|Console\.WriteLine|System\.debug|Message|NSLog|console\.log|Transcript\s+show:|putStrLn|print_endline|printfn|Js\.log|Console\.log|Print|disp|say|echo|WScript\.Echo|MsgBox,?|\u2395\s*\u2190)\s*\(?\s*["']([^"']+)["']/gi)) {
         outputs.push(`console.log(${JSON.stringify(m[1])});`);
       }
       if (!outputs.length) {
         const forthMatch = clean.match(/\.\"\s+([^"]+)\"/);
         if (forthMatch) outputs.push(`console.log(${JSON.stringify(forthMatch[1].trim())});`);
       }
+      if (!outputs.length) {
+        const strMatch = clean.match(/return\s+["']([^"']+)["']/);
+        if (strMatch) outputs.push(`console.log(${JSON.stringify(strMatch[1])});`);
+      }
       return outputs.length ? outputs.join('\n') : `console.log(${JSON.stringify(`[${lang}] Executed cleanly`)});`;
     }
-    default:
-      return `console.log(${JSON.stringify(clean.slice(0, 500))});`;
   }
 }
 
@@ -951,7 +898,7 @@ export function polyglotToStandardJs(lang = '', code = '', files = {}, helpers =
   const l = String(lang || '').toLowerCase();
   const src = String(code || '');
 
-  if (l === 'python') {
+  if (PYTHON_FAMILY_LANGS.has(l) || l === 'vyper') {
     const pyRuntime = buildPythonStandardRuntime(files);
     if (typeof helpers.py2js === 'function') {
       try {
@@ -976,21 +923,26 @@ export function polyglotToStandardJs(lang = '', code = '', files = {}, helpers =
       .replace(/\becho\s+([^;]+);/g, 'console.log($1);')}`;
   }
 
-  if (l === 'c' || l === 'cpp' || l === 'java') {
+  if (l === 'c' || l === 'cpp' || l === 'objcpp' || l === 'java' || l === 'cuda') {
     if (typeof helpers.toJS === 'function') {
       try {
-        return normalizeRunnerHelpersToStandardJs(helpers.toJS(src, l === 'c' ? 'cpp' : l));
+        return normalizeRunnerHelpersToStandardJs(helpers.toJS(src, l === 'java' ? 'java' : 'cpp'));
       } catch {}
     }
   }
 
   if (l === 'go') return transpileGo(src);
-  if (l === 'rust') return transpileRust(src);
+  if (l === 'rust' || l === 'ink' || l === 'anchor' || l === 'cairo' || l === 'noir') return transpileRust(src);
   if (l === 'csharp') return transpileCSharp(src);
-  if (l === 'kotlin' || l === 'swift' || l === 'dart') return transpileKotlinOrDartOrSwift(src, l);
+  if (l === 'kotlin' || l === 'jetpackcompose' || l === 'swift' || l === 'swiftui' || l === 'dart' || l === 'flutter') {
+    const baseLang = l === 'jetpackcompose' ? 'kotlin' : l === 'swiftui' ? 'swift' : l === 'flutter' ? 'dart' : l;
+    return transpileKotlinOrDartOrSwift(src, baseLang);
+  }
   if (l === 'ruby' || l === 'crystal' || l === 'elixir') return transpileRubyOrCrystalOrElixir(src, l);
-  if (l === 'lua') return transpileLua(src);
-  if (l === 'bash' || l === 'powershell') return transpileBashOrPowershell(src, l);
+  if (l === 'lua' || l === 'luau' || l === 'love2d' || l === 'pico8') return transpileLua(src);
+  if (l === 'bash' || l === 'zsh' || l === 'fish' || l === 'powershell') {
+    return transpileBashOrPowershell(src, l === 'powershell' ? 'powershell' : 'bash');
+  }
 
   return transpileOtherCompiledLanguages(l, src);
 }
@@ -1325,19 +1277,19 @@ export function transpileToWeb({
     };
   }
 
-  if (l === 'css') {
+  if (l === 'css' || l === 'postcss' || l === 'cssmodules') {
     return {
       lang: l,
       sourceFile: fileName,
       mode: 'web-compiled',
-      targetBadge: 'CSS',
+      targetBadge: `${l.toUpperCase()} → CSS`,
       html: `<main class="card container">\n  <h1>${isEn ? 'Live CSS Preview' : 'معاينة تنسيقات CSS الحية'}</h1>\n</main>`,
       css: src,
       js: '',
     };
   }
 
-  if (l === 'html') {
+  if (l === 'html' || l === 'tailwind' || l === 'bootstrap' || l === 'alpine' || l === 'htmx') {
     const styleMatch = Array.from(src.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi))
       .map((m) => m[1].trim())
       .join('\n\n');
@@ -1353,15 +1305,15 @@ export function transpileToWeb({
       lang: l,
       sourceFile: fileName,
       mode: 'web-compiled',
-      targetBadge: 'HTML / CSS / JS',
+      targetBadge: `${l.toUpperCase()} → HTML / CSS / JS`,
       html: bodyMatch ? bodyMatch[1].trim() : src,
       css: [workspaceCss, styleMatch].filter(Boolean).join('\n\n'),
       js: scriptMatch,
     };
   }
 
-  if (l === 'js' || l === 'ts' || l === 'jsx' || l === 'tsx') {
-    const hasAngular = isAngularComponent(src, fileName);
+  if (JS_TS_FAMILY_LANGS.has(l)) {
+    const hasAngular = l === 'angular' || isAngularComponent(src, fileName);
     const compiledJs =
       l === 'js' && !detectJsxOrReact(src, fileName)
         ? src
@@ -1387,21 +1339,21 @@ export function transpileToWeb({
     };
   }
 
-  if (l === 'vue' || isVueFile(fileName)) {
+  if (l === 'vue' || l === 'nuxt' || isVueFile(fileName)) {
     const parts = extractVueSfcParts(src);
     const compiled = compileVueSfc(src, fileName);
     return {
-      lang: 'vue',
+      lang: l,
       sourceFile: fileName,
       mode: 'web-compiled',
-      targetBadge: 'Vue → HTML / CSS / JS',
+      targetBadge: `${l === 'nuxt' ? 'Nuxt' : 'Vue'} → HTML / CSS / JS`,
       html: parts.template,
       css: compiled.css || parts.styles.join('\n\n'),
       js: compiled.moduleCode,
     };
   }
 
-  if (l === 'svelte' || isSvelteFile(fileName)) {
+  if (l === 'svelte' || l === 'sveltekit' || isSvelteFile(fileName)) {
     const compiled = compileSvelteComponent(src, fileName);
     const styleMatch = src.match(/<style\b[^>]*>([\s\S]*?)<\/style>/i);
     const htmlOnly = src
@@ -1409,22 +1361,22 @@ export function transpileToWeb({
       .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
       .trim();
     return {
-      lang: 'svelte',
+      lang: l,
       sourceFile: fileName,
       mode: 'web-compiled',
-      targetBadge: 'Svelte → HTML / CSS / JS',
+      targetBadge: `${l === 'sveltekit' ? 'SvelteKit' : 'Svelte'} → HTML / CSS / JS`,
       html: htmlOnly || '<div id="app"></div>',
       css: compiled.css || (styleMatch ? styleMatch[1].trim() : ''),
       js: compiled.moduleCode,
     };
   }
 
-  if (l === 'markdown') {
+  if (l === 'markdown' || l === 'asciidoc' || l === 'rst' || l === 'org' || l === 'typst') {
     return {
       lang: l,
       sourceFile: fileName,
       mode: 'web-compiled',
-      targetBadge: 'Markdown → HTML / CSS',
+      targetBadge: `${l.toUpperCase()} → HTML / CSS`,
       html: `<article class="md-body">\n${renderMarkdownToHtml(src)}\n</article>`,
       css: 'body { font-family: system-ui, sans-serif; max-width: 780px; margin: 0 auto; padding: 24px; line-height: 1.75; }',
       js: '',
@@ -1443,20 +1395,24 @@ export function transpileToWeb({
     };
   }
 
-  if (l === 'json') {
+  if (l === 'json' || l === 'json5' || l === 'jsonc' || l === 'jsonld' || l === 'jupyter') {
+    let pretty = src.trim() || '{}';
+    try {
+      pretty = JSON.stringify(JSON.parse(src), null, 2);
+    } catch {}
     return {
       lang: l,
       sourceFile: fileName,
       mode: 'declarative-web',
-      targetBadge: 'JSON → HTML / CSS / JS',
-      html: `<main class="codelab-web-app">\n  <header class="web-header"><h1>${escapeHtml(fileName)}</h1><span class="lang-badge">JSON → Web</span></header>\n  <pre id="json-view" class="web-output"></pre>\n</main>`,
+      targetBadge: `${l.toUpperCase()} → HTML / CSS / JS`,
+      html: `<main class="codelab-web-app">\n  <header class="web-header"><h1>${escapeHtml(fileName)}</h1><span class="lang-badge">${escapeHtml(l.toUpperCase())} → Web</span></header>\n  <pre id="json-view" class="web-output">${escapeHtml(pretty)}</pre>\n</main>`,
       css: DEFAULT_WEB_CSS,
-      js: `const data = ${src.trim() || '{}'};\ndocument.getElementById('json-view').textContent = JSON.stringify(data, null, 2);`,
+      js: `const data = ${JSON.stringify(pretty)};\nconsole.log(data);`,
     };
   }
 
   // 2. Declarative / Data / Query / Markup languages -> Semantic HTML + CSS + JS
-  if (l === 'sql') {
+  if (SQL_FAMILY_LANGS.has(l)) {
     let outText = '';
     if (typeof helpers.runSql === 'function') {
       try {
@@ -1469,28 +1425,28 @@ export function transpileToWeb({
     const html = `<main class="codelab-web-app">
   <header class="web-header">
     <h1>${escapeHtml(fileName)}</h1>
-    <span class="lang-badge">SQL → HTML / CSS / JS</span>
+    <span class="lang-badge">${escapeHtml(l.toUpperCase())} → HTML / CSS / JS</span>
   </header>
   <section id="sql-result" class="web-output"><pre class="output-line">${escapeHtml(outText || src)}</pre></section>
 </main>`;
     const js = `const sqlOutput = ${JSON.stringify(outText)};\nconsole.log(sqlOutput);`;
-    return { lang: l, sourceFile: fileName, mode: 'declarative-web', targetBadge: 'SQL → HTML / CSS / JS', html, css: DEFAULT_WEB_CSS, js };
+    return { lang: l, sourceFile: fileName, mode: 'declarative-web', targetBadge: `${l.toUpperCase()} → HTML / CSS / JS`, html, css: DEFAULT_WEB_CSS, js };
   }
 
-  if (l === 'xml') {
+  if (l === 'xml' || l === 'xslt') {
     const html = `<main class="codelab-web-app">
   <header class="web-header">
     <h1>${escapeHtml(fileName)}</h1>
-    <span class="lang-badge">XML → HTML / CSS / JS</span>
+    <span class="lang-badge">${l.toUpperCase()} → HTML / CSS / JS</span>
   </header>
   <section class="web-output">${xmlToHtmlTree(src)}</section>
 </main>`;
     const js = `const xmlSource = ${JSON.stringify(src)};\nconst parsedXml = new DOMParser().parseFromString(xmlSource, 'application/xml');\nconsole.log(parsedXml.documentElement?.tagName || 'xml');`;
-    return { lang: l, sourceFile: fileName, mode: 'declarative-web', targetBadge: 'XML → HTML / CSS / JS', html, css: DEFAULT_WEB_CSS, js };
+    return { lang: l, sourceFile: fileName, mode: 'declarative-web', targetBadge: `${l.toUpperCase()} → HTML / CSS / JS`, html, css: DEFAULT_WEB_CSS, js };
   }
 
-  if (l === 'yaml' || l === 'toml') {
-    const parsed = parseKeyValueDoc(l, src);
+  if (l === 'yaml' || l === 'toml' || l === 'dockercompose' || l === 'kubernetes' || l === 'helm' || l === 'openapi' || l === 'asyncapi' || l === 'ansible' || l === 'serverless' || l === 'githubactions' || l === 'gitlabci' || l === 'circleci' || l === 'cloudformation' || l === 'awssam' || l === 'cargo') {
+    const parsed = parseKeyValueDoc(l === 'toml' || l === 'cargo' ? 'toml' : 'yaml', src);
     const rows = Object.entries(parsed)
       .map(([k, v]) => `<tr><td>${escapeHtml(k)}</td><td><code>${escapeHtml(typeof v === 'object' ? JSON.stringify(v) : String(v))}</code></td></tr>`)
       .join('\n');
@@ -1529,7 +1485,11 @@ export function transpileToWeb({
     };
   }
 
-  if (l === 'astro' || l === 'pug' || l === 'handlebars' || l === 'ejs' || l === 'jinja' || l === 'twig' || l === 'mdx') {
+  if (
+    l === 'astro' || l === 'pug' || l === 'handlebars' || l === 'ejs' || l === 'jinja' ||
+    l === 'nunjucks' || l === 'mustache' || l === 'liquid' || l === 'twig' || l === 'mdx' ||
+    l === 'blade' || l === 'razor' || l === 'erb' || l === 'haml' || l === 'slim' || l === 'marko'
+  ) {
     const cleanMarkup = src
       .replace(/^---[\s\S]*?---/m, '')
       .replace(/\{\{([^}]+)\}\}/g, '<span class="lang-badge">$1</span>')
@@ -1541,29 +1501,30 @@ export function transpileToWeb({
     <h1>${escapeHtml(fileName)}</h1>
     <span class="lang-badge">${escapeHtml(l.toUpperCase())} → HTML / CSS</span>
   </header>
-  <section class="web-output">${l === 'pug' ? `<pre class="output-line">${escapeHtml(src)}</pre>` : cleanMarkup || `<pre class="output-line">${escapeHtml(src)}</pre>`}</section>
+  <section class="web-output">${l === 'pug' || l === 'haml' || l === 'slim' ? `<pre class="output-line">${escapeHtml(src)}</pre>` : cleanMarkup || `<pre class="output-line">${escapeHtml(src)}</pre>`}</section>
 </main>`;
     return { lang: l, sourceFile: fileName, mode: 'declarative-web', targetBadge: `${l.toUpperCase()} → HTML / CSS`, html, css: DEFAULT_WEB_CSS, js: '' };
   }
 
-  if (l === 'csv') {
+  if (l === 'csv' || l === 'tsv') {
+    const sep = l === 'tsv' ? '\t' : ',';
     const rows = src
       .split('\n')
       .map((r) => r.trim())
       .filter(Boolean)
-      .map((r) => r.split(',').map((c) => c.trim()));
+      .map((r) => r.split(sep).map((c) => c.trim()));
     const headerRow = rows[0] || [];
     const bodyRows = rows.slice(1);
     const thead = headerRow.length ? `<thead><tr>${headerRow.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>` : '';
     const tbody = `<tbody>${bodyRows.map((row) => `<tr>${row.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('\n')}</tbody>`;
     const html = `<main class="codelab-web-app">
-  <header class="web-header"><h1>${escapeHtml(fileName)}</h1><span class="lang-badge">CSV → HTML Table</span></header>
+  <header class="web-header"><h1>${escapeHtml(fileName)}</h1><span class="lang-badge">${l.toUpperCase()} → HTML Table</span></header>
   <section class="web-output"><table class="web-table">${thead}${tbody}</table></section>
 </main>`;
-    return { lang: l, sourceFile: fileName, mode: 'declarative-web', targetBadge: 'CSV → HTML / JS', html, css: DEFAULT_WEB_CSS, js: `console.log(${JSON.stringify(rows)});` };
+    return { lang: l, sourceFile: fileName, mode: 'declarative-web', targetBadge: `${l.toUpperCase()} → HTML / JS`, html, css: DEFAULT_WEB_CSS, js: `console.log(${JSON.stringify(rows)});` };
   }
 
-  if (l === 'ini' || l === 'dotenv') {
+  if (l === 'ini' || l === 'dotenv' || l === 'systemd') {
     const kvRows = src
       .split('\n')
       .map((r) => r.trim())
@@ -1580,12 +1541,7 @@ export function transpileToWeb({
     return { lang: l, sourceFile: fileName, mode: 'declarative-web', targetBadge: `${l.toUpperCase()} → HTML`, html, css: DEFAULT_WEB_CSS, js: '' };
   }
 
-  if (
-    l === 'dockerfile' || l === 'nginx' || l === 'graphql' || l === 'protobuf' ||
-    l === 'prisma' || l === 'terraform' || l === 'cypher' || l === 'sparql' ||
-    l === 'http' || l === 'nix' || l === 'cmake' || l === 'makefile' ||
-    l === 'diff' || l === 'gherkin' || l === 'wasm'
-  ) {
+  if (DECLARATIVE_WEB_LANGS.has(l)) {
     const lines = src.split('\n').map((x) => x.trim()).filter(Boolean);
     const listHtml = lines.map((line) => `<div class="output-line">${escapeHtml(line)}</div>`).join('\n');
     const html = `<main class="codelab-web-app">

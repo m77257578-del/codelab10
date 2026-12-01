@@ -24,6 +24,7 @@ import {
   Columns2,
   Check,
   FileJson,
+  BookmarkPlus,
 } from 'lucide-react';
 import { detectLang, detectMediaKind } from '../lib/workspaces';
 import { normalizeWorkspacePath } from '../lib/workspaceFiles';
@@ -108,6 +109,7 @@ export default function FileExplorer({
   onOpenLocalFile,
   onSaveLocalFile,
   onOpenJsonBackup,
+  onSaveLocalTemplate,
   gitStatusMap,
 }) {
   const { t, dir } = useI18n();
@@ -606,6 +608,17 @@ export default function FileExplorer({
             </button>
           )}
           <div className="flex items-center gap-1 shrink-0">
+            {onSaveLocalTemplate && (
+              <button
+                type="button"
+                title={t('saveLocalTemplateTitle')}
+                onClick={onSaveLocalTemplate}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium bg-violet-600 hover:bg-violet-500 text-white shrink-0 transition-colors"
+              >
+                <BookmarkPlus className="w-3 h-3" />
+                <span>{t('saveLocalTemplateBtn')}</span>
+              </button>
+            )}
             <button
               type="button"
               title={t('jsonBackupTitle')}

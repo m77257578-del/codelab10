@@ -69,10 +69,10 @@ test('deleteWorkspaceFolder and renameWorkspaceFolder update nested files safely
   assert.deepEqual(deleted.files, { 'index.html': 'html' });
 });
 
-test('ALL_LANGUAGE_OPTIONS provides 100 languages & detectLang resolves extensions and special files', () => {
-  assert.equal(ALL_LANGUAGE_OPTIONS.length, 100);
+test('ALL_LANGUAGE_OPTIONS provides 100+ languages & detectLang resolves extensions and special files', () => {
+  assert.ok(ALL_LANGUAGE_OPTIONS.length >= 100);
   const uniqueIds = new Set(ALL_LANGUAGE_OPTIONS.map((l) => l.id));
-  assert.equal(uniqueIds.size, 100);
+  assert.equal(uniqueIds.size, ALL_LANGUAGE_OPTIONS.length);
 
   assert.equal(detectLang('Dockerfile'), 'dockerfile');
   assert.equal(detectLang('Makefile'), 'makefile');

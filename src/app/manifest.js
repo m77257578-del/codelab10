@@ -4,7 +4,7 @@ export default function manifest() {
     name: 'CodeLab IDE | كود لاب',
     short_name: 'CodeLab',
     description:
-      'بيئة تطوير متكاملة في المتصفح لكتابة وتشغيل أكواد الويب و100 لغة وتقنية برمجة مع العمل بدون إنترنت ومزامنة GitHub وVercel.',
+      'بيئة تطوير متكاملة في المتصفح لكتابة وتشغيل أكواد الويب و300 لغة وتقنية برمجة مع العمل بدون إنترنت ومزامنة GitHub وVercel.',
     start_url: '/',
     scope: '/',
     display: 'standalone',

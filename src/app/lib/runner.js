@@ -28,6 +28,9 @@ import { injectInfiniteLoopGuards } from './loopGuard';
 import { buildImportMapScriptTag, extractExternalSpecifiersFromCode } from './cdnResolver';
 import { detectLang } from './workspaces';
 import {
+  JS_TS_FAMILY_LANGS,
+  PYTHON_FAMILY_LANGS,
+  SQL_FAMILY_LANGS,
   buildTranspiledWebPreviewDoc,
   isDeclarativeWebLang,
   isStandaloneTranspilableLang,
@@ -1009,21 +1012,27 @@ export function transpileWorkspaceFileToWeb({ lang, code, files = {}, activeFile
 }
 
 export async function runCode(lang, code, files = {}, locale = 'ar') {
-  if (lang === 'python') return runPy(code, files);
-  if (lang === 'json') return runJson(code);
-  if (lang === 'sql') return runSql(code, files);
+  if (PYTHON_FAMILY_LANGS.has(lang)) return runPy(code, files);
+  if (['json', 'json5', 'jsonc', 'jsonld', 'jupyter'].includes(lang)) return runJson(code);
+  if (SQL_FAMILY_LANGS.has(lang)) return runSql(code, files);
   if (lang === 'php') return runPhp(code);
-  if (lang === 'ts' || lang === 'tsx' || lang === 'jsx') {
+  if (JS_TS_FAMILY_LANGS.has(lang)) {
+    if (lang === 'js') return runWorker(code);
     try {
-      const js = transpileTSOrJSX(code, lang);
+      const mode =
+        lang === 'jsx' || lang === 'preact' || lang === 'express' || lang === 'threejs'
+          ? 'jsx'
+          : lang === 'tsx' || lang === 'nextjs' || lang === 'solid' || lang === 'qwik' || lang === 'remix' || lang === 'reactnative'
+            ? 'tsx'
+            : 'ts';
+      const js = transpileTSOrJSX(code, mode);
       return await runWorker(js);
     } catch (e) {
       return { err: e.message };
     }
   }
-  if (lang === 'js') return runWorker(code);
-  if (lang === 'c' || lang === 'cpp' || lang === 'java') {
-    return runWorker(toJS(code, lang === 'c' ? 'cpp' : lang));
+  if (lang === 'c' || lang === 'cpp' || lang === 'java' || lang === 'objcpp' || lang === 'cuda') {
+    return runWorker(toJS(code, lang === 'java' ? 'java' : 'cpp'));
   }
   if (isStandaloneTranspilableLang(lang)) {
     if (isDeclarativeWebLang(lang)) {
@@ -1235,7 +1244,12 @@ hr{border:0;border-top:1px solid #e2e8f0;margin:1.5em 0}`;
 
     // Live execution output preview for backend/non-browser languages (HTML responses or runtime errors)
     const activeLangEarly = detectLang(effectiveActiveFile);
-    if (options?.execResult && !['js', 'ts', 'jsx', 'tsx', 'vue', 'svelte'].includes(activeExt)) {
+    if (
+      options?.execResult &&
+      !JS_TS_FAMILY_LANGS.has(activeLangEarly) &&
+      !['vue', 'nuxt', 'svelte', 'sveltekit'].includes(activeLangEarly) &&
+      !['js', 'ts', 'jsx', 'tsx', 'vue', 'svelte'].includes(activeExt)
+    ) {
       const exec = options.execResult;
       const isErr = Boolean(exec.err);
       const rawOut = String(exec.out || '');

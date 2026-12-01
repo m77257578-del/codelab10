@@ -1,7 +1,5 @@
 // Pure workspace file/folder CRUD helpers with path normalization & validation
 
-import { detectLang, getLangMeta } from './workspaces';
-
 export function normalizeWorkspacePath(rawPath = '') {
   const cleaned = String(rawPath || '')
     .trim()
@@ -22,13 +20,11 @@ export function createWorkspaceFile(files = {}, rawPath, initialContent) {
   if (files[clean] !== undefined) {
     return { ok: false, reason: 'exists', path: clean, files };
   }
-  const detected = detectLang(clean);
-  const starter =
-    initialContent !== undefined ? initialContent : getLangMeta(detected).starter || '';
+  const content = initialContent !== undefined ? initialContent : '';
   return {
     ok: true,
     path: clean,
-    files: { ...files, [clean]: starter },
+    files: { ...files, [clean]: content },
   };
 }
 

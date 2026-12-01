@@ -58,7 +58,7 @@ export const TRANSLATIONS = {
     focusPanel: 'تركيز',
     focusPanelTitle: 'وضع التركيز للكتابة بدون إزعاج (Ctrl+Shift+F)',
     newLangBtn: 'لغة جديدة',
-    newLangTitle: 'اختيار لغة برمجة وتقنية (100 لغة وتقنية)',
+    newLangTitle: 'اختيار لغة برمجة وتقنية (300 لغة وتقنية)',
     importZipBtn: 'استيراد ZIP',
     importZipTitle: 'استيراد وفك ضغط ملف ZIP',
     importFolderBtn: 'استيراد مجلد',
@@ -211,7 +211,7 @@ export const TRANSLATIONS = {
     cmdRun: 'تشغيل الكود الحالي',
     cmdFocusExit: 'إلغاء وضع التركيز الكامل',
     cmdFocusEnter: 'تفعيل وضع التركيز الكامل للكتابة',
-    cmdNewLang: 'إنشاء ملف بلغة برمجة (100 لغة وتقنية)',
+    cmdNewLang: 'إنشاء ملف بلغة برمجة (300 لغة وتقنية)',
     cmdImportZip: 'استيراد وفك ضغط ملف مضغوط (ZIP)',
     cmdImportFolder: 'استيراد مجلد كامل من جهازك',
     cmdGithubPush: 'رفع المشروع مباشرة إلى GitHub',
@@ -289,13 +289,38 @@ export const TRANSLATIONS = {
     searchLangPlaceholder: 'ابحث عن لغة: JSON, SQL, PHP, Python, Rust, Go, Swift, Kotlin...',
     langCategories: {
       all: 'الكل',
-      web: 'الويب وPHP',
-      data: 'SQL وJSON والبيانات',
-      systems: 'البرمجة والأنظمة',
-      scripting: 'السكربت والتكوين',
+      web: 'الويب والأطر',
+      systems: 'الأنظمة والأساس',
+      scripting: 'السكربت والخوادم',
+      data: 'البيانات وSQL',
+      ai: 'الذكاء الاصطناعي',
+      cloud: 'السحابة وDevOps',
+      mobile: 'الموبايل والألعاب',
+      web3: 'Web3 والعقود',
     },
-    templatesModalTitle: 'قوالب المشاريع الجاهزة',
-    templatesModalDesc: 'اختر قالب مساحة عمل جديد للبدء الفوري. سيستبدل القالب الملفات الحالية في مساحة العمل.',
+    templatesModalTitle: 'القوالب ومشاريعي المحفوظة محلياً',
+    templatesModalDesc: 'احفظ مشاريعك الحالية محلياً داخل المتصفح لتستخدمها كقوالب وقتما تشاء، أو اختر من قوالب النظام الجاهزة.',
+    templatesSavedTab: 'مشاريعي المحفوظة',
+    templatesBuiltInTab: 'قوالب النظام الجاهزة',
+    saveCurrentProjectTitle: 'حفظ المشروع الحالي محلياً داخل الموقع كقالب',
+    saveCurrentProjectDesc: 'يُحفظ في قاعدة البيانات المحلية (IndexedDB) على جهازك ويبقى حتى بعد تحديث الموقع.',
+    savedProjectNamePlaceholder: 'اسم المشروع أو القالب (مثال: متجري الإلكتروني)',
+    savedProjectDescPlaceholder: 'وصف قصير للمشروع (اختياري)...',
+    saveProjectAsTemplateBtn: 'حفظ كقالب محلي',
+    updateSavedProjectBtn: 'تحديث بالملفات الحالية',
+    deleteSavedProjectBtn: 'حذف',
+    confirmDeleteYes: 'تأكيد الحذف',
+    confirmDeleteCancel: 'إلغاء',
+    openSavedProjectBtn: 'فتح المشروع',
+    noSavedProjectsYet: 'لا توجد مشاريع محفوظة محلياً بعد. احفظ مشروعك الحالي من النموذج أعلاه للرجوع إليه في أي وقت!',
+    savedAtLabel: 'آخر حفظ:',
+    saveLocalTemplateBtn: 'حفظ محلي',
+    saveLocalTemplateTitle: 'حفظ المشروع الحالي محلياً داخل قوالب الموقع',
+    saveLocalModalActionTitle: 'حفظ المشروع محلياً داخل قوالب الموقع',
+    saveLocalModalActionDesc: 'احفظ نسخة كاملة في قاعدة البيانات المحلية للعودة لها وتعديلها لاحقاً',
+    cmdSaveLocalProject: 'حفظ المشروع الحالي محلياً كقالب / فتح المشاريع المحفوظة',
+    projectSavedLocalNotice: (name) => `تم حفظ المشروع "${name}" محلياً في قاعدة بيانات المتصفح!`,
+    projectDeletedLocalNotice: (name) => `تم حذف المشروع المحفوظ "${name}".`,
     filesBadgeCount: (n) => `${n} ملفات`,
     shortcutsModalTitle: 'اختصارات لوحة المفاتيح',
     shortcutsList: [
@@ -403,6 +428,14 @@ export const TRANSLATIONS = {
         name: 'مشروع ويب متكامل (HTML / CSS / JS)',
         description: 'ملفات HTML وCSS وJavaScript مرتبطة تلقائياً مع دعم الصور والفيديو والصوت',
       },
+      'react-tailwind-app': {
+        name: 'تطبيق React + JSX + Tailwind',
+        description: 'مكونات React تفاعلية مع تنسيقات Tailwind وتشغيل مباشر بدون إعدادات',
+      },
+      'vue-svelte-showcase': {
+        name: 'معمل Vue 3 و Svelte',
+        description: 'مشروع يجمع مكونات Vue 3 SFC وSvelte التفاعلية مع معاينة حية',
+      },
       'typescript-lab': {
         name: 'مشروع TypeScript',
         description: 'كتابة وتشغيل TypeScript مباشرة في المتصفح مع فحص الأنواع',
@@ -410,6 +443,30 @@ export const TRANSLATIONS = {
       'python-lab': {
         name: 'مشروع Python',
         description: 'ملفات Python متعددة مع دعم استيراد الوحدات وقراءة JSON',
+      },
+      'ai-ml-datascience': {
+        name: 'مختبر الذكاء الاصطناعي وعلوم البيانات',
+        description: 'ملفات PyTorch وPandas وDuckDB SQL وJulia في مساحة عمل واحدة',
+      },
+      'node-express-api': {
+        name: 'خادم API (GraphQL + Prisma + OpenAPI + Express)',
+        description: 'تصميم واجهات البرمجة الخلفية ومخططات قواعد البيانات واختبارات HTTP',
+      },
+      'devops-cloud-stack': {
+        name: 'حزمة السحابة وDevOps (Docker + K8s + Terraform)',
+        description: 'ملفات الحاويات والبنية التحتية ككود وخطوط CI/CD الجاهزة',
+      },
+      'web3-smart-contracts': {
+        name: 'العقود الذكية وWeb3 (Solidity + Move + Cairo + ZK)',
+        description: 'تطوير العقود الذكية ودوائر المعرفة الصفرية بلغات Web3 المتعددة',
+      },
+      'gamedev-shaders': {
+        name: 'تطوير الألعاب والرسوميات (GDScript + Luau + GLSL + WGSL)',
+        description: 'برمجة الألعاب ومظللات الرسوميات ثلاثية الأبعاد (Shaders)',
+      },
+      'mobile-crossplatform': {
+        name: 'تطوير تطبيقات الموبايل (Flutter + Compose + SwiftUI)',
+        description: 'نماذج واجهات Android وiOS وFlutter متعددة المنصات',
       },
       'php-sql-json': {
         name: 'مشروع PHP و SQL و JSON',
@@ -419,6 +476,10 @@ export const TRANSLATIONS = {
         name: 'مساحة عمل متعددة اللغات',
         description: 'ملفات جاهزة بلغات Go وRust وSQL وC++ وJava وPHP وJSON في مشروع واحد',
       },
+      'systems-modern': {
+        name: 'لغات الأنظمة الحديثة (Rust + Zig + Odin + Mojo)',
+        description: 'تجميع وتشغيل لغات الأنظمة والأداء الفائق في مكان واحد',
+      },
       'cpp-program': {
         name: 'برنامج C++',
         description: 'محرر C++ مع تشغيل سريع وفحص الأخطاء',
@@ -426,6 +487,10 @@ export const TRANSLATIONS = {
       'java-program': {
         name: 'برنامج Java',
         description: 'محرر Java لكتابة الكلاسات والدوال وتشغيلها',
+      },
+      'ai-prompt-sandbox': {
+        name: 'بيئة تجربة الذكاء الاصطناعي (AI Sandbox)',
+        description: 'واجهة تفاعلية لتصميم واختبار مطالبات الذكاء الاصطناعي مع معاينة حية',
       },
     },
 
@@ -597,7 +662,7 @@ export const TRANSLATIONS = {
         : `تم استيراد الكود المصدري وفتح ${entry} في المحرر`,
 
     // Language Reference & Cheat-Sheet Dictionary
-    langRefModalTitle: 'القاموس الشامل لمرجع وشرح كل لغات البرمجة (100 لغة وتقنية)',
+    langRefModalTitle: 'القاموس الشامل لمرجع وشرح كل لغات البرمجة (300 لغة وتقنية)',
     langRefModalSubtitle: (n) => `مرجع وافي وشرح تفصيلي ومثال حي لكل لغة من الـ ${n} لغة والتقنية المدعومة`,
     langRefSearchPlaceholder: 'ابحث عن لغة أو تقنية (مثل python, sql, rust, react, docker)...',
     langRefFeaturesHeading: 'أهم المميزات والخصائص البرمجية',
@@ -661,7 +726,7 @@ export const TRANSLATIONS = {
     focusPanel: 'Focus',
     focusPanelTitle: 'Distraction-Free Focus Mode (Ctrl+Shift+F)',
     newLangBtn: 'New Language',
-    newLangTitle: 'Choose a Programming Language (100 languages & tech)',
+    newLangTitle: 'Choose a Programming Language (300 languages & tech)',
     importZipBtn: 'Import ZIP',
     importZipTitle: 'Import & Extract ZIP Archive',
     importFolderBtn: 'Import Folder',
@@ -814,7 +879,7 @@ export const TRANSLATIONS = {
     cmdRun: 'Run Active Code',
     cmdFocusExit: 'Exit Distraction-Free Focus Mode',
     cmdFocusEnter: 'Enter Distraction-Free Focus Mode',
-    cmdNewLang: 'Create New Language File (100 languages & tech)',
+    cmdNewLang: 'Create New Language File (300 languages & tech)',
     cmdImportZip: 'Import & Extract ZIP Archive',
     cmdImportFolder: 'Import Folder from Device',
     cmdGithubPush: 'Push Project Directly to GitHub',
@@ -892,13 +957,38 @@ export const TRANSLATIONS = {
     searchLangPlaceholder: 'Search language: JSON, SQL, PHP, Python, Rust, Go, Swift, Kotlin...',
     langCategories: {
       all: 'All',
-      web: 'Web & PHP',
-      data: 'SQL, JSON & Data',
+      web: 'Web & UI',
       systems: 'Systems & Core',
-      scripting: 'Scripting & Config',
+      scripting: 'Scripting & CLI',
+      data: 'Data, SQL & Config',
+      ai: 'AI & Data Science',
+      cloud: 'Cloud & DevOps',
+      mobile: 'Mobile & GameDev',
+      web3: 'Web3 & ZK',
     },
-    templatesModalTitle: 'Starter Project Templates',
-    templatesModalDesc: 'Pick a workspace template to start immediately. It will replace the current workspace files.',
+    templatesModalTitle: 'Templates & Locally Saved Projects',
+    templatesModalDesc: 'Save your current workspace locally as a reusable project template, or start from a built-in starter template.',
+    templatesSavedTab: 'My Saved Projects',
+    templatesBuiltInTab: 'Starter Templates',
+    saveCurrentProjectTitle: 'Save Current Project Locally as Template',
+    saveCurrentProjectDesc: 'Stored in your browser IndexedDB database and preserved across reloads and site updates.',
+    savedProjectNamePlaceholder: 'Project / template name (e.g. my-portfolio)',
+    savedProjectDescPlaceholder: 'Short project description (optional)...',
+    saveProjectAsTemplateBtn: 'Save Locally',
+    updateSavedProjectBtn: 'Update with Current Files',
+    deleteSavedProjectBtn: 'Delete',
+    confirmDeleteYes: 'Confirm',
+    confirmDeleteCancel: 'Cancel',
+    openSavedProjectBtn: 'Open Project',
+    noSavedProjectsYet: 'No locally saved projects yet. Save your current project above to reuse it anytime!',
+    savedAtLabel: 'Saved:',
+    saveLocalTemplateBtn: 'Save Local',
+    saveLocalTemplateTitle: 'Save current project locally as a reusable template',
+    saveLocalModalActionTitle: 'Save Locally Inside Site Templates',
+    saveLocalModalActionDesc: 'Persist a reusable snapshot in browser IndexedDB for instant reopening',
+    cmdSaveLocalProject: 'Save Current Project Locally / Open Saved Projects',
+    projectSavedLocalNotice: (name) => `Saved project "${name}" locally in browser database!`,
+    projectDeletedLocalNotice: (name) => `Deleted saved project "${name}".`,
     filesBadgeCount: (n) => `${n} files`,
     shortcutsModalTitle: 'Keyboard Shortcuts',
     shortcutsList: [
@@ -1006,6 +1096,14 @@ export const TRANSLATIONS = {
         name: 'Full Web App (HTML / CSS / JS)',
         description: 'Auto-linked HTML, CSS, and JavaScript workspace with full image, video, and audio support',
       },
+      'react-tailwind-app': {
+        name: 'React + JSX + Tailwind App',
+        description: 'Interactive React components styled with Tailwind utility classes and instant live preview',
+      },
+      'vue-svelte-showcase': {
+        name: 'Vue 3 & Svelte Lab',
+        description: 'Reactive Vue 3 Single-File Components and Svelte counters running live in the browser',
+      },
       'typescript-lab': {
         name: 'TypeScript Project',
         description: 'Write and execute TypeScript directly in the browser with type checking',
@@ -1013,6 +1111,30 @@ export const TRANSLATIONS = {
       'python-lab': {
         name: 'Python Project',
         description: 'Multi-file Python workspace supporting module imports and JSON file reading',
+      },
+      'ai-ml-datascience': {
+        name: 'AI, ML & Data Science Lab',
+        description: 'PyTorch, Pandas, DuckDB analytics SQL, and Julia ready in one workspace',
+      },
+      'node-express-api': {
+        name: 'Backend API Stack (GraphQL + Prisma + OpenAPI + Express)',
+        description: 'API routes, ORM schema, GraphQL types, OpenAPI spec, and HTTP requests',
+      },
+      'devops-cloud-stack': {
+        name: 'Cloud & DevOps Stack (Docker + K8s + Terraform)',
+        description: 'Containerfiles, Docker Compose, Kubernetes manifests, Terraform IaC, and GitHub Actions',
+      },
+      'web3-smart-contracts': {
+        name: 'Web3 & Smart Contracts (Solidity + Move + Cairo + ZK)',
+        description: 'Multi-chain smart contracts and zero-knowledge circuits in one workspace',
+      },
+      'gamedev-shaders': {
+        name: 'GameDev & 3D Shaders (GDScript + Luau + GLSL + WGSL)',
+        description: 'Godot GDScript, Roblox Luau, and GLSL/WebGPU fragment & compute shaders',
+      },
+      'mobile-crossplatform': {
+        name: 'Mobile Cross-Platform (Flutter + Compose + SwiftUI)',
+        description: 'Flutter, Jetpack Compose, SwiftUI, and React Native screens side-by-side',
       },
       'php-sql-json': {
         name: 'PHP, SQL & JSON Project',
@@ -1022,6 +1144,10 @@ export const TRANSLATIONS = {
         name: 'Polyglot Multi-Language Workspace',
         description: 'Starter files in Go, Rust, SQL, C++, Java, PHP, and JSON in one workspace',
       },
+      'systems-modern': {
+        name: 'Modern Systems Languages (Rust + Zig + Odin + Mojo)',
+        description: 'High-performance systems languages compiled and runnable in the browser',
+      },
       'cpp-program': {
         name: 'C++ Program',
         description: 'C++ editor with fast local execution and syntax diagnostics',
@@ -1029,6 +1155,10 @@ export const TRANSLATIONS = {
       'java-program': {
         name: 'Java Program',
         description: 'Java editor for writing classes, methods, and running output',
+      },
+      'ai-prompt-sandbox': {
+        name: 'AI Prompt Sandbox',
+        description: 'Interactive web interface for designing and testing prompt workflows',
       },
     },
 
@@ -1200,7 +1330,7 @@ export const TRANSLATIONS = {
         : `Imported website source code into ${entry}`,
 
     // Language Reference & Cheat-Sheet Dictionary
-    langRefModalTitle: 'Complete Programming Languages Reference Dictionary (100 Languages)',
+    langRefModalTitle: 'Complete Programming Languages Reference Dictionary (300 Languages & Tech)',
     langRefModalSubtitle: (n) => `Detailed reference guide, cheat-sheet, and code sample for each of the ${n} supported languages & technologies`,
     langRefSearchPlaceholder: 'Search language or tech (e.g. python, sql, rust, react, docker)...',
     langRefFeaturesHeading: 'Key Features & Capabilities',

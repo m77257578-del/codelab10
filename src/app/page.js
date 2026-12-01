@@ -55,6 +55,8 @@ import {
   Link2,
   BookOpen,
   FileCode2,
+  FolderGit2,
+  Send,
 } from 'lucide-react';
 import EditorGroupPane from './components/EditorGroupPane';
 import FileExplorer from './components/FileExplorer';
@@ -99,6 +101,9 @@ import {
   loadProjectName,
   loadVercelLink,
   loadWorkspaceFiles,
+  listSavedProjects,
+  saveLocalProject,
+  deleteLocalProject,
   sanitizeProjectName,
   saveGitHubLink,
   saveProjectName,
@@ -218,7 +223,10 @@ export default function CodeLabIDE() {
   const [graphOpen, setGraphOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [langRefOpen, setLangRefOpen] = useState(false);
+  const [langRefRequestedTab, setLangRefRequestedTab] = useState(null);
+  const [activeCapstone, setActiveCapstone] = useState(null);
   const [jsonBackupOpen, setJsonBackupOpen] = useState(false);
+  const [savedProjects, setSavedProjects] = useState([]);
   const [sourceModalOpen, setSourceModalOpen] = useState(false);
   const [sourcePrefillUrl, setSourcePrefillUrl] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -361,9 +369,11 @@ export default function CodeLabIDE() {
         const savedProj = loadProjectName();
         const savedGitHubLink = loadGitHubLink();
         const savedVercelLink = loadVercelLink();
+        const loadedSavedProjects = await listSavedProjects();
 
         if (!active) return;
         setProjectName(savedProj);
+        setSavedProjects(Array.isArray(loadedSavedProjects) ? loadedSavedProjects : []);
         if (savedGitHubLink) {
           setGithubLink(savedGitHubLink);
         }
@@ -1278,12 +1288,27 @@ export default function CodeLabIDE() {
         dotenv: ['.env', (n) => `.env.${n}`],
         cmake: ['CMakeLists.txt', (n) => `CMakeLists${n}.txt`],
         java: ['Main.java', (n) => `Main${n}.java`],
+        jenkinsfile: ['Jenkinsfile', (n) => `Jenkinsfile.${n}`],
+        vagrant: ['Vagrantfile', (n) => `Vagrantfile.${n}`],
+        caddyfile: ['Caddyfile', (n) => `Caddyfile.${n}`],
+        apache: ['.htaccess', (n) => `.htaccess.${n}`],
       };
       const special = specialNames[langMeta.id];
-      let baseName = special ? special[0] : `main.${langMeta.ext}`;
+      let baseName = langMeta.defaultFile || (special ? special[0] : `main.${langMeta.ext}`);
       let idx = 2;
       while (files[baseName] !== undefined) {
-        baseName = special ? special[1](idx) : `main-${idx}.${langMeta.ext}`;
+        if (special) {
+          baseName = special[1](idx);
+        } else if (langMeta.defaultFile) {
+          const dotIdx = langMeta.defaultFile.indexOf('.');
+          if (dotIdx > 0) {
+            baseName = `${langMeta.defaultFile.slice(0, dotIdx)}-${idx}${langMeta.defaultFile.slice(dotIdx)}`;
+          } else {
+            baseName = `${langMeta.defaultFile}-${idx}`;
+          }
+        } else {
+          baseName = `main-${idx}.${langMeta.ext}`;
+        }
         idx += 1;
       }
       setFiles((prev) => ({ ...prev, [baseName]: '' }));
@@ -1291,6 +1316,33 @@ export default function CodeLabIDE() {
       showNotice(t('fileCreatedNotice', baseName, langMeta.label));
     },
     [files, activeGroupId, showNotice, t]
+  );
+
+  const handleStartCapstoneProject = useCallback(
+    (project) => {
+      const targetFiles = project?.starterFiles || [];
+      if (targetFiles.length > 0) {
+        setFiles((prev) => {
+          const next = { ...prev };
+          targetFiles.forEach((fname) => {
+            if (next[fname] === undefined) {
+              next[fname] = '';
+            }
+          });
+          return next;
+        });
+        setEditorGroups((prev) => openFileInGroup(prev, activeGroupId, targetFiles[0]));
+      }
+      setActiveCapstone(project || null);
+      setLangRefOpen(false);
+      setLangRefRequestedTab(null);
+      showNotice(
+        locale === 'en'
+          ? `Capstone "${project?.title}" initialized with empty files in the real IDE!`
+          : `تم إنشاء ملفات المشروع «${project?.title}» فارغة في المحرر الحقيقي!`
+      );
+    },
+    [activeGroupId, locale, showNotice]
   );
 
   const openSourceExtractor = useCallback((prefillUrl = '') => {
@@ -1703,8 +1755,11 @@ export default function CodeLabIDE() {
 
   const handleLoadTemplate = useCallback(
     (tpl) => {
-      setFiles({ ...tpl.files });
-      const initial = createInitialGroups(Object.keys(tpl.files), tpl.entryFile);
+      const nextFiles = { ...(tpl.files || {}) };
+      const fileKeys = Object.keys(nextFiles);
+      const entry = tpl.entryFile && nextFiles[tpl.entryFile] !== undefined ? tpl.entryFile : fileKeys[0] || '';
+      setFiles(nextFiles);
+      const initial = createInitialGroups(fileKeys, entry);
       setEditorGroups(initial.groups);
       setActiveGroupId(initial.activeGroupId);
       setGroupRatios(null);
@@ -1726,10 +1781,44 @@ export default function CodeLabIDE() {
       setVercelLink(null);
       setFocusMode(false);
       setPrefs((p) => ({ ...p, showPreview: !isMobile, showDock: false }));
-      const localizedTplName = dict.templates?.[tpl.id]?.name || tpl.name;
+      if (tpl.isUserProject && tpl.name) {
+        const cleanName = sanitizeProjectName(tpl.name);
+        setProjectName(cleanName);
+        saveProjectName(cleanName);
+      }
+      const localizedTplName = tpl.isUserProject ? tpl.name : dict.templates?.[tpl.id]?.name || tpl.name;
       showNotice(t('templateLoadedNotice', localizedTplName));
     },
     [isMobile, showNotice, dict, t]
+  );
+
+  const handleSaveLocalProjectTemplate = useCallback(
+    async ({ id, name, description, entryFile } = {}) => {
+      const finalName = String(name || projectName || 'my-codelab-project').trim() || 'my-codelab-project';
+      const saved = await saveLocalProject({
+        id,
+        name: finalName,
+        description: description || '',
+        entryFile: entryFile || activeFile,
+        files,
+      });
+      const updatedList = await listSavedProjects();
+      setSavedProjects(Array.isArray(updatedList) ? updatedList : []);
+      showNotice(t('projectSavedLocalNotice', saved?.name || finalName));
+      return saved;
+    },
+    [projectName, activeFile, files, showNotice, t]
+  );
+
+  const handleDeleteLocalProjectTemplate = useCallback(
+    async (proj) => {
+      if (!proj?.id) return;
+      await deleteLocalProject(proj.id);
+      const updatedList = await listSavedProjects();
+      setSavedProjects(Array.isArray(updatedList) ? updatedList : []);
+      showNotice(t('projectDeletedLocalNotice', proj.name || ''));
+    },
+    [showNotice, t]
   );
 
   const handleConnectGitHub = useCallback(async () => {
@@ -2140,6 +2229,7 @@ export default function CodeLabIDE() {
         },
       },
       { id: 'get-source', label: t('cmdGetSource'), shortcut: '', action: () => openSourceExtractor(previewExternalUrl || '') },
+      { id: 'save-local-project', label: t('cmdSaveLocalProject'), shortcut: '', action: () => setTemplatesOpen(true) },
       { id: 'export-project', label: t('cmdExportProject'), shortcut: '', action: () => setExportOpen(true) },
       { id: 'format', label: t('cmdFormat'), shortcut: 'Toolbar', action: handleFormat },
       { id: 'find', label: t('cmdFind'), shortcut: 'Ctrl+F', action: () => editorApiRef.current?.openFind() },
@@ -3042,6 +3132,8 @@ export default function CodeLabIDE() {
                 onImportFiles={handleImportFiles}
                 onImportError={showNotice}
                 onExportWorkspace={() => setExportOpen(true)}
+                onOpenJsonBackup={() => setJsonBackupOpen(true)}
+                onSaveLocalTemplate={() => setTemplatesOpen(true)}
                 onClearAllFiles={handleClearAllFiles}
                 onOpenLocalFile={handleOpenLocalFile}
                 onSaveLocalFile={handleSaveLocalFile}
@@ -3052,6 +3144,58 @@ export default function CodeLabIDE() {
 
         {/* Center Editor Groups (Split-Screen Ready) + Bottom Output/Console + Mobile Coding Bar */}
         <div className="flex-1 min-w-0 flex flex-col overflow-hidden bg-white dark:bg-[#1e1e1e]">
+          {activeCapstone && (
+            <div
+              data-testid="active-capstone-banner"
+              className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 bg-violet-500/10 border-b border-violet-500/30 text-xs"
+            >
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <FolderGit2 className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
+                <span className="font-bold text-violet-900 dark:text-violet-200 truncate">
+                  {activeCapstone.title}
+                </span>
+                <div className="flex flex-wrap items-center gap-1">
+                  {(activeCapstone.starterFiles || []).map((fn) => (
+                    <button
+                      key={fn}
+                      type="button"
+                      dir="ltr"
+                      onClick={() => setEditorGroups((prev) => openFileInGroup(prev, activeGroupId, fn))}
+                      className={`px-1.5 py-0.5 rounded font-mono text-[10px] border transition-colors ${
+                        activeFile === fn
+                          ? 'bg-violet-600 text-white border-violet-500'
+                          : 'bg-white/70 dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:border-violet-400'
+                      }`}
+                    >
+                      {fn}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  data-testid="submit-active-capstone-btn"
+                  onClick={() => {
+                    setLangRefRequestedTab('capstones');
+                    setLangRefOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold"
+                >
+                  <Send className="w-3 h-3" />
+                  <span>{locale === 'en' ? 'Submit IDE Files' : 'تسليم وتقييم من المحرر'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveCapstone(null)}
+                  className="p-1 rounded text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                  title={locale === 'en' ? 'Dismiss' : 'إغلاق الشريط'}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
           <div
             ref={splitContainerRef}
             dir="ltr"
@@ -3942,11 +4086,18 @@ export default function CodeLabIDE() {
         fileCount={Object.keys(files).length}
         onDownloadZip={handleDownloadZip}
         onDownloadJson={handleDownloadJson}
+        onSaveLocalProject={(name) => handleSaveLocalProjectTemplate({ name })}
       />
       <TemplatesModal
         open={templatesOpen}
         onClose={() => setTemplatesOpen(false)}
         onLoadTemplate={handleLoadTemplate}
+        savedProjects={savedProjects}
+        currentProjectName={projectName}
+        currentFiles={files}
+        activeFile={activeFile}
+        onSaveProjectTemplate={handleSaveLocalProjectTemplate}
+        onDeleteSavedProject={handleDeleteLocalProjectTemplate}
       />
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <CodeReviewModal
@@ -4029,13 +4180,19 @@ export default function CodeLabIDE() {
       />
       <LanguageReferenceModal
         open={langRefOpen}
-        onClose={() => setLangRefOpen(false)}
-        initialLangId={activeLang}
-        onInsertCodeIntoEditor={(code, meta) => {
+        onClose={() => {
+          setLangRefOpen(false);
+          setLangRefRequestedTab(null);
+        }}
+        initialLangId={activeCapstone?.langId || activeLang}
+        workspaceFiles={files}
+        requestedTab={langRefRequestedTab}
+        onInsertCodeIntoEditor={(code) => {
           if (!activeFile) return;
           setFiles((prev) => ({ ...prev, [activeFile]: code }));
           showNotice(t('insertedIntoHtmlNotice', activeFile));
         }}
+        onStartCapstoneProject={handleStartCapstoneProject}
       />
       <JsonBackupModal
         open={jsonBackupOpen}

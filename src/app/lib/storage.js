@@ -3,20 +3,31 @@
 import JSZip from 'jszip';
 
 const DB_NAME = 'codelab_ide_db';
+const DB_VERSION = 2;
 const STORE_NAME = 'workspace';
+const DICT_STORE_NAME = 'dictionary_progress';
+const PROJECTS_STORE_NAME = 'saved_projects';
 const FILES_KEY = 'files_v2';
 const PROJECT_NAME_KEY = 'codelab_project_name_v1';
 const GITHUB_LINK_KEY = 'codelab_github_link_v1';
 const VERCEL_LINK_KEY = 'codelab_vercel_link_v1';
+const DICT_BACKUP_LS_KEY = 'codelab_dict_progress_v1';
+const SAVED_PROJECTS_LS_KEY = 'codelab_saved_projects_v1';
 
 function openDB() {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') return reject(new Error('IndexedDB unavailable'));
-    const req = indexedDB.open(DB_NAME, 1);
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME);
+      }
+      if (!db.objectStoreNames.contains(DICT_STORE_NAME)) {
+        db.createObjectStore(DICT_STORE_NAME);
+      }
+      if (!db.objectStoreNames.contains(PROJECTS_STORE_NAME)) {
+        db.createObjectStore(PROJECTS_STORE_NAME, { keyPath: 'id' });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -44,6 +55,226 @@ export async function saveWorkspaceFiles(files) {
     await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       tx.objectStore(STORE_NAME).put(files, FILES_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {}
+}
+
+function readDictBackupLS() {
+  try {
+    const raw = localStorage.getItem(DICT_BACKUP_LS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeDictBackupLS(snapshot) {
+  try {
+    localStorage.setItem(DICT_BACKUP_LS_KEY, JSON.stringify(snapshot));
+  } catch {}
+}
+
+export async function loadDictionaryProgress() {
+  const empty = { meta: { xp: 0, lastLangId: 'html', lastLevelByLang: {}, updatedAt: 0 }, byLang: {} };
+  try {
+    const db = await openDB();
+    const res = await new Promise((resolve) => {
+      const tx = db.transaction(DICT_STORE_NAME, 'readonly');
+      const store = tx.objectStore(DICT_STORE_NAME);
+      const keysReq = store.getAllKeys();
+      const valsReq = store.getAll();
+      tx.oncomplete = () => {
+        const keys = keysReq.result || [];
+        const vals = valsReq.result || [];
+        const out = { meta: { ...empty.meta }, byLang: {} };
+        for (let i = 0; i < keys.length; i++) {
+          const k = String(keys[i]);
+          if (k === 'meta' && vals[i] && typeof vals[i] === 'object') {
+            out.meta = { ...empty.meta, ...vals[i] };
+          } else if (k.startsWith('lang:') && vals[i] && typeof vals[i] === 'object') {
+            out.byLang[k.slice(5)] = vals[i];
+          }
+        }
+        resolve(out);
+      };
+      tx.onerror = () => resolve(null);
+    });
+    if (res && (Object.keys(res.byLang).length > 0 || res.meta.xp > 0)) {
+      return res;
+    }
+  } catch {}
+  const lsFallback = readDictBackupLS();
+  return lsFallback || empty;
+}
+
+export async function saveLanguageProgress(langId, langRecord, metaPatch = null) {
+  if (!langId) return;
+  const existingLS = readDictBackupLS() || {
+    meta: { xp: 0, lastLangId: langId, lastLevelByLang: {}, updatedAt: 0 },
+    byLang: {},
+  };
+  const nextLangRecord = {
+    completedLevels: Array.isArray(langRecord?.completedLevels) ? langRecord.completedLevels : [],
+    drafts: langRecord?.drafts && typeof langRecord.drafts === 'object' ? langRecord.drafts : {},
+    scores: langRecord?.scores && typeof langRecord.scores === 'object' ? langRecord.scores : {},
+    exerciseStates:
+      langRecord?.exerciseStates && typeof langRecord.exerciseStates === 'object'
+        ? langRecord.exerciseStates
+        : {},
+    capstoneSubmissions:
+      langRecord?.capstoneSubmissions && typeof langRecord.capstoneSubmissions === 'object'
+        ? langRecord.capstoneSubmissions
+        : {},
+    updatedAt: Date.now(),
+  };
+  const nextMeta = {
+    ...(existingLS.meta || {}),
+    ...(metaPatch || {}),
+    lastLangId: langId,
+    lastLevelByLang: {
+      ...(existingLS.meta?.lastLevelByLang || {}),
+      ...(metaPatch?.lastLevelByLang || {}),
+    },
+    updatedAt: Date.now(),
+  };
+  existingLS.byLang[langId] = nextLangRecord;
+  existingLS.meta = nextMeta;
+  writeDictBackupLS(existingLS);
+
+  try {
+    const db = await openDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(DICT_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(DICT_STORE_NAME);
+      store.put(nextLangRecord, `lang:${langId}`);
+      store.put(nextMeta, 'meta');
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {}
+}
+
+export async function resetLanguageProgress(langId) {
+  if (!langId) return;
+  const existingLS = readDictBackupLS();
+  if (existingLS?.byLang?.[langId]) {
+    delete existingLS.byLang[langId];
+    writeDictBackupLS(existingLS);
+  }
+  try {
+    const db = await openDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(DICT_STORE_NAME, 'readwrite');
+      tx.objectStore(DICT_STORE_NAME).delete(`lang:${langId}`);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {}
+}
+
+function readSavedProjectsLS() {
+  try {
+    const raw = localStorage.getItem(SAVED_PROJECTS_LS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSavedProjectsLS(list) {
+  try {
+    localStorage.setItem(SAVED_PROJECTS_LS_KEY, JSON.stringify(list));
+  } catch {}
+}
+
+export async function listSavedProjects() {
+  try {
+    const db = await openDB();
+    const list = await new Promise((resolve) => {
+      const tx = db.transaction(PROJECTS_STORE_NAME, 'readonly');
+      const req = tx.objectStore(PROJECTS_STORE_NAME).getAll();
+      req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+      req.onerror = () => resolve(null);
+    });
+    if (list && list.length > 0) {
+      return list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    }
+  } catch {}
+  return readSavedProjectsLS().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+}
+
+export async function saveLocalProject({ id, name, description = '', entryFile, files }) {
+  const safeFiles = {};
+  for (const [k, v] of Object.entries(files || {})) {
+    safeFiles[k] = typeof v === 'string' ? v : v && typeof v === 'object' ? { ...v } : '';
+  }
+  const fileKeys = Object.keys(safeFiles);
+  const now = Date.now();
+  const projectId = id || `proj_${now}_${Math.random().toString(36).slice(2, 7)}`;
+  const exts = Array.from(
+    new Set(
+      fileKeys
+        .map((p) => {
+          const base = p.split('/').pop() || '';
+          const dot = base.indexOf('.');
+          return dot >= 0 ? base.slice(dot + 1).toLowerCase() : base.toLowerCase();
+        })
+        .filter(Boolean)
+    )
+  ).slice(0, 6);
+
+  const record = {
+    id: projectId,
+    name: String(name || 'my-codelab-project').trim() || 'my-codelab-project',
+    description: String(description || '').trim(),
+    entryFile: entryFile && safeFiles[entryFile] !== undefined ? entryFile : fileKeys[0] || 'index.html',
+    files: safeFiles,
+    fileCount: fileKeys.length,
+    extensions: exts,
+    createdAt: now,
+    updatedAt: now,
+    isUserProject: true,
+  };
+
+  try {
+    const db = await openDB();
+    const existing = await new Promise((resolve) => {
+      const tx = db.transaction(PROJECTS_STORE_NAME, 'readonly');
+      const req = tx.objectStore(PROJECTS_STORE_NAME).get(projectId);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+    if (existing?.createdAt) {
+      record.createdAt = existing.createdAt;
+    }
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(PROJECTS_STORE_NAME, 'readwrite');
+      tx.objectStore(PROJECTS_STORE_NAME).put(record, undefined);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {}
+
+  const currentLS = readSavedProjectsLS().filter((p) => p.id !== projectId);
+  writeSavedProjectsLS([record, ...currentLS]);
+  return record;
+}
+
+export async function deleteLocalProject(id) {
+  if (!id) return;
+  const currentLS = readSavedProjectsLS().filter((p) => p.id !== id);
+  writeSavedProjectsLS(currentLS);
+  try {
+    const db = await openDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(PROJECTS_STORE_NAME, 'readwrite');
+      tx.objectStore(PROJECTS_STORE_NAME).delete(id);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });

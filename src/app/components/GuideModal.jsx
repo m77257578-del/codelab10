@@ -44,7 +44,7 @@ function buildGuideSections(locale, langCount) {
             heading: 'Fixed IDE Spatial Layout',
             badge: 'Left → Center → Right',
             points: [
-              'Leftmost edge (Activity Bar): Quick icon strip to toggle Files, Search, 100 Languages, Templates, Terminal, Problems, Dependency Graph, GitHub, Command Palette, Guide, and Settings.',
+              `Leftmost edge (Activity Bar): Quick icon strip to toggle Files, Search, ${langCount} Languages, Templates, Terminal, Problems, Dependency Graph, GitHub, Command Palette, Guide, and Settings.`,
               'Left sidebar (File Explorer): Shows your project tree, folders, files, media assets, and local upload/export controls.',
               'Center area (Code Editor & Bottom Dock): Multi-tab split-screen editor on top, plus the Integrated Terminal, Console, and Problems dock below.',
               'Right pane (Live Preview & Embed): Real-time preview of your app, compiled Web Code viewer, or any embedded external website URL.',
@@ -138,7 +138,7 @@ function buildGuideSections(locale, langCount) {
             heading: `How ${langCount} Languages Work`,
             badge: `${langCount} Supported`,
             points: [
-              `Open the Languages modal anytime to pick from ${langCount} languages & technologies across Web, Data & Config, Systems, and Scripting/DevOps.`,
+              `Open the Languages modal anytime to pick from ${langCount} languages & technologies across Web, Systems, Scripting, Data, AI/ML, Cloud/DevOps, Mobile/GameDev, and Web3.`,
               'Each language automatically gets tailored syntax highlighting, file extension detection (including Dockerfile, Makefile, .env, CMakeLists.txt), starter boilerplate, and icon badge.',
               'Web stack (HTML, CSS, SCSS, Less, JS, JSX, TS, TSX, Vue SFC, Svelte, Tailwind utilities, Markdown, SVG) bundles and runs seamlessly in the browser.',
               'Python runs via Pyodide + instant offline engine; SQL executes real in-browser queries with formatted tables; PHP, Go, Rust, C/C++, Java, Ruby, Dart, Bash, and more run via the built-in engine.',
@@ -288,7 +288,7 @@ function buildGuideSections(locale, langCount) {
           heading: 'التوزيع الثابت لمساحة العمل (يسار ← وسط ← يمين)',
           badge: 'تخطيط VS Code',
           points: [
-            'أقصى الشمال (شريط الأنشطة Activity Bar): عمود الأيقونات السريع لفتح وإخفاء الملفات، البحث السريع، الـ 100 لغة، القوالب، الطرفية، المشكلات، خريطة الاعتماديات، GitHub، لوحة الأوامر، الدليل، والإعدادات.',
+            `أقصى الشمال (شريط الأنشطة Activity Bar): عمود الأيقونات السريع لفتح وإخفاء الملفات، البحث السريع، الـ ${langCount} لغة وتقنية، القوالب، الطرفية، المشكلات، خريطة الاعتماديات، GitHub، لوحة الأوامر، الدليل، والإعدادات.`,
             'بجانب الشريط على الشمال (مستكشف الملفات File Explorer): يعرض شجرة المجلدات والملفات والوسائط مع أزرار الإنشاء والرفع والتحميل.',
             'في المنتصف (محرر الأكواد واللوحة السفلية): مساحة كتابة الأكواد بتبويبات متعددة وإمكانية تقسيم الشاشة، وأسفلها الطرفية ووحدة التحكم والمشكلات.',
             'على اليمين (المعاينة الحية وتضمين الروابط): تعرض نتيجة مشروعك لحظياً، أو كود الويب المُترجم، أو أي رابط موقع خارجي مُضمّن.',
@@ -382,7 +382,7 @@ function buildGuideSections(locale, langCount) {
           heading: `كيف تعمل الـ ${langCount} لغة وتقنية؟`,
           badge: `${langCount} لغة وتقنية`,
           points: [
-            `افتح نافذة اللغات لاختيار أي لغة من بين ${langCount} لغة وتقنية مقسمة إلى: الويب، البيانات والإعدادات، الأنظمة، والسكربتات والأتمتة.`,
+            `افتح نافذة اللغات لاختيار أي لغة من بين ${langCount} لغة وتقنية مقسمة إلى: الويب، الأنظمة، السكربتات، البيانات، الذكاء الاصطناعي، السحابة وDevOps، الموبايل والألعاب، وWeb3.`,
             'كل ملف يأخذ تلقائياً التلوين اللغوي المناسب والأيقونة الخاصة به (بما في ذلك ملفات مثل Dockerfile وMakefile و.env وCMakeLists.txt).',
             'تقنيات الويب (HTML, CSS, SCSS, Less, JS, JSX, TS, TSX, Vue, Svelte, Tailwind, Markdown, SVG) تُبنى وتُعاين لحظياً مع دعم استيراد الحزم.',
             'لغات Python (عبر Pyodide والمحرك الفوري) وSQL (جداول ونتائج حقيقية) وPHP وGo وRust وC/C++ وJava وRuby وغيرها تعمل مباشرة بدون تعقيد.',
@@ -521,7 +521,7 @@ function buildGuideSections(locale, langCount) {
   ];
 }
 
-export function GuideModal({ open, onClose, langCount = 100, onTriggerAction }) {
+export function GuideModal({ open, onClose, langCount = 300, onTriggerAction }) {
   const { locale, t, dir } = useI18n();
   const [activeId, setActiveId] = useState('layout');
   const [query, setQuery] = useState('');
