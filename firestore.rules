@@ -90,7 +90,12 @@ service cloud.firestore {
         && incoming().senderName is string && incoming().senderName.size() <= 100
         && incoming().type in ['text', 'audio']
         && (!('text' in incoming()) || (incoming().text is string && incoming().text.size() <= 4000))
-        && (!('audioDataUrl' in incoming()) || (incoming().audioDataUrl is string && incoming().audioDataUrl.size() <= 750000));
+        && (!('audioDataUrl' in incoming()) || (incoming().audioDataUrl is string && incoming().audioDataUrl.size() <= 750000))
+        && (!('fileDataUrl' in incoming()) || (incoming().fileDataUrl is string && incoming().fileDataUrl.size() <= 650000))
+        && (!('deleted' in incoming()) || incoming().deleted is bool)
+        && (!('deletedFor' in incoming()) || (incoming().deletedFor is list && incoming().deletedFor.size() <= 500))
+        && (!('reactions' in incoming()) || (incoming().reactions is map && incoming().reactions.size() <= 32))
+        && (!('replyTo' in incoming()) || incoming().replyTo == null || incoming().replyTo is map);
       allow delete: if isValidId(messageId);
     }
 
@@ -103,7 +108,12 @@ service cloud.firestore {
         && incoming().recipientId is string && incoming().recipientId.size() <= 128
         && incoming().type in ['text', 'audio']
         && (!('text' in incoming()) || (incoming().text is string && incoming().text.size() <= 4000))
-        && (!('audioDataUrl' in incoming()) || (incoming().audioDataUrl is string && incoming().audioDataUrl.size() <= 750000));
+        && (!('audioDataUrl' in incoming()) || (incoming().audioDataUrl is string && incoming().audioDataUrl.size() <= 750000))
+        && (!('fileDataUrl' in incoming()) || (incoming().fileDataUrl is string && incoming().fileDataUrl.size() <= 650000))
+        && (!('deleted' in incoming()) || incoming().deleted is bool)
+        && (!('deletedFor' in incoming()) || (incoming().deletedFor is list && incoming().deletedFor.size() <= 500))
+        && (!('reactions' in incoming()) || (incoming().reactions is map && incoming().reactions.size() <= 32))
+        && (!('replyTo' in incoming()) || incoming().replyTo == null || incoming().replyTo is map);
       allow delete: if isValidId(messageId);
     }
 
@@ -126,6 +136,22 @@ service cloud.firestore {
         && incoming().displayName is string && incoming().displayName.size() <= 100
         && incoming().email is string && incoming().email.size() <= 160
         && incoming().passwordHash is string && incoming().passwordHash.size() <= 256;
+    }
+
+    // Persistent Cloud Notifications (global 'all' or targeted by recipientId)
+    match /notifications/{notifId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(notifId)
+        && incoming().id is string && incoming().id.size() <= 128
+        && incoming().recipientId is string && incoming().recipientId.size() >= 1 && incoming().recipientId.size() <= 128
+        && incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 160
+        && incoming().message is string && incoming().message.size() >= 1 && incoming().message.size() <= 1000
+        && incoming().category is string && incoming().category.size() <= 40
+        && (!('senderId' in incoming()) || (incoming().senderId is string && incoming().senderId.size() <= 128))
+        && (!('senderName' in incoming()) || (incoming().senderName is string && incoming().senderName.size() <= 100))
+        && (!('actionType' in incoming()) || (incoming().actionType is string && incoming().actionType.size() <= 64))
+        && incoming().createdAt is string;
+      allow delete: if isValidId(notifId);
     }
   }
 }

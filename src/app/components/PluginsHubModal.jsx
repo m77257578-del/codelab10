@@ -1820,8 +1820,8 @@ export default function PluginsHubModal({
                           <div>
                             <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
                               {isEn
-                                ? '122+ External Libraries Hub (Google Fonts · Font Awesome · Icons · Linking Guide)'
-                                : 'مركز +122 مكتبة خارجية (Google Fonts · Font Awesome · الأيقونات · طرق الربط)'}
+                                ? '225+ External Libraries Hub (Google Fonts · Font Awesome · Icons · Linking Guide)'
+                                : 'مركز +225 مكتبة خارجية (Google Fonts · Font Awesome · الأيقونات · طرق الربط)'}
                             </div>
                             <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
                               {isEn
@@ -1835,7 +1835,7 @@ export default function PluginsHubModal({
                           onClick={onOpenExternalLibs}
                           className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold whitespace-nowrap shrink-0 transition-colors"
                         >
-                          {isEn ? 'Open 122+ Libs Hub' : 'فتح دليل +122 مكتبة'}
+                          {isEn ? 'Open 225+ Libs Hub' : 'فتح دليل +225 مكتبة'}
                         </button>
                       </div>
                     )}

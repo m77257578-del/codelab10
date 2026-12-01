@@ -81,14 +81,14 @@ function buildGuideSections(locale, langCount) {
             points: [
               'Browse 32+ curated libraries (Tailwind CSS, Bootstrap, DaisyUI, Font Awesome, Lucide, React, Vue 3, Chart.js, Three.js, GSAP, Axios, Zod, Supabase, Socket.IO) or search the live npm registry.',
               'One click injects the proper <script>/<link> tag into index.html (or ESM import into JS/TS) and optionally updates package.json dependencies automatically.',
-              '122+ External Libraries Hub: Dedicated browser for 28 Google Fonts (with live Arabic & English typography preview), Font Awesome / Material Symbols / Bootstrap Icons clickable cheatsheets, direct CDN URLs, and HTML/CSS (@import)/JS linking guides.',
+              '225+ External Libraries Hub: Unified Google Fonts studio with 88+ Arabic & English fonts, expanded 294+ Font Awesome / Material Symbols / Bootstrap Icons cheatsheets, direct CDN URLs, and HTML/CSS (@import)/JS linking guides.',
               'Uninstall any installed package cleanly in one click to remove its injected tags and package.json entry.',
             ],
           },
         ],
         actions: [
           { id: 'open-marketplace', label: 'Open Extensions Marketplace' },
-          { id: 'open-marketplace-libraries', label: 'Browse 122+ Fonts, Icons & CDN Guide' },
+          { id: 'open-marketplace-libraries', label: 'Browse 225+ Fonts, Icons & CDN Guide' },
           { id: 'open-marketplace-packages', label: 'Browse npm / CDN Store' },
         ],
       },
@@ -382,14 +382,14 @@ function buildGuideSections(locale, langCount) {
           points: [
             'يضم أكثر من 32 مكتبة جاهزة (Tailwind CSS, Bootstrap, DaisyUI, Font Awesome, Lucide, React, Vue 3, Chart.js, Three.js, GSAP, Axios, Zod, Supabase, Socket.IO) بالإضافة إلى بحث مباشر في سجل npm الحقيقي.',
             'بضغطة واحدة يُحقن وسم <script>/<link> في index.html أو جملة import في JS/TS مع خيار تحديث ملف package.json تلقائياً.',
-            'دليل +122 مكتبة خارجية (الخطوط والأيقونات): متصفح متكامل يضم 28 خط Google Fonts بمعاينة عربية وإنجليزية حية، ولوحات أيقونات Font Awesome و Bootstrap Icons و Material Symbols للنسخ والإدراج بضغطة، مع روابط CDN وطرق الربط في HTML و CSS (@import) و JS.',
+            'دليل +225 مكتبة خارجية (الخطوط والأيقونات): متصفح متكامل يضم مكتبة Google Fonts الشاملة (+88 خطاً عربياً وإنجليزياً بمعاينة حية)، ولوحات أيقونات Font Awesome (+294 أيقونة) و Bootstrap Icons و Material Symbols للنسخ والإدراج بضغطة، مع روابط CDN وطرق الربط في HTML و CSS (@import) و JS.',
             'يدعم الإزالة الكاملة (Uninstall) لحذف وسوم المكتبة وإزالتها من package.json بنظافة تامة.',
           ],
         },
       ],
       actions: [
         { id: 'open-marketplace', label: 'فتح متجر الإضافات' },
-        { id: 'open-marketplace-libraries', label: 'دليل +122 مكتبة (الخطوط والأيقونات)' },
+        { id: 'open-marketplace-libraries', label: 'دليل +225 مكتبة (الخطوط والأيقونات)' },
         { id: 'open-marketplace-packages', label: 'فتح سوق حزم npm و CDN' },
       ],
     },

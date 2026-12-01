@@ -112,10 +112,35 @@
         "text": { "type": "string", "maxLength": 4000 },
         "audioDataUrl": { "type": "string", "maxLength": 700000 },
         "audioDuration": { "type": "number" },
+        "attachmentKind": { "type": "string", "maxLength": 24 },
+        "fileName": { "type": "string", "maxLength": 180 },
+        "fileDataUrl": { "type": "string", "maxLength": 650000 },
+        "fileMime": { "type": "string", "maxLength": 120 },
+        "fileSize": { "type": "number" },
         "deleted": { "type": "boolean" },
+        "deletedFor": { "type": "array" },
+        "reactions": { "type": "object" },
+        "replyTo": { "type": "object" },
         "createdAt": { "type": "string" }
       },
       "required": ["id", "roomId", "senderId", "senderName", "type"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Cloud notification delivered globally or to a specific user",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "recipientId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 1000 },
+        "category": { "type": "string", "maxLength": 40 },
+        "senderId": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 100 },
+        "actionType": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "recipientId", "title", "message", "category", "createdAt"]
     },
     "CollaborationSession": {
       "title": "CollaborationSession",
@@ -190,6 +215,10 @@
     "/app_config/{docId}": {
       "schema": { "$ref": "AdminProfileConfig" },
       "description": "App admin profile configuration"
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "Notification" },
+      "description": "Cloud notifications targeted globally ('all') or per user UID"
     }
   }
 }

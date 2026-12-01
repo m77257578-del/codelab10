@@ -27,6 +27,7 @@ import {
 import {
   DEFAULT_CHAT_SETTINGS,
   DEFAULT_USER_PERMISSIONS,
+  canModerateChatMessage,
   evaluateChatSendAccess,
   hasUserPermission,
   normalizeChatSettings,
@@ -579,6 +580,13 @@ export async function issueLanguageCertificate({
       },
       { merge: true }
     );
+    await sendCloudNotification({
+      recipientId: uid,
+      title: `🎓 شهادة جديدة: ${cert.langLabel}`,
+      message: `مبارك! أتممت جميع مستويات ${cert.langLabel} وحصلت على شهادة رسمية بكود ${verificationCode}.`,
+      category: 'achievement',
+      actionType: 'open_certificates',
+    });
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `certificates/${certId}`);
   }
@@ -770,6 +778,16 @@ export async function requestProjectImport({ project, requester, message = '' })
   };
   try {
     await setDoc(doc(db, 'import_requests', reqId), payload);
+    if (project.ownerId && project.ownerId !== requester.uid) {
+      await sendCloudNotification({
+        recipientId: project.ownerId,
+        title: `📥 طلب استيراد لمشروع "${payload.projectName}"`,
+        message: `طلب ${payload.requesterName} إذن استيراد مشروعك السحابي.${payload.message ? ` — "${payload.message}"` : ''}`,
+        category: 'cloud',
+        sender: requester,
+        actionType: 'open_cloud_projects',
+      });
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `import_requests/${reqId}`);
   }
@@ -779,10 +797,27 @@ export async function requestProjectImport({ project, requester, message = '' })
 export async function respondToImportRequest(requestId, status) {
   if (!requestId || !['approved', 'rejected'].includes(status)) return;
   try {
-    await updateDoc(doc(db, 'import_requests', requestId), {
+    const reqRef = doc(db, 'import_requests', requestId);
+    const snap = await getDoc(reqRef).catch(() => null);
+    const existing = snap?.exists() ? snap.data() : null;
+    await updateDoc(reqRef, {
       status,
       updatedAt: new Date().toISOString(),
     });
+    if (existing?.requesterId) {
+      const approved = status === 'approved';
+      await sendCloudNotification({
+        recipientId: existing.requesterId,
+        title: approved
+          ? `✅ تمت الموافقة على استيراد "${existing.projectName || 'المشروع'}"`
+          : `❌ تم رفض طلب استيراد "${existing.projectName || 'المشروع'}"`,
+        message: approved
+          ? 'يمكنك الآن استيراد المشروع وفتحه داخل محرر كود لاب.'
+          : 'قام مالك المشروع برفض طلب الاستيراد حالياً.',
+        category: 'cloud',
+        actionType: 'open_cloud_projects',
+      });
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `import_requests/${requestId}`);
   }
@@ -872,6 +907,16 @@ export async function adminUpdateChatSettings(actor, patch) {
   return next;
 }
 
+function sanitizeReplyTo(replyTo) {
+  if (!replyTo || typeof replyTo !== 'object' || !replyTo.id) return null;
+  return {
+    id: String(replyTo.id).slice(0, 128),
+    senderName: String(replyTo.senderName || 'User').slice(0, 100),
+    type: replyTo.type === 'audio' ? 'audio' : 'text',
+    text: String(replyTo.text || '').slice(0, 240),
+  };
+}
+
 export async function sendGroupChatMessage({
   sender,
   type = 'text',
@@ -883,6 +928,7 @@ export async function sendGroupChatMessage({
   fileDataUrl = '',
   fileMime = '',
   fileSize = 0,
+  replyTo = null,
 }) {
   if (!sender?.uid) throw new Error('Sign in required');
   const msgType = type === 'audio' ? 'audio' : 'text';
@@ -897,6 +943,7 @@ export async function sendGroupChatMessage({
     throw new Error(access.reason || 'CHAT_SEND_DENIED');
   }
   const msgId = sanitizeDocId(`msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
+  const cleanReplyTo = sanitizeReplyTo(replyTo);
   const payload = {
     id: msgId,
     roomId: 'global',
@@ -914,6 +961,9 @@ export async function sendGroupChatMessage({
     fileDataUrl: cleanFileDataUrl,
     fileMime: cleanFileDataUrl ? String(fileMime || '').slice(0, 120) : '',
     fileSize: cleanFileDataUrl ? Number(fileSize || 0) : 0,
+    ...(cleanReplyTo ? { replyTo: cleanReplyTo } : {}),
+    reactions: {},
+    deletedFor: [],
     deleted: false,
     createdAt: new Date().toISOString(),
   };
@@ -925,16 +975,31 @@ export async function sendGroupChatMessage({
   return payload;
 }
 
-export async function deleteGroupChatMessage(messageId) {
+export async function deleteGroupChatMessage(messageId, uid = '', mode = 'everyone', actor = null) {
   if (!messageId) return;
+  const ref = doc(db, 'chat_messages', messageId);
   try {
-    await updateDoc(doc(db, 'chat_messages', messageId), {
+    if (mode === 'me') {
+      if (!uid) throw new Error('Sign in required');
+      await updateDoc(ref, {
+        deletedFor: arrayUnion(String(uid)),
+      });
+      return;
+    }
+    if (actor) {
+      const snap = await getDoc(ref);
+      if (snap.exists() && !canModerateChatMessage(actor, snap.data())) {
+        throw new Error('UNAUTHORIZED_DELETE');
+      }
+    }
+    await updateDoc(ref, {
       deleted: true,
       text: '',
       audioDataUrl: '',
       fileDataUrl: '',
       fileName: '',
       attachmentKind: '',
+      reactions: {},
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `chat_messages/${messageId}`);
@@ -964,6 +1029,7 @@ export async function sendDirectChatMessage({
   fileDataUrl = '',
   fileMime = '',
   fileSize = 0,
+  replyTo = null,
 }) {
   if (!sender?.uid || !recipientId) throw new Error('Sign in required');
   const msgType = type === 'audio' ? 'audio' : 'text';
@@ -979,6 +1045,7 @@ export async function sendDirectChatMessage({
   }
   const roomId = getDirectRoomId(sender.uid, recipientId);
   const msgId = sanitizeDocId(`dm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
+  const cleanReplyTo = sanitizeReplyTo(replyTo);
   const payload = {
     id: msgId,
     roomId,
@@ -997,6 +1064,9 @@ export async function sendDirectChatMessage({
     fileDataUrl: cleanFileDataUrl,
     fileMime: cleanFileDataUrl ? String(fileMime || '').slice(0, 120) : '',
     fileSize: cleanFileDataUrl ? Number(fileSize || 0) : 0,
+    ...(cleanReplyTo ? { replyTo: cleanReplyTo } : {}),
+    reactions: {},
+    deletedFor: [],
     deleted: false,
     createdAt: new Date().toISOString(),
   };
@@ -1008,19 +1078,65 @@ export async function sendDirectChatMessage({
   return payload;
 }
 
-export async function deleteDirectChatMessage(messageId) {
+export async function deleteDirectChatMessage(messageId, uid = '', mode = 'everyone', actor = null) {
   if (!messageId) return;
+  const ref = doc(db, 'direct_messages', messageId);
   try {
-    await updateDoc(doc(db, 'direct_messages', messageId), {
+    if (mode === 'me') {
+      if (!uid) throw new Error('Sign in required');
+      await updateDoc(ref, {
+        deletedFor: arrayUnion(String(uid)),
+      });
+      return;
+    }
+    if (actor) {
+      const snap = await getDoc(ref);
+      if (snap.exists() && !canModerateChatMessage(actor, snap.data())) {
+        throw new Error('UNAUTHORIZED_DELETE');
+      }
+    }
+    await updateDoc(ref, {
       deleted: true,
       text: '',
       audioDataUrl: '',
       fileDataUrl: '',
       fileName: '',
       attachmentKind: '',
+      reactions: {},
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `direct_messages/${messageId}`);
+  }
+}
+
+export async function toggleChatMessageReaction({ channelType = 'group', messageId, emoji, uid }) {
+  if (!messageId || !emoji || !uid) return;
+  const colName = channelType === 'dm' ? 'direct_messages' : 'chat_messages';
+  const cleanEmoji = String(emoji).trim().slice(0, 16);
+  if (!cleanEmoji) return;
+  const ref = doc(db, colName, messageId);
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    const data = snap.data();
+    if (data?.deleted) return;
+    const prevReactions = data?.reactions && typeof data.reactions === 'object' ? { ...data.reactions } : {};
+    const existingList = Array.isArray(prevReactions[cleanEmoji]) ? [...prevReactions[cleanEmoji]] : [];
+    const idx = existingList.indexOf(uid);
+    if (idx >= 0) {
+      existingList.splice(idx, 1);
+    } else {
+      existingList.push(uid);
+    }
+    if (existingList.length === 0) {
+      delete prevReactions[cleanEmoji];
+    } else {
+      prevReactions[cleanEmoji] = existingList;
+    }
+    await updateDoc(ref, { reactions: prevReactions });
+    return prevReactions;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `${colName}/${messageId}`);
   }
 }
 
@@ -1243,6 +1359,15 @@ export async function adminSetUserVerified(adminUser, targetUid, isVerified) {
     isVerified: Boolean(isVerified),
     updatedAt: new Date().toISOString(),
   });
+  await sendCloudNotification({
+    recipientId: targetUid,
+    title: isVerified ? '✅ تم توثيق حسابك!' : 'ℹ️ تحديث حالة التوثيق',
+    message: isVerified
+      ? 'تم منحك شارة الحساب الموثق من الإدارة.'
+      : 'تمت إزالة شارة التوثيق عن حسابك من الإدارة.',
+    category: 'admin',
+    sender: adminUser,
+  });
 }
 
 export async function adminWarnUser(adminUser, targetUid, reason) {
@@ -1266,6 +1391,13 @@ export async function adminWarnUser(adminUser, targetUid, reason) {
     warningsCount: nextWarnings.length,
     lastWarning: warningEntry,
     updatedAt: new Date().toISOString(),
+  });
+  await sendCloudNotification({
+    recipientId: targetUid,
+    title: '⚠️ تنبيه إداري جديد',
+    message: `أرسلت الإدارة تنبيهاً لحسابك: ${cleanReason}`,
+    category: 'admin',
+    sender: adminUser,
   });
   return warningEntry;
 }
@@ -1326,6 +1458,111 @@ export async function adminDeleteAllNonAdminUsers(adminUser) {
     deletedCount += 1;
   }
   return { deletedCount };
+}
+
+// ---------- Cloud & Admin Notifications ----------
+
+export async function sendCloudNotification({
+  recipientId = 'all',
+  title,
+  message,
+  category = 'system',
+  sender = null,
+  actionType = '',
+}) {
+  const cleanTitle = String(title || '').trim().slice(0, 160);
+  const cleanMessage = String(message || '').trim().slice(0, 1000);
+  if (!cleanTitle || !cleanMessage) return null;
+  const notifId = sanitizeDocId(`notif_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
+  const payload = {
+    id: notifId,
+    recipientId: String(recipientId || 'all').slice(0, 128),
+    title: cleanTitle,
+    message: cleanMessage,
+    category: String(category || 'system').slice(0, 40),
+    senderId: String(sender?.uid || 'system').slice(0, 128),
+    senderName: String(sender?.displayName || 'CodeLab').slice(0, 100),
+    actionType: String(actionType || '').slice(0, 64),
+    source: 'cloud',
+    createdAt: new Date().toISOString(),
+  };
+  try {
+    await setDoc(doc(db, 'notifications', notifId), payload);
+    return payload;
+  } catch (err) {
+    console.warn('Cloud notification write warning:', err?.message);
+    return null;
+  }
+}
+
+export async function adminBroadcastNotification(adminUser, { recipientId = 'all', title, message, category = 'admin', actionType = '' }) {
+  assertIsAdmin(adminUser);
+  const cleanTitle = String(title || '').trim().slice(0, 160);
+  const cleanMessage = String(message || '').trim().slice(0, 1000);
+  if (!cleanTitle || !cleanMessage) {
+    throw new Error('NOTIFICATION_FIELDS_REQUIRED');
+  }
+  const notifId = sanitizeDocId(`notif_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
+  const payload = {
+    id: notifId,
+    recipientId: String(recipientId || 'all').slice(0, 128),
+    title: cleanTitle,
+    message: cleanMessage,
+    category: String(category || 'admin').slice(0, 40),
+    senderId: adminUser.uid,
+    senderName: String(adminUser.displayName || 'Admin').slice(0, 100),
+    actionType: String(actionType || '').slice(0, 64),
+    source: 'cloud',
+    createdAt: new Date().toISOString(),
+  };
+  try {
+    await setDoc(doc(db, 'notifications', notifId), payload);
+    return payload;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `notifications/${notifId}`);
+  }
+}
+
+export function subscribeUserNotifications(uid, callback) {
+  let globalList = [];
+  let userList = [];
+
+  const emit = () => {
+    const merged = new Map();
+    for (const item of [...globalList, ...userList]) {
+      if (item?.id) merged.set(item.id, item);
+    }
+    const sorted = Array.from(merged.values())
+      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+      .slice(0, 60);
+    callback(sorted);
+  };
+
+  const unsubAll = onSnapshot(
+    query(collection(db, 'notifications'), where('recipientId', '==', 'all')),
+    (snap) => {
+      globalList = snap.docs.map((d) => ({ ...d.data(), source: 'cloud' }));
+      emit();
+    },
+    (err) => console.warn('Global notifications listener warning:', err?.message)
+  );
+
+  let unsubUser = () => {};
+  if (uid) {
+    unsubUser = onSnapshot(
+      query(collection(db, 'notifications'), where('recipientId', '==', uid)),
+      (snap) => {
+        userList = snap.docs.map((d) => ({ ...d.data(), source: 'cloud' }));
+        emit();
+      },
+      (err) => console.warn('User notifications listener warning:', err?.message)
+    );
+  }
+
+  return () => {
+    unsubAll();
+    unsubUser();
+  };
 }
 
 

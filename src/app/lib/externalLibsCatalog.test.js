@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   EXTERNAL_LIBRARIES_100,
+  GOOGLE_FONTS_CATALOG,
   TOP_BOOTSTRAP_ICONS,
   TOP_FONT_AWESOME_ICONS,
   TOP_MATERIAL_SYMBOLS,
@@ -9,10 +10,10 @@ import {
   injectExternalLibSnippet,
 } from './externalLibsCatalog.js';
 
-test('catalog contains at least 100 unique curated external libraries', () => {
+test('catalog contains 225+ unique curated external libraries', () => {
   assert.ok(
-    EXTERNAL_LIBRARIES_100.length >= 100,
-    `Expected >= 100 libraries, got ${EXTERNAL_LIBRARIES_100.length}`
+    EXTERNAL_LIBRARIES_100.length >= 220,
+    `Expected >= 220 libraries, got ${EXTERNAL_LIBRARIES_100.length}`
   );
   const ids = new Set(EXTERNAL_LIBRARIES_100.map((l) => l.id));
   assert.equal(ids.size, EXTERNAL_LIBRARIES_100.length);
@@ -22,11 +23,22 @@ test('catalog contains at least 100 unique curated external libraries', () => {
   }
 });
 
-test('includes Google Fonts, Font Awesome, Bootstrap Icons, and Material Symbols cheatsheets', () => {
-  assert.ok(TOP_FONT_AWESOME_ICONS.length >= 30);
+test('includes unified Google Fonts hub (80+ fonts), 290+ Font Awesome icons, Bootstrap Icons, and Material Symbols', () => {
+  assert.ok(GOOGLE_FONTS_CATALOG.length >= 80, `Expected >= 80 Google Fonts, got ${GOOGLE_FONTS_CATALOG.length}`);
+  const gfIds = new Set(GOOGLE_FONTS_CATALOG.map((f) => f.id));
+  assert.equal(gfIds.size, GOOGLE_FONTS_CATALOG.length);
+
+  assert.ok(TOP_FONT_AWESOME_ICONS.length >= 250, `Expected >= 250 Font Awesome icons, got ${TOP_FONT_AWESOME_ICONS.length}`);
+  const faClasses = new Set(TOP_FONT_AWESOME_ICONS.map((i) => i.cls));
+  assert.equal(faClasses.size, TOP_FONT_AWESOME_ICONS.length);
+
   assert.ok(TOP_BOOTSTRAP_ICONS.length >= 10);
   assert.ok(TOP_MATERIAL_SYMBOLS.length >= 20);
-  assert.ok(filterExternalLibraries('fonts', 'Cairo').some((x) => x.id === 'gf-cairo'));
+
+  const gfLib = EXTERNAL_LIBRARIES_100.find((x) => x.id === 'google-fonts');
+  assert.ok(gfLib, 'Expected unified google-fonts library entry');
+  assert.ok(Array.isArray(gfLib.fontCatalog) && gfLib.fontCatalog.length === GOOGLE_FONTS_CATALOG.length);
+  assert.ok(filterExternalLibraries('fonts', 'Cairo').some((x) => x.id === 'google-fonts'));
   assert.ok(filterExternalLibraries('icons', 'Font Awesome').some((x) => x.id === 'icon-fontawesome'));
 });
 

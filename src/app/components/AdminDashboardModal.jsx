@@ -8,6 +8,7 @@ import {
   Award,
   BadgeCheck,
   Ban,
+  Bell,
   CheckCircle2,
   Cloud,
   Eye,
@@ -18,6 +19,7 @@ import {
   MessageCircle,
   Minimize2,
   Search,
+  Send,
   Settings2,
   Shield,
   ShieldAlert,
@@ -31,6 +33,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  adminBroadcastNotification,
   adminClearUserWarnings,
   adminDeleteAllNonAdminUsers,
   adminDeleteUserAccount,
@@ -94,6 +97,11 @@ export default function AdminDashboardModal({
   const [confirmDeleteUid, setConfirmDeleteUid] = useState('');
   const [confirmDeleteAllOpen, setConfirmDeleteAllOpen] = useState(false);
   const [busyAction, setBusyAction] = useState('');
+  const [notifRecipient, setNotifRecipient] = useState('all');
+  const [notifTitle, setNotifTitle] = useState('');
+  const [notifMessage, setNotifMessage] = useState('');
+  const [notifCategory, setNotifCategory] = useState('admin');
+  const [notifSending, setNotifSending] = useState(false);
 
   useEffect(() => {
     if (!open || !currentUser?.isAdmin) return;
@@ -381,6 +389,38 @@ export default function AdminDashboardModal({
     }
   };
 
+  const handleSendAdminNotification = async (e) => {
+    e?.preventDefault?.();
+    if (!notifTitle.trim() || !notifMessage.trim()) {
+      onNotice?.(isEn ? 'Enter notification title and message' : 'يرجى إدخال عنوان ونص الإشعار');
+      return;
+    }
+    setNotifSending(true);
+    try {
+      await adminBroadcastNotification(currentUser, {
+        recipientId: notifRecipient || 'all',
+        title: notifTitle.trim(),
+        message: notifMessage.trim(),
+        category: notifCategory,
+      });
+      setNotifTitle('');
+      setNotifMessage('');
+      onNotice?.(
+        notifRecipient === 'all'
+          ? isEn
+            ? 'Notification broadcast to all users!'
+            : 'تم إرسال الإشعار لجميع المستخدمين!'
+          : isEn
+            ? 'Notification sent to user!'
+            : 'تم إرسال الإشعار للمستخدم بنجاح!'
+      );
+    } catch (err) {
+      onNotice?.(err?.message || 'Failed to send notification');
+    } finally {
+      setNotifSending(false);
+    }
+  };
+
   return (
     <div
       className={`fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm ${
@@ -450,6 +490,7 @@ export default function AdminDashboardModal({
               { id: 'users', icon: Users, ar: `المستخدمون (${users.length})`, en: `Users (${users.length})` },
               { id: 'chat-locks', icon: Lock, ar: 'أقفال الشاتات والمراقبة', en: 'Chat Locks & Feed' },
               { id: 'projects', icon: FolderGit2, ar: `كل المشاريع (${allProjects.length})`, en: `All Projects (${allProjects.length})` },
+              { id: 'notifications', icon: Bell, ar: 'إرسال إشعار', en: 'Send Alert' },
               { id: 'overview', icon: Sliders, ar: 'الإحصائيات الشاملة', en: 'Site Overview' },
             ].map((item) => {
               const Icon = item.icon;
@@ -1407,6 +1448,114 @@ export default function AdminDashboardModal({
                   );
                 })}
               </div>
+            </div>
+          )}
+
+          {/* TAB 5: SEND ADMIN NOTIFICATION */}
+          {tab === 'notifications' && (
+            <div className="flex-1 min-h-0 overflow-y-auto p-5">
+              <form
+                onSubmit={handleSendAdminNotification}
+                className="max-w-2xl mx-auto p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 space-y-4"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-500">
+                    <Bell className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold">
+                      {isEn ? 'Broadcast or Targeted Notification' : 'إرسال إشعار فوري للمستخدمين'}
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {isEn
+                        ? 'Appears in the top notification bell for all members or a selected user.'
+                        : 'يظهر فوراً في جرس الإشعارات أعلى المحرر للجميع أو لمستخدم محدد.'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      {isEn ? 'Recipient' : 'المستلم'}
+                    </label>
+                    <select
+                      value={notifRecipient}
+                      onChange={(e) => setNotifRecipient(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs outline-none focus:border-amber-500"
+                    >
+                      <option value="all">{isEn ? 'All Users (Global Broadcast)' : 'جميع المستخدمين (إشعار عام)'}</option>
+                      {users.map((u) => (
+                        <option key={u.uid} value={u.uid}>
+                          {u.displayName} ({u.email})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      {isEn ? 'Category' : 'التصنيف'}
+                    </label>
+                    <select
+                      value={notifCategory}
+                      onChange={(e) => setNotifCategory(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs outline-none focus:border-amber-500"
+                    >
+                      <option value="admin">{isEn ? 'Admin Announcement' : 'إعلان إداري'}</option>
+                      <option value="system">{isEn ? 'System Update' : 'تحديث النظام'}</option>
+                      <option value="achievement">{isEn ? 'Achievement / Event' : 'إنجاز / مسابقة'}</option>
+                      <option value="social">{isEn ? 'Community' : 'المجتمع'}</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    {isEn ? 'Title' : 'عنوان الإشعار'}
+                  </label>
+                  <input
+                    type="text"
+                    value={notifTitle}
+                    onChange={(e) => setNotifTitle(e.target.value)}
+                    maxLength={140}
+                    placeholder={isEn ? 'e.g. New libraries & dark themes released!' : 'مثال: تم إضافة مكتبات وخطوط جديدة في المحرر!'}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs outline-none focus:border-amber-500"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    {isEn ? 'Message' : 'نص الإشعار'}
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={notifMessage}
+                    onChange={(e) => setNotifMessage(e.target.value)}
+                    maxLength={800}
+                    placeholder={isEn ? 'Write your notification message...' : 'اكتب تفاصيل الإشعار للمستخدمين...'}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs outline-none focus:border-amber-500 resize-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={notifSending}
+                  data-testid="admin-send-notification-btn"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold disabled:opacity-50 transition-colors"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>
+                    {notifSending
+                      ? isEn
+                        ? 'Sending...'
+                        : 'جاري الإرسال...'
+                      : isEn
+                        ? 'Send Notification Now'
+                        : 'إرسال الإشعار الآن'}
+                  </span>
+                </button>
+              </form>
             </div>
           )}
         </div>

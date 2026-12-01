@@ -533,8 +533,8 @@ export default function MarketplaceModal({
                   placeholder={
                     modeTab === 'libraries'
                       ? isEn
-                        ? 'Search 120+ libs (Google Fonts, Cairo, Font Awesome, Bootstrap Icons, GSAP, Chart.js)...'
-                        : 'ابحث في +122 مكتبة (Google Fonts، Cairo، Font Awesome، أيقونات، GSAP، Chart.js)...'
+                        ? 'Search 225+ libs (Google Fonts, Cairo, Font Awesome, Bootstrap Icons, GSAP, Chart.js)...'
+                        : 'ابحث في +225 مكتبة (Google Fonts، Cairo، Font Awesome، أيقونات، GSAP، Chart.js)...'
                       : modeTab === 'packages'
                         ? isEn
                           ? 'Search curated CDN libraries or live npm registry (e.g. gsap, zod, three)...'

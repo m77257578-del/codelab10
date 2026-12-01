@@ -75,6 +75,7 @@ import {
   ShieldAlert,
   Sparkles,
   Library,
+  Bell,
 } from 'lucide-react';
 import AuthModal from './components/AuthModal';
 import ProfileSettingsModal from './components/ProfileSettingsModal';
@@ -85,6 +86,7 @@ import CommunityChatModal from './components/CommunityChatModal';
 import CollaborationModal from './components/CollaborationModal';
 import AdminDashboardModal from './components/AdminDashboardModal';
 import CopilotAssistantModal from './components/CopilotAssistantModal';
+import NotificationsModal from './components/NotificationsModal';
 import {
   getCloudProjectById,
   incrementCloudProjectViews,
@@ -96,8 +98,24 @@ import {
   saveStoredUserSession,
   subscribeCollabSession,
   subscribeCurrentUserDoc,
+  subscribeOwnerImportRequests,
   subscribeUserCertificates,
+  subscribeUserNotifications,
 } from './lib/firebaseService';
+import {
+  NOTIF_CLEARED_LS_KEY,
+  NOTIF_READ_LS_KEY,
+  countUnreadNotifications,
+  createLocalNotification,
+  loadBrowserNotifEnabled,
+  loadIdSet,
+  loadLocalNotifications,
+  mergeNotificationsFeed,
+  requestBrowserNotificationsPermission,
+  saveIdSet,
+  saveLocalNotifications,
+  triggerBrowserNotification,
+} from './lib/notificationsEngine';
 import EditorGroupPane from './components/EditorGroupPane';
 import FileExplorer from './components/FileExplorer';
 import LanguageIcon from './components/LanguageIcon';
@@ -357,6 +375,13 @@ export default function CodeLabIDE() {
   const [chatInitialPeer, setChatInitialPeer] = useState(null);
   const [collabModalOpen, setCollabModalOpen] = useState(false);
   const [adminModalOpen, setAdminModalOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [localNotifications, setLocalNotifications] = useState([]);
+  const [cloudNotifications, setCloudNotifications] = useState([]);
+  const [ownerImportReqNotifs, setOwnerImportReqNotifs] = useState([]);
+  const [readNotifIds, setReadNotifIds] = useState(() => new Set());
+  const [clearedNotifIds, setClearedNotifIds] = useState(() => new Set());
+  const [browserNotifEnabled, setBrowserNotifEnabled] = useState(false);
   const [dismissedWarningId, setDismissedWarningId] = useState('');
   const [activeCollabSession, setActiveCollabSession] = useState(null);
   const [userCertificates, setUserCertificates] = useState([]);
@@ -433,6 +458,172 @@ export default function CodeLabIDE() {
     setNotice(msg);
     if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
     noticeTimerRef.current = setTimeout(() => setNotice(null), 2600);
+  }, []);
+
+  const pushAppNotification = useCallback(
+    ({
+      title,
+      message = '',
+      category = 'system',
+      actionType = '',
+      actionLabelAr = '',
+      actionLabelEn = '',
+    }) => {
+      if (!title) return;
+      const entry = createLocalNotification({
+        title,
+        message,
+        category,
+        actionType,
+        actionLabelAr,
+        actionLabelEn,
+        source: 'local',
+      });
+      setLocalNotifications((prev) => {
+        const next = [entry, ...(prev || [])].slice(0, 60);
+        saveLocalNotifications(next);
+        return next;
+      });
+      triggerBrowserNotification(title, message);
+    },
+    []
+  );
+
+  useEffect(() => {
+    const existingLocal = loadLocalNotifications();
+    const existingRead = loadIdSet(NOTIF_READ_LS_KEY);
+    const existingCleared = loadIdSet(NOTIF_CLEARED_LS_KEY);
+    setReadNotifIds(existingRead);
+    setClearedNotifIds(existingCleared);
+    setBrowserNotifEnabled(loadBrowserNotifEnabled());
+    if (existingLocal.length === 0 && !existingCleared.has('welcome_codelab_v1')) {
+      const welcome = createLocalNotification({
+        title: 'مرحباً بك في كود لاب IDE 🚀',
+        message: 'تم تفعيل نظام الإشعارات وتحديث متجر المكتبات بأكثر من 225 مكتبة و88 خطاً من Google Fonts و294 أيقونة Font Awesome.',
+        category: 'system',
+        actionType: 'open_libs',
+        actionLabelAr: 'استكشاف المكتبات',
+        actionLabelEn: 'Explore Libraries',
+      });
+      welcome.id = 'welcome_codelab_v1';
+      saveLocalNotifications([welcome]);
+      setLocalNotifications([welcome]);
+    } else {
+      setLocalNotifications(existingLocal);
+    }
+  }, []);
+
+  useEffect(() => {
+    const unsubNotifs = subscribeUserNotifications(currentUser?.uid || '', (list) => {
+      setCloudNotifications(list || []);
+    });
+    let unsubImportReqs = () => {};
+    if (currentUser?.uid) {
+      unsubImportReqs = subscribeOwnerImportRequests(currentUser.uid, (reqs) => {
+        const pending = (reqs || [])
+          .filter((r) => r.status === 'pending')
+          .map((r) => ({
+            id: `impreq_${r.id}`,
+            title: `📥 طلب استيراد لمشروع "${r.projectName || 'مشروع'}"`,
+            message: `طلب ${r.requesterName || 'مستخدم'} إذن استيراد مشروعك السحابي.${r.message ? ` — "${r.message}"` : ''}`,
+            category: 'cloud',
+            senderName: r.requesterName || '',
+            actionType: 'open_cloud_projects',
+            actionLabelAr: 'مراجعة الطلب',
+            actionLabelEn: 'Review Request',
+            source: 'cloud',
+            createdAt: r.updatedAt || r.createdAt || new Date().toISOString(),
+          }));
+        setOwnerImportReqNotifs(pending);
+      });
+    } else {
+      setOwnerImportReqNotifs([]);
+    }
+    return () => {
+      unsubNotifs?.();
+      unsubImportReqs?.();
+    };
+  }, [currentUser?.uid]);
+
+  const notificationsFeed = useMemo(
+    () =>
+      mergeNotificationsFeed(
+        localNotifications,
+        [...cloudNotifications, ...ownerImportReqNotifs],
+        readNotifIds,
+        clearedNotifIds
+      ),
+    [localNotifications, cloudNotifications, ownerImportReqNotifs, readNotifIds, clearedNotifIds]
+  );
+
+  const unreadNotifCount = useMemo(
+    () => countUnreadNotifications(notificationsFeed),
+    [notificationsFeed]
+  );
+
+  const handleMarkNotifRead = useCallback((id) => {
+    if (!id) return;
+    setReadNotifIds((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      saveIdSet(NOTIF_READ_LS_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const handleMarkAllNotifsRead = useCallback(() => {
+    setReadNotifIds((prev) => {
+      const next = new Set(prev);
+      for (const item of notificationsFeed) {
+        if (item?.id) next.add(item.id);
+      }
+      saveIdSet(NOTIF_READ_LS_KEY, next);
+      return next;
+    });
+  }, [notificationsFeed]);
+
+  const handleClearAllNotifs = useCallback(() => {
+    setClearedNotifIds((prev) => {
+      const next = new Set(prev);
+      for (const item of notificationsFeed) {
+        if (item?.id) next.add(item.id);
+      }
+      saveIdSet(NOTIF_CLEARED_LS_KEY, next);
+      return next;
+    });
+    setLocalNotifications([]);
+    saveLocalNotifications([]);
+  }, [notificationsFeed]);
+
+  const handleToggleBrowserNotifs = useCallback(async () => {
+    const res = await requestBrowserNotificationsPermission();
+    setBrowserNotifEnabled(Boolean(res.granted));
+    showNotice(
+      res.granted
+        ? locale === 'en'
+          ? 'Browser notifications enabled'
+          : 'تم تفعيل إشعارات المتصفح بنجاح'
+        : locale === 'en'
+          ? 'Browser notifications permission denied or unavailable'
+          : 'لم يتم منح إذن إشعارات المتصفح'
+    );
+  }, [locale, showNotice]);
+
+  const handleTriggerNotifAction = useCallback((item) => {
+    setNotificationsOpen(false);
+    const act = item?.actionType;
+    if (act === 'open_cloud_projects') setCloudProjectsOpen(true);
+    else if (act === 'open_certificates') setProfileModalOpen(true);
+    else if (act === 'open_chat') setChatOpen(true);
+    else if (act === 'open_libs') {
+      setMarketplaceTab('libraries');
+      setMarketplaceOpen(true);
+    } else if (act === 'open_admin') setAdminModalOpen(true);
+    else if (act === 'open_levels') {
+      setLangRefRequestedTab('levels');
+      setLangRefOpen(true);
+    }
   }, []);
 
   const copyTextSafely = useCallback(async (text) => {
@@ -989,6 +1180,13 @@ export default function CodeLabIDE() {
           ? `Welcome, ${user.displayName}!`
           : `مرحباً بك يا ${user.displayName}`
       );
+      pushAppNotification({
+        title: locale === 'en' ? `Signed in as ${user.displayName}` : `تم تسجيل الدخول: ${user.displayName}`,
+        message: locale === 'en'
+          ? 'Your cloud projects, certificates, and chat sync are now active.'
+          : 'مشاريعك السحابية وشهاداتك ومزامنة الشات نشطة الآن.',
+        category: 'system',
+      });
       if (pendingCollabCodeRef.current) {
         const pendingCode = pendingCollabCodeRef.current;
         pendingCollabCodeRef.current = '';
@@ -998,7 +1196,7 @@ export default function CodeLabIDE() {
         } catch {}
       }
     },
-    [handleJoinedCollabSession, locale, showNotice]
+    [handleJoinedCollabSession, locale, pushAppNotification, showNotice]
   );
 
   // Pomodoro Timer Countdown Effect
@@ -1016,15 +1214,19 @@ export default function CodeLabIDE() {
               return nextSt;
             });
           }
-          showNotice(
-            locale === 'en'
-              ? isFocus
-                ? 'Pomodoro focus session completed! Take a quick break.'
-                : 'Break finished! Ready for your next focus session.'
-              : isFocus
-                ? 'أحسنت! انتهت جلسة التركيز — خذ استراحة قصيرة الآن.'
-                : 'انتهت الاستراحة — مستعد لجلسة برمجة جديدة!'
-          );
+          const pomoMsg = locale === 'en'
+            ? isFocus
+              ? 'Pomodoro focus session completed! Take a quick break.'
+              : 'Break finished! Ready for your next focus session.'
+            : isFocus
+              ? 'أحسنت! انتهت جلسة التركيز — خذ استراحة قصيرة الآن.'
+              : 'انتهت الاستراحة — مستعد لجلسة برمجة جديدة!';
+          showNotice(pomoMsg);
+          pushAppNotification({
+            title: isFocus ? (locale === 'en' ? 'Focus Session Complete' : 'انتهت جلسة التركيز 🍅') : (locale === 'en' ? 'Break Complete' : 'انتهت الاستراحة'),
+            message: pomoMsg,
+            category: 'achievement',
+          });
           const nextMode = isFocus ? 'short' : 'focus';
           const nextSecs = nextMode === 'short' ? 5 * 60 : 25 * 60;
           return { mode: nextMode, secondsLeft: nextSecs, running: false };
@@ -1033,7 +1235,7 @@ export default function CodeLabIDE() {
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [pomodoroState.running, locale, showNotice]);
+  }, [pomodoroState.running, locale, pushAppNotification, showNotice]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -2506,9 +2708,14 @@ export default function CodeLabIDE() {
       });
       if (deployData?.url) {
         showNotice(t('vercelDeploySuccessNotice', deployData.url));
+        pushAppNotification({
+          title: locale === 'en' ? 'Deployed to Vercel 🚀' : 'تم النشر على Vercel بنجاح 🚀',
+          message: deployData.url,
+          category: 'cloud',
+        });
       }
     },
-    [showNotice, t]
+    [locale, pushAppNotification, showNotice, t]
   );
 
   const handlePrepareStaticHtml = useCallback(async () => {
@@ -2562,8 +2769,13 @@ export default function CodeLabIDE() {
         pushedItems.length ||
         Object.keys(files).length;
       showNotice(t('uploadSuccess', changedCount));
+      pushAppNotification({
+        title: locale === 'en' ? 'Pushed to GitHub' : 'تم رفع التعديلات إلى GitHub',
+        message: `${data?.fullName || githubLink?.fullName || 'Repository'} (${changedCount} files)`,
+        category: 'cloud',
+      });
     },
-    [files, githubLink, showNotice, t]
+    [files, githubLink, locale, pushAppNotification, showNotice, t]
   );
 
   const handleUpdateFilesFromTerminal = useCallback(
@@ -2839,8 +3051,20 @@ export default function CodeLabIDE() {
             ? `Injected ${pkg?.name || 'CDN'} into ${res.targetFile}`
             : `تمت إضافة ${pkg?.name || 'الحزمة'} في ${res.targetFile}`
       );
+      if (!res.alreadyPresent && pkg?.name) {
+        pushAppNotification({
+          title: locale === 'en' ? `Linked ${pkg.name}` : `تم ربط مكتبة ${pkg.name}`,
+          message: locale === 'en'
+            ? `Connected directly inside ${res.targetFile}`
+            : `تمت إضافة رابط المكتبة مباشرة داخل ${res.targetFile}.`,
+          category: 'library',
+          actionType: 'open_libs',
+          actionLabelAr: 'عرض المكتبات',
+          actionLabelEn: 'View Libraries',
+        });
+      }
     },
-    [activeGroupId, locale, showNotice]
+    [activeGroupId, locale, pushAppNotification, showNotice]
   );
 
   const handleUninstallCdnPackage = useCallback(
@@ -3273,7 +3497,10 @@ export default function CodeLabIDE() {
 
       {/* VS Code Title Bar */}
       {showHeaderFull && (
-      <header className="h-10 shrink-0 flex items-center justify-between gap-2 sm:gap-6 px-2.5 sm:px-4 border-b border-[#d4d4d4] dark:border-[#2b2b2b] bg-[#dddddd] dark:bg-[#323233]">
+      <header
+        style={{ WebkitOverflowScrolling: 'touch' }}
+        className="h-10 shrink-0 flex items-center justify-between gap-3 sm:gap-5 px-2.5 sm:px-4 border-b border-[#d4d4d4] dark:border-[#2b2b2b] bg-[#dddddd] dark:bg-[#323233] overflow-x-auto overflow-y-hidden touch-pan-x no-scrollbar overscroll-x-contain"
+      >
         <div className="flex items-center gap-2 sm:gap-2.5 whitespace-nowrap shrink-0">
           <img
             src="/codelab-logo.png"
@@ -3288,7 +3515,7 @@ export default function CodeLabIDE() {
           </span>
         </div>
 
-        <nav className="flex items-center gap-2 sm:gap-4 text-xs font-medium text-[#333333] dark:text-[#cccccc] overflow-x-auto no-scrollbar min-w-0">
+        <nav className="flex items-center gap-2.5 sm:gap-4 text-xs font-medium text-[#333333] dark:text-[#cccccc] shrink-0">
           <button
             type="button"
             onClick={() => editorApiRef.current?.focus()}
@@ -3406,6 +3633,25 @@ export default function CodeLabIDE() {
 
           <button
             type="button"
+            data-testid="header-notifications-btn"
+            onClick={() => setNotificationsOpen(true)}
+            title={locale === 'en' ? 'Notifications Center' : 'مركز الإشعارات'}
+            className="relative inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-sm text-xs font-medium bg-slate-200/80 dark:bg-[#252526] hover:bg-slate-300/80 dark:hover:bg-[#3c3c3c] text-slate-800 dark:text-slate-200 border border-slate-300/70 dark:border-[#3c3c3c] transition-colors whitespace-nowrap shrink-0"
+          >
+            <Bell className={`w-3.5 h-3.5 ${unreadNotifCount > 0 ? 'text-sky-500' : 'text-slate-500 dark:text-slate-400'}`} />
+            <span className="hidden xl:inline">{locale === 'en' ? 'Alerts' : 'الإشعارات'}</span>
+            {unreadNotifCount > 0 && (
+              <span
+                data-testid="header-notifications-badge"
+                className="inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-none"
+              >
+                {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
             data-testid="header-user-btn"
             onClick={() => (currentUser ? setProfileModalOpen(true) : setAuthModalOpen(true))}
             title={currentUser ? currentUser.displayName : locale === 'en' ? 'Sign In / Sign Up' : 'تسجيل الدخول'}
@@ -3492,8 +3738,14 @@ export default function CodeLabIDE() {
 
       {/* Consolidated IDE Workspace Toolbar */}
       {showToolbar && (
-      <div className="relative h-10 shrink-0 flex items-center justify-between gap-2 px-2.5 sm:px-3.5 border-b border-[#e5e5e5] dark:border-[#2b2b2b] bg-[#ececec] dark:bg-[#252526]">
-        <div className="flex items-center gap-1.5 min-w-0 overflow-x-auto no-scrollbar">
+      <div
+        style={{ WebkitOverflowScrolling: 'touch' }}
+        className="relative h-10 shrink-0 flex items-center justify-between gap-2 px-2.5 sm:px-3.5 border-b border-[#e5e5e5] dark:border-[#2b2b2b] bg-[#ececec] dark:bg-[#252526] overflow-x-auto overflow-y-hidden sm:overflow-visible touch-pan-x no-scrollbar overscroll-x-contain"
+      >
+        <div
+          style={{ WebkitOverflowScrolling: 'touch' }}
+          className="flex items-center gap-1.5 shrink-0 sm:flex-1 sm:min-w-0 sm:overflow-x-auto touch-pan-x no-scrollbar"
+        >
           {/* Group 1: Workspace Panels */}
           <div className="flex items-center gap-1 shrink-0">
             <button
@@ -5892,6 +6144,19 @@ export default function CodeLabIDE() {
         onLoadProjectIntoEditor={handleLoadCloudProjectIntoEditor}
         onPreviewCloudProject={handlePreviewCloudProject}
         onNotice={showNotice}
+        isEn={locale === 'en'}
+      />
+      <NotificationsModal
+        open={notificationsOpen}
+        onClose={() => setNotificationsOpen(false)}
+        notifications={notificationsFeed}
+        unreadCount={unreadNotifCount}
+        onMarkRead={handleMarkNotifRead}
+        onMarkAllRead={handleMarkAllNotifsRead}
+        onClearAll={handleClearAllNotifs}
+        onTriggerAction={handleTriggerNotifAction}
+        browserNotifEnabled={browserNotifEnabled}
+        onToggleBrowserNotif={handleToggleBrowserNotifs}
         isEn={locale === 'en'}
       />
       <CopilotAssistantModal

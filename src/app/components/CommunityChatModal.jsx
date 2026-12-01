@@ -15,6 +15,7 @@ import {
   Paperclip,
   Phone,
   PhoneOff,
+  Reply,
   Search,
   Send,
   Shield,
@@ -38,6 +39,7 @@ import {
   subscribeDirectChatMessages,
   subscribeGroupChatMessages,
   subscribeLeaderboardUsers,
+  toggleChatMessageReaction,
 } from '../lib/firebaseService';
 import {
   DEFAULT_CHAT_SETTINGS,
@@ -45,6 +47,8 @@ import {
   evaluateChatSendAccess,
   hasUserPermission,
 } from '../lib/adminPermissions';
+
+const QUICK_REACTIONS = ['❤️', '👍', '😂', '😮', '🔥', '👏'];
 
 const EMOJI_LIST = [
   '😀', '😂', '😍', '🥳', '😎', '🤔', '🔥', '🚀', '💻', '🎉',
@@ -150,6 +154,10 @@ export default function CommunityChatModal({
   const [showEmoji, setShowEmoji] = useState(false);
   const [sending, setSending] = useState(false);
   const [chatSettings, setChatSettings] = useState(DEFAULT_CHAT_SETTINGS);
+  const [replyToMsg, setReplyToMsg] = useState(null);
+  const [reactPickerMsgId, setReactPickerMsgId] = useState('');
+  const [deleteMenuMsgId, setDeleteMenuMsgId] = useState('');
+  const [highlightedMsgId, setHighlightedMsgId] = useState('');
 
   // Voice Recording State
   const [recording, setRecording] = useState(false);
@@ -159,6 +167,8 @@ export default function CommunityChatModal({
   const audioChunksRef = useRef([]);
   const recordTimerRef = useRef(null);
   const fileInputRef = useRef(null);
+  const msgRefs = useRef({});
+  const textInputRef = useRef(null);
 
   // Embedded Jitsi Meet Call inside Chat
   const [jitsiOpen, setJitsiOpen] = useState(false);
@@ -204,6 +214,9 @@ export default function CommunityChatModal({
   }, [channelType, currentUser?.uid, selectedPeer?.uid]);
 
   useEffect(() => {
+    setReplyToMsg(null);
+    setReactPickerMsgId('');
+    setDeleteMenuMsgId('');
     if (!open) return;
     if (channelType === 'group') {
       return subscribeGroupChatMessages(setMessages);
@@ -250,6 +263,15 @@ export default function CommunityChatModal({
         );
       });
   }, [usersList, currentUser?.uid, userSearch]);
+
+  const visibleMessages = useMemo(() => {
+    const uid = currentUser?.uid;
+    return (messages || []).filter((m) => {
+      if (!m) return false;
+      if (uid && Array.isArray(m.deletedFor) && m.deletedFor.includes(uid)) return false;
+      return true;
+    });
+  }, [messages, currentUser?.uid]);
 
   if (!open) return null;
 
@@ -345,8 +367,10 @@ export default function CommunityChatModal({
     setActionError('');
     const savedText = clean;
     const savedAtt = pendingAttachment;
+    const savedReply = replyToMsg;
     setTextInput('');
     setPendingAttachment(null);
+    setReplyToMsg(null);
     setShowEmoji(false);
 
     try {
@@ -354,6 +378,7 @@ export default function CommunityChatModal({
         sender: currentUser,
         type: 'text',
         text: savedText,
+        replyTo: savedReply,
         ...(savedAtt || {}),
       };
       if (channelType === 'group') {
@@ -367,18 +392,73 @@ export default function CommunityChatModal({
     } catch (err) {
       setTextInput(savedText);
       if (savedAtt) setPendingAttachment(savedAtt);
+      if (savedReply) setReplyToMsg(savedReply);
       setActionError(getAccessDeniedLabel(err?.message));
     } finally {
       setSending(false);
     }
   };
 
-  const handleDeleteMessage = async (msg) => {
-    if (!canModerateChatMessage(currentUser, msg)) return;
-    if (channelType === 'group') {
-      await deleteGroupChatMessage(msg.id);
-    } else {
-      await deleteDirectChatMessage(msg.id);
+  const handleSelectReply = (msg) => {
+    if (!msg || msg.deleted) return;
+    if (!currentUser) {
+      onOpenAuth?.();
+      return;
+    }
+    const snippet =
+      msg.text?.trim() ||
+      (msg.fileName ? `📎 ${msg.fileName}` : msg.type === 'audio' ? (isEn ? '🎤 Voice message' : '🎤 رسالة صوتية') : '');
+    setReplyToMsg({
+      id: msg.id,
+      senderName: msg.senderName || 'User',
+      type: msg.type === 'audio' ? 'audio' : 'text',
+      text: snippet.slice(0, 180),
+    });
+    setReactPickerMsgId('');
+    setDeleteMenuMsgId('');
+    setTimeout(() => textInputRef.current?.focus(), 40);
+  };
+
+  const scrollToMessage = (msgId) => {
+    if (!msgId) return;
+    const el = msgRefs.current[msgId];
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setHighlightedMsgId(msgId);
+      setTimeout(() => setHighlightedMsgId((prev) => (prev === msgId ? '' : prev)), 1600);
+    }
+  };
+
+  const handleToggleReaction = async (msg, emoji) => {
+    if (!currentUser?.uid) {
+      onOpenAuth?.();
+      return;
+    }
+    setReactPickerMsgId('');
+    try {
+      await toggleChatMessageReaction({
+        channelType,
+        messageId: msg.id,
+        emoji,
+        uid: currentUser.uid,
+      });
+    } catch {
+      setActionError(isEn ? 'Could not update reaction' : 'تعذر تحديث التفاعل');
+    }
+  };
+
+  const handleDeleteMessageMode = async (msg, mode) => {
+    if (!msg?.id || !currentUser?.uid) return;
+    setDeleteMenuMsgId('');
+    try {
+      if (mode === 'everyone' && !canModerateChatMessage(currentUser, msg)) return;
+      if (channelType === 'group') {
+        await deleteGroupChatMessage(msg.id, currentUser.uid, mode, currentUser);
+      } else {
+        await deleteDirectChatMessage(msg.id, currentUser.uid, mode, currentUser);
+      }
+    } catch {
+      setActionError(isEn ? 'Could not delete message' : 'تعذر حذف الرسالة');
     }
   };
 
@@ -411,6 +491,8 @@ export default function CommunityChatModal({
         reader.onloadend = async () => {
           const dataUrl = String(reader.result || '');
           if (!dataUrl) return;
+          const savedReply = replyToMsg;
+          setReplyToMsg(null);
           try {
             if (channelType === 'group') {
               await sendGroupChatMessage({
@@ -418,6 +500,7 @@ export default function CommunityChatModal({
                 type: 'audio',
                 audioDataUrl: dataUrl,
                 audioDuration: recordSeconds,
+                replyTo: savedReply,
               });
             } else if (selectedPeer?.uid) {
               await sendDirectChatMessage({
@@ -426,6 +509,7 @@ export default function CommunityChatModal({
                 type: 'audio',
                 audioDataUrl: dataUrl,
                 audioDuration: recordSeconds,
+                replyTo: savedReply,
               });
             }
           } catch (err) {
@@ -827,22 +911,37 @@ export default function CommunityChatModal({
 
             {/* Messages Feed */}
             <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 space-y-3">
-              {messages.length === 0 ? (
+              {visibleMessages.length === 0 ? (
                 <div className="text-center py-12 text-xs text-slate-500">
                   {isEn ? 'No messages yet. Say hello!' : 'لا توجد رسائل بعد. ابدأ المحادثة الآن!'}
                 </div>
               ) : (
-                messages.map((m) => {
+                visibleMessages.map((m) => {
                   const isMine = currentUser?.uid === m.senderId;
-                  const canDelete = canModerateChatMessage(currentUser, m);
+                  const canDeleteEveryone = canModerateChatMessage(currentUser, m);
+                  const canDeleteForMe = Boolean(currentUser?.uid);
                   const livePeer = usersByUid[m.senderId];
                   const isVerifiedSender = Boolean(
                     m.senderVerified || m.senderRole === 'admin' || livePeer?.isVerified || livePeer?.isAdmin
                   );
+                  const reactionEntries =
+                    !m.deleted && m.reactions && typeof m.reactions === 'object'
+                      ? Object.entries(m.reactions).filter(([, list]) => Array.isArray(list) && list.length > 0)
+                      : [];
+                  const isReactOpen = reactPickerMsgId === m.id;
+                  const isDeleteMenuOpen = deleteMenuMsgId === m.id;
+                  const isHighlighted = highlightedMsgId === m.id;
+
                   return (
                     <div
                       key={m.id}
-                      className={`flex items-start gap-2.5 ${isMine ? 'flex-row-reverse' : ''}`}
+                      ref={(el) => {
+                        if (el) msgRefs.current[m.id] = el;
+                      }}
+                      data-testid={`chat-msg-${m.id}`}
+                      className={`group flex items-start gap-2.5 rounded-2xl transition-colors ${
+                        isMine ? 'flex-row-reverse' : ''
+                      } ${isHighlighted ? 'ring-2 ring-amber-400/70 bg-amber-500/10 p-1' : ''}`}
                     >
                       <div className="w-8 h-8 rounded-full overflow-hidden bg-slate-800 border border-slate-700 flex items-center justify-center shrink-0">
                         {m.senderPhoto ? (
@@ -852,96 +951,223 @@ export default function CommunityChatModal({
                         )}
                       </div>
 
-                      <div
-                        className={`max-w-[82%] sm:max-w-[75%] rounded-2xl px-3.5 py-2 text-xs space-y-1.5 ${
-                          m.deleted
-                            ? 'bg-slate-800/40 text-slate-500 italic border border-slate-700/50'
-                            : isMine
-                              ? 'bg-sky-600 text-white'
-                              : 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-3 text-[10px] opacity-85">
-                          <span className="font-bold flex items-center gap-1">
-                            <span>{m.senderName}</span>
-                            {isVerifiedSender && (
-                              <BadgeCheck
-                                className={`w-3.5 h-3.5 ${isMine ? 'text-white' : 'text-sky-500'}`}
-                                title={isEn ? 'Verified Account' : 'حساب موثّق'}
-                              />
-                            )}
-                            {m.senderRole === 'admin' && <Shield className="w-2.5 h-2.5 text-amber-300" />}
-                          </span>
-                          <div className="flex items-center gap-1.5">
-                            <span>
-                              {m.createdAt
-                                ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                                : ''}
+                      <div className="max-w-[82%] sm:max-w-[75%] flex flex-col gap-1">
+                        <div
+                          className={`rounded-2xl px-3.5 py-2 text-xs space-y-1.5 relative ${
+                            m.deleted
+                              ? 'bg-slate-800/40 text-slate-500 italic border border-slate-700/50'
+                              : isMine
+                                ? 'bg-sky-600 text-white'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-3 text-[10px] opacity-90">
+                            <span className="font-bold flex items-center gap-1">
+                              <span>{m.senderName}</span>
+                              {isVerifiedSender && (
+                                <BadgeCheck
+                                  className={`w-3.5 h-3.5 ${isMine ? 'text-white' : 'text-sky-500'}`}
+                                  title={isEn ? 'Verified Account' : 'حساب موثّق'}
+                                />
+                              )}
+                              {m.senderRole === 'admin' && <Shield className="w-2.5 h-2.5 text-amber-300" />}
                             </span>
-                            {canDelete && (
+                            <div className="flex items-center gap-1.5">
+                              <span>
+                                {m.createdAt
+                                  ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                                  : ''}
+                              </span>
+
+                              {!m.deleted && (
+                                <>
+                                  <button
+                                    type="button"
+                                    data-testid={`chat-reply-btn-${m.id}`}
+                                    onClick={() => handleSelectReply(m)}
+                                    title={isEn ? 'Reply' : 'رد على الرسالة'}
+                                    className="p-0.5 rounded hover:bg-black/15 transition-colors"
+                                  >
+                                    <Reply className="w-3 h-3" />
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    data-testid={`chat-react-btn-${m.id}`}
+                                    onClick={() => {
+                                      setDeleteMenuMsgId('');
+                                      setReactPickerMsgId((prev) => (prev === m.id ? '' : m.id));
+                                    }}
+                                    title={isEn ? 'React' : 'تفاعل'}
+                                    className="p-0.5 rounded hover:bg-black/15 transition-colors"
+                                  >
+                                    <Smile className="w-3 h-3" />
+                                  </button>
+                                </>
+                              )}
+
+                              {canDeleteForMe && (
+                                <button
+                                  type="button"
+                                  data-testid={`chat-delete-menu-btn-${m.id}`}
+                                  onClick={() => {
+                                    setReactPickerMsgId('');
+                                    setDeleteMenuMsgId((prev) => (prev === m.id ? '' : m.id));
+                                  }}
+                                  title={isEn ? 'Delete options' : 'خيارات الحذف'}
+                                  className="p-0.5 rounded hover:text-rose-300 transition-colors"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Quick Emoji Reaction Bar */}
+                          {isReactOpen && !m.deleted && (
+                            <div
+                              data-testid={`chat-react-bar-${m.id}`}
+                              className="flex items-center gap-1 px-2 py-1 rounded-full bg-slate-900/95 border border-slate-700 shadow-lg w-fit"
+                            >
+                              {QUICK_REACTIONS.map((em) => (
+                                <button
+                                  key={em}
+                                  type="button"
+                                  onClick={() => handleToggleReaction(m, em)}
+                                  className="w-6 h-6 rounded-full hover:bg-slate-700 text-sm flex items-center justify-center transition-transform hover:scale-110"
+                                >
+                                  {em}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
+                          {/* Delete Choice Popover (Delete for Me / Delete for Everyone) */}
+                          {isDeleteMenuOpen && (
+                            <div
+                              data-testid={`chat-delete-options-${m.id}`}
+                              className="p-2 rounded-xl bg-slate-900/95 text-slate-100 border border-slate-700 shadow-xl flex flex-wrap items-center gap-1.5 text-[11px]"
+                            >
                               <button
                                 type="button"
-                                onClick={() => handleDeleteMessage(m)}
-                                title={isEn ? 'Delete message' : 'حذف الرسالة'}
-                                className="hover:text-rose-300 transition-colors"
+                                data-testid={`chat-delete-me-${m.id}`}
+                                onClick={() => handleDeleteMessageMode(m, 'me')}
+                                className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold"
                               >
-                                <Trash2 className="w-3 h-3" />
+                                {isEn ? 'Delete for me' : 'حذف لديّ'}
                               </button>
-                            )}
-                          </div>
-                        </div>
+                              {canDeleteEveryone && (
+                                <button
+                                  type="button"
+                                  data-testid={`chat-delete-everyone-${m.id}`}
+                                  onClick={() => handleDeleteMessageMode(m, 'everyone')}
+                                  className="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold"
+                                >
+                                  {isEn ? 'Delete for everyone' : 'حذف عند الجميع'}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setDeleteMenuMsgId('')}
+                                className="px-2 py-1 rounded-lg text-slate-400 hover:text-white"
+                              >
+                                {isEn ? 'Cancel' : 'إلغاء'}
+                              </button>
+                            </div>
+                          )}
 
-                        {m.deleted ? (
-                          <div>{isEn ? 'Message deleted' : 'تم حذف هذه الرسالة'}</div>
-                        ) : m.type === 'audio' && m.audioDataUrl ? (
-                          <div className="pt-1">
-                            <audio controls src={m.audioDataUrl} className="h-8 max-w-[220px]" />
-                          </div>
-                        ) : (
-                          <>
-                            {m.fileDataUrl && m.attachmentKind === 'image' && (
-                              <div className="space-y-1">
-                                <img
-                                  src={m.fileDataUrl}
-                                  alt={m.fileName || 'Attachment'}
-                                  className="max-h-56 rounded-xl border border-white/15 object-contain bg-black/20"
-                                />
+                          {/* Quoted Reply Reference */}
+                          {!m.deleted && m.replyTo?.id && (
+                            <button
+                              type="button"
+                              onClick={() => scrollToMessage(m.replyTo.id)}
+                              className={`w-full text-start px-2.5 py-1.5 rounded-lg border-s-2 text-[11px] transition-colors ${
+                                isMine
+                                  ? 'bg-black/20 border-white/70 text-sky-50 hover:bg-black/30'
+                                  : 'bg-slate-200/70 dark:bg-slate-900/70 border-sky-500 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-900'
+                              }`}
+                            >
+                              <div className="font-bold text-[10px] opacity-90">{m.replyTo.senderName}</div>
+                              <div className="truncate opacity-80">{m.replyTo.text}</div>
+                            </button>
+                          )}
+
+                          {m.deleted ? (
+                            <div>{isEn ? 'Message deleted' : 'تم حذف هذه الرسالة'}</div>
+                          ) : m.type === 'audio' && m.audioDataUrl ? (
+                            <div className="pt-1">
+                              <audio controls src={m.audioDataUrl} className="h-8 max-w-[220px]" />
+                            </div>
+                          ) : (
+                            <>
+                              {m.fileDataUrl && m.attachmentKind === 'image' && (
+                                <div className="space-y-1">
+                                  <img
+                                    src={m.fileDataUrl}
+                                    alt={m.fileName || 'Attachment'}
+                                    className="max-h-56 rounded-xl border border-white/15 object-contain bg-black/20"
+                                  />
+                                  <a
+                                    href={m.fileDataUrl}
+                                    download={m.fileName || 'image.png'}
+                                    className="inline-flex items-center gap-1 text-[10px] underline opacity-90"
+                                  >
+                                    <Download className="w-3 h-3" />
+                                    <span>{m.fileName || (isEn ? 'Download image' : 'تنزيل الصورة')}</span>
+                                  </a>
+                                </div>
+                              )}
+
+                              {m.fileDataUrl && m.attachmentKind !== 'image' && (
                                 <a
                                   href={m.fileDataUrl}
-                                  download={m.fileName || 'image.png'}
-                                  className="inline-flex items-center gap-1 text-[10px] underline opacity-90"
+                                  download={m.fileName || 'file'}
+                                  className={`flex items-center justify-between gap-2 p-2 rounded-xl border ${
+                                    isMine
+                                      ? 'border-white/25 bg-black/15 text-white'
+                                      : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900'
+                                  }`}
                                 >
-                                  <Download className="w-3 h-3" />
-                                  <span>{m.fileName || (isEn ? 'Download image' : 'تنزيل الصورة')}</span>
-                                </a>
-                              </div>
-                            )}
-
-                            {m.fileDataUrl && m.attachmentKind !== 'image' && (
-                              <a
-                                href={m.fileDataUrl}
-                                download={m.fileName || 'file'}
-                                className={`flex items-center justify-between gap-2 p-2 rounded-xl border ${
-                                  isMine
-                                    ? 'border-white/25 bg-black/15 text-white'
-                                    : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900'
-                                }`}
-                              >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <FileCode2 className="w-4 h-4 shrink-0" />
-                                  <div className="min-w-0">
-                                    <div className="font-bold truncate">{m.fileName || 'file'}</div>
-                                    <div className="text-[10px] opacity-75">{formatFileSize(m.fileSize)}</div>
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <FileCode2 className="w-4 h-4 shrink-0" />
+                                    <div className="min-w-0">
+                                      <div className="font-bold truncate">{m.fileName || 'file'}</div>
+                                      <div className="text-[10px] opacity-75">{formatFileSize(m.fileSize)}</div>
+                                    </div>
                                   </div>
-                                </div>
-                                <Download className="w-4 h-4 shrink-0" />
-                              </a>
-                            )}
+                                  <Download className="w-4 h-4 shrink-0" />
+                                </a>
+                              )}
 
-                            {m.text && (
-                              <div className="whitespace-pre-wrap break-words leading-relaxed">{m.text}</div>
-                            )}
-                          </>
+                              {m.text && (
+                                <div className="whitespace-pre-wrap break-words leading-relaxed">{m.text}</div>
+                              )}
+                            </>
+                          )}
+                        </div>
+
+                        {/* Message Reactions Summary Pills */}
+                        {reactionEntries.length > 0 && (
+                          <div className={`flex flex-wrap items-center gap-1 ${isMine ? 'justify-end' : 'justify-start'}`}>
+                            {reactionEntries.map(([emoji, uids]) => {
+                              const reactedByMe = Boolean(currentUser?.uid && uids.includes(currentUser.uid));
+                              return (
+                                <button
+                                  key={emoji}
+                                  type="button"
+                                  onClick={() => handleToggleReaction(m, emoji)}
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border transition-colors ${
+                                    reactedByMe
+                                      ? 'bg-sky-500/20 border-sky-400 text-sky-300 font-bold'
+                                      : 'bg-slate-800/70 border-slate-700 text-slate-300 hover:bg-slate-700'
+                                  }`}
+                                >
+                                  <span>{emoji}</span>
+                                  <span className="font-mono text-[10px]">{uids.length}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
                         )}
                       </div>
                     </div>
@@ -954,6 +1180,31 @@ export default function CommunityChatModal({
             {/* Composer */}
             <div className="shrink-0 p-2.5 sm:p-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 relative space-y-2">
               {actionError && <div className="text-[11px] text-rose-500 font-semibold">{actionError}</div>}
+
+              {replyToMsg && (
+                <div
+                  data-testid="chat-reply-preview"
+                  className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border-s-4 border-sky-500 bg-sky-500/10 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1 text-[11px] font-bold text-sky-400">
+                      <Reply className="w-3 h-3" />
+                      <span>
+                        {isEn ? `Replying to ${replyToMsg.senderName}` : `الرد على ${replyToMsg.senderName}`}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-400 truncate">{replyToMsg.text}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setReplyToMsg(null)}
+                    className="p-1 rounded-lg hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 shrink-0"
+                    aria-label={isEn ? 'Cancel reply' : 'إلغاء الرد'}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
 
               {pendingAttachment && (
                 <div className="flex items-center justify-between gap-2 p-2 rounded-xl border border-sky-500/40 bg-sky-500/10 text-xs">
@@ -1060,6 +1311,7 @@ export default function CommunityChatModal({
                 )}
 
                 <input
+                  ref={textInputRef}
                   type="text"
                   data-testid="chat-message-input"
                   value={textInput}

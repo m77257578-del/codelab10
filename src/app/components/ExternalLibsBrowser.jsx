@@ -28,6 +28,9 @@ import {
 import {
   EXTERNAL_LIBRARIES_100,
   EXTERNAL_LIB_CATEGORIES,
+  GOOGLE_FONTS_CATALOG,
+  GOOGLE_FONT_GROUPS,
+  buildGoogleFontsBatchUrls,
   detectInstalledExternalLibs,
   extractCdnUrls,
   filterExternalLibraries,
@@ -76,7 +79,10 @@ export default function ExternalLibsBrowser({
 }) {
   const isEn = locale === 'en';
   const [category, setCategory] = useState('all');
-  const [selectedId, setSelectedId] = useState(EXTERNAL_LIBRARIES_100[0]?.id || 'gf-cairo');
+  const [selectedId, setSelectedId] = useState(EXTERNAL_LIBRARIES_100[0]?.id || 'google-fonts');
+  const [activeFontId, setActiveFontId] = useState(GOOGLE_FONTS_CATALOG[0]?.id || 'gf-cairo');
+  const [fontGroup, setFontGroup] = useState('all');
+  const [fontSearch, setFontSearch] = useState('');
   const [copiedKey, setCopiedKey] = useState('');
   const [iconQuery, setIconQuery] = useState('');
   const [fontSizePx, setFontSizePx] = useState(24);
@@ -112,6 +118,14 @@ export default function ExternalLibsBrowser({
 
   useEffect(() => () => stopHoldScroll(), []);
 
+  const joinedFilesText = useMemo(
+    () =>
+      Object.values(files || {})
+        .filter((v) => typeof v === 'string')
+        .join('\n'),
+    [files]
+  );
+
   const installedIds = useMemo(() => detectInstalledExternalLibs(files), [files]);
 
   const categoryCounts = useMemo(() => {
@@ -136,17 +150,73 @@ export default function ExternalLibsBrowser({
     );
   }, [filteredLibs, selectedId]);
 
+  const fontCatalog = useMemo(
+    () => (Array.isArray(selectedLib?.fontCatalog) ? selectedLib.fontCatalog : null),
+    [selectedLib]
+  );
+
+  const fontGroupCounts = useMemo(() => {
+    if (!fontCatalog) return {};
+    const counts = { all: fontCatalog.length };
+    for (const f of fontCatalog) {
+      counts[f.fontGroup] = (counts[f.fontGroup] || 0) + 1;
+    }
+    return counts;
+  }, [fontCatalog]);
+
+  const filteredFonts = useMemo(() => {
+    if (!fontCatalog) return [];
+    const q = (fontSearch || '').trim().toLowerCase();
+    return fontCatalog.filter((f) => {
+      if (fontGroup !== 'all' && f.fontGroup !== fontGroup) return false;
+      if (!q) return true;
+      return (
+        f.name.toLowerCase().includes(q) ||
+        f.descAr.toLowerCase().includes(q) ||
+        f.descEn.toLowerCase().includes(q) ||
+        f.fontGroup.toLowerCase().includes(q)
+      );
+    });
+  }, [fontCatalog, fontGroup, fontSearch]);
+
+  const activeFont = useMemo(() => {
+    if (!fontCatalog) return null;
+    return (
+      fontCatalog.find((f) => f.id === activeFontId) ||
+      filteredFonts[0] ||
+      fontCatalog[0]
+    );
+  }, [fontCatalog, activeFontId, filteredFonts]);
+
+  const effectiveLib = activeFont || selectedLib;
+
+  // If global modal search matches a specific Google Font inside unified Google Fonts library, auto-focus it
+  useEffect(() => {
+    if (!fontCatalog) return;
+    const q = String(query || '').trim().toLowerCase();
+    if (!q || q === 'google fonts' || q === 'جوجل فونت') return;
+    const match = fontCatalog.find((f) => f.name.toLowerCase().includes(q));
+    if (match) {
+      setActiveFontId(match.id);
+    }
+  }, [query, fontCatalog]);
+
   useEffect(() => {
     setIconQuery('');
     setCustomFontSample('');
   }, [selectedLib?.id]);
 
-  // Dynamically load preview CSS for selected Font / Icon library so samples render live
+  // Dynamically load preview CSS for selected Font / Icon library (including all 66 Google Fonts batches)
   useEffect(() => {
     if (selectedLib?.previewCssUrl) {
       ensurePreviewStylesheet(selectedLib.previewCssUrl);
     }
-  }, [selectedLib?.previewCssUrl]);
+    if (fontCatalog && fontCatalog.length > 0) {
+      for (const batchUrl of buildGoogleFontsBatchUrls(fontCatalog, 14)) {
+        ensurePreviewStylesheet(batchUrl);
+      }
+    }
+  }, [selectedLib?.previewCssUrl, fontCatalog]);
 
   // Also preload Font Awesome & Google Material Symbols & Bootstrap Icons when browsing Icons tab
   useEffect(() => {
@@ -159,7 +229,13 @@ export default function ExternalLibsBrowser({
     }
   }, [category, selectedLib?.category]);
 
-  const cdnUrls = useMemo(() => extractCdnUrls(selectedLib), [selectedLib]);
+  const cdnUrls = useMemo(() => extractCdnUrls(effectiveLib), [effectiveLib]);
+
+  const totalIconsCount = useMemo(() => {
+    if (Array.isArray(selectedLib?.iconSamples)) return selectedLib.iconSamples.length;
+    if (Array.isArray(selectedLib?.materialSamples)) return selectedLib.materialSamples.length;
+    return 0;
+  }, [selectedLib]);
 
   const filteredIcons = useMemo(() => {
     const q = iconQuery.trim().toLowerCase();
@@ -246,7 +322,13 @@ export default function ExternalLibsBrowser({
     }
   };
 
-  const isSelectedLinked = selectedLib ? installedIds.has(selectedLib.id) : false;
+  const isSelectedLinked = useMemo(() => {
+    if (!effectiveLib) return false;
+    if (activeFont && activeFont.detectRe) {
+      return activeFont.detectRe.test(joinedFilesText);
+    }
+    return selectedLib ? installedIds.has(selectedLib.id) : false;
+  }, [effectiveLib, activeFont, joinedFilesText, selectedLib, installedIds]);
 
   return (
     <div
@@ -353,6 +435,7 @@ export default function ExternalLibsBrowser({
                     </p>
                     <div className="text-[10px] text-[#858585] font-mono tabular-nums mt-1 truncate">
                       {item.version} · {item.placement === 'body' ? '<body>' : '<head>'}
+                      {Array.isArray(item.fontCatalog) ? ` · ${item.fontCatalog.length}+ fonts` : ''}
                       {item.iconSamples ? ` · ${item.iconSamples.length}+ icons` : ''}
                       {item.materialSamples ? ` · ${item.materialSamples.length}+ icons` : ''}
                     </div>
@@ -447,6 +530,11 @@ export default function ExternalLibsBrowser({
                       <h3 className="text-lg sm:text-xl font-bold text-[#1e1e1e] dark:text-white">
                         {selectedLib.name}
                       </h3>
+                      {activeFont && (
+                        <span className="px-2 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 text-[11px] font-bold">
+                          {activeFont.name}
+                        </span>
+                      )}
                       {isSelectedLinked && (
                         <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[10px] font-bold">
                           {isEn ? 'Linked in Project ✓' : 'مربوطة في المشروع ✓'}
@@ -456,11 +544,17 @@ export default function ExternalLibsBrowser({
                     <div className="text-xs font-mono text-[#616161] dark:text-[#9d9d9d]" dir="ltr">
                       {selectedLib.version} · Place in{' '}
                       <span className="text-[#007acc] dark:text-sky-400 font-semibold">
-                        {selectedLib.placement === 'body' ? '<body> (bottom)' : '<head>'}
+                        {effectiveLib.placement === 'body' ? '<body> (bottom)' : '<head>'}
                       </span>
                     </div>
                     <p className="text-xs text-[#444444] dark:text-[#cccccc] leading-relaxed pt-0.5">
-                      {isEn ? selectedLib.descEn : selectedLib.descAr}
+                      {activeFont
+                        ? isEn
+                          ? `${activeFont.name}: ${activeFont.descEn}`
+                          : `${activeFont.name}: ${activeFont.descAr}`
+                        : isEn
+                          ? selectedLib.descEn
+                          : selectedLib.descAr}
                     </p>
                   </div>
                 </div>
@@ -471,26 +565,26 @@ export default function ExternalLibsBrowser({
                 <button
                   type="button"
                   data-testid="extlib-inject-html-btn"
-                  onClick={() => handleLinkHtml(selectedLib)}
+                  onClick={() => handleLinkHtml(effectiveLib)}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#007acc] hover:bg-[#1f8ad2] text-white text-xs font-semibold whitespace-nowrap shadow-sm"
                 >
                   <Link2 className="w-3.5 h-3.5" />
                   <span>
                     {isSelectedLinked
                       ? isEn
-                        ? 'Linked in HTML ✓ (Re-check)'
-                        : 'مربوطة في HTML ✓'
+                        ? `${effectiveLib.name} Linked ✓`
+                        : `${effectiveLib.name} مربوط في HTML ✓`
                       : isEn
-                        ? `Link in HTML (${selectedLib.placement === 'body' ? '<body>' : '<head>'})`
-                        : `ربط في HTML تلقائياً (${selectedLib.placement === 'body' ? 'قبل </body>' : 'داخل <head>'})`}
+                        ? `Link ${activeFont ? activeFont.name : 'in HTML'} (${effectiveLib.placement === 'body' ? '<body>' : '<head>'})`
+                        : `ربط ${activeFont ? activeFont.name : ''} في HTML (${effectiveLib.placement === 'body' ? 'قبل </body>' : 'داخل <head>'})`}
                   </span>
                 </button>
 
-                {selectedLib.cssCode && (
+                {effectiveLib.cssCode && (
                   <button
                     type="button"
                     data-testid="extlib-inject-css-btn"
-                    onClick={() => handleLinkCss(selectedLib)}
+                    onClick={() => handleLinkCss(effectiveLib)}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold whitespace-nowrap shadow-sm"
                   >
                     <FileCode2 className="w-3.5 h-3.5" />
@@ -498,14 +592,14 @@ export default function ExternalLibsBrowser({
                   </button>
                 )}
 
-                {selectedLib.usageCode && (
+                {effectiveLib.usageCode && (
                   <button
                     type="button"
                     data-testid="extlib-insert-usage-btn"
                     onClick={() =>
                       handleInsertSnippet(
-                        selectedLib.usageCode,
-                        isEn ? `${selectedLib.name} example` : `مثال ${selectedLib.name}`
+                        effectiveLib.usageCode,
+                        isEn ? `${effectiveLib.name} example` : `مثال ${effectiveLib.name}`
                       )
                     }
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold whitespace-nowrap shadow-sm"
@@ -518,7 +612,7 @@ export default function ExternalLibsBrowser({
                 {isSelectedLinked && (
                   <button
                     type="button"
-                    onClick={() => handleRemoveLib(selectedLib)}
+                    onClick={() => handleRemoveLib(effectiveLib)}
                     className="inline-flex items-center gap-1 px-3 py-2 rounded-md border border-rose-500/35 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-xs font-semibold whitespace-nowrap"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -528,17 +622,25 @@ export default function ExternalLibsBrowser({
               </div>
             </div>
 
-            {/* 1. LIVE FONT PREVIEW (for Google Fonts) */}
-            {selectedLib.category === 'fonts' && selectedLib.fontCssFamily && (
-              <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+            {/* 1. UNIFIED GOOGLE FONTS STUDIO (All 66 Fonts inside 1 Google Fonts Library) */}
+            {fontCatalog && activeFont && (
+              <div
+                data-testid="google-fonts-studio"
+                className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-4 space-y-4"
+              >
+                {/* Top Controls: Group Tabs + Search + Font Size */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <span className="text-xs font-bold text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
                     <Type className="w-4 h-4" />
-                    <span>{isEn ? 'Live Font Preview' : 'معاينة حية للخط'}</span>
+                    <span>
+                      {isEn
+                        ? `Google Fonts Library (${filteredFonts.length} / ${fontCatalog.length} Fonts)`
+                        : `متصفح خطوط جوجل فونت الكامل (${filteredFonts.length} / ${fontCatalog.length} خط)`}
+                    </span>
                   </span>
                   <div className="flex items-center gap-2 text-[11px]">
                     <span className="text-[#616161] dark:text-[#9d9d9d]">
-                      {isEn ? 'Size:' : 'الحجم:'} {fontSizePx}px
+                      {isEn ? 'Preview Size:' : 'حجم المعاينة:'} {fontSizePx}px
                     </span>
                     <input
                       type="range"
@@ -551,41 +653,194 @@ export default function ExternalLibsBrowser({
                   </div>
                 </div>
 
+                {/* Font Category Filter Pills + Search */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1">
+                    {GOOGLE_FONT_GROUPS.map((grp) => {
+                      const isActive = fontGroup === grp.id;
+                      const cnt = fontGroupCounts[grp.id] || 0;
+                      return (
+                        <button
+                          key={grp.id}
+                          type="button"
+                          data-testid={`gf-group-${grp.id}`}
+                          onClick={() => setFontGroup(grp.id)}
+                          className={`px-2 py-1 rounded text-[11px] font-medium whitespace-nowrap transition-colors ${
+                            isActive
+                              ? 'bg-[#007acc] text-white font-semibold'
+                              : 'bg-white dark:bg-[#1e1e1e] border border-[#dcdcdc] dark:border-[#3c3c3c] text-[#444444] dark:text-[#cccccc] hover:border-[#007acc]'
+                          }`}
+                        >
+                          {isEn ? grp.labelEn : grp.labelAr} ({cnt})
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="relative w-full sm:w-52 shrink-0">
+                    <Search className="w-3.5 h-3.5 text-[#858585] absolute top-2 start-2.5 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={fontSearch}
+                      onChange={(e) => setFontSearch(e.target.value)}
+                      placeholder={isEn ? 'Search 66 fonts...' : 'ابحث في 66+ خط...'}
+                      className="w-full ps-8 pe-6 py-1 rounded-md border border-[#cecece] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[11px] outline-none focus:border-[#007acc]"
+                    />
+                    {fontSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setFontSearch('')}
+                        className="absolute top-1.5 end-2 text-[#858585]"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Custom Sample Text Input */}
                 <input
                   type="text"
                   value={customFontSample}
                   onChange={(e) => setCustomFontSample(e.target.value)}
                   placeholder={
                     isEn
-                      ? 'Type your own text to preview this font...'
-                      : 'اكتب أي نص عربي أو إنجليزي لتجربة شكل الخط مباشرة...'
+                      ? 'Type your own text to preview across all Google Fonts...'
+                      : 'اكتب أي نص عربي أو إنجليزي لتجربة شكل جميع الخطوط مباشرة...'
                   }
                   className="w-full px-3 py-1.5 rounded-md border border-[#cecece] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-xs outline-none focus:border-[#007acc]"
                 />
 
-                <div className="rounded-lg border border-[#e0e0e0] dark:border-[#333333] bg-white dark:bg-[#121212] p-4 space-y-2">
+                {/* Highlighted Live Preview Box for Active Font */}
+                <div className="rounded-lg border border-sky-500/40 bg-white dark:bg-[#121212] p-4 space-y-2 shadow-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#ececec] dark:border-[#2a2a2a]">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-[#1e1e1e] dark:text-white">
+                        {activeFont.name}
+                      </span>
+                      <code dir="ltr" className="text-[10px] font-mono text-sky-600 dark:text-sky-400">
+                        font-family: {activeFont.fontCssFamily};
+                      </code>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        copyText(
+                          `font-family: ${activeFont.fontCssFamily};`,
+                          `ff-${activeFont.id}`,
+                          isEn ? 'Copied font-family CSS' : 'تم نسخ قاعدة font-family'
+                        )
+                      }
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#dcdcdc] dark:border-[#3c3c3c] text-[10px]"
+                    >
+                      <Copy className="w-3 h-3" />
+                      <span>
+                        {copiedKey === `ff-${activeFont.id}`
+                          ? isEn
+                            ? 'Copied ✓'
+                            : 'نُسخ ✓'
+                          : isEn
+                            ? 'Copy font-family'
+                            : 'نسخ font-family'}
+                      </span>
+                    </button>
+                  </div>
                   <div
                     dir="rtl"
-                    style={{ fontFamily: selectedLib.fontCssFamily, fontSize: `${fontSizePx}px` }}
+                    style={{ fontFamily: activeFont.fontCssFamily, fontSize: `${fontSizePx}px` }}
                     className="text-[#1e1e1e] dark:text-white leading-snug break-words"
                   >
-                    {customFontSample || selectedLib.fontSampleAr}
+                    {customFontSample || activeFont.fontSampleAr}
                   </div>
                   <div
                     dir="ltr"
                     style={{
-                      fontFamily: selectedLib.fontCssFamily,
+                      fontFamily: activeFont.fontCssFamily,
                       fontSize: `${Math.max(14, fontSizePx - 4)}px`,
                     }}
                     className="text-[#444444] dark:text-[#cccccc] leading-snug break-words"
                   >
-                    {customFontSample || selectedLib.fontSampleEn}
+                    {customFontSample || activeFont.fontSampleEn}
                   </div>
+                </div>
+
+                {/* All 66 Google Fonts Interactive Picker Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[420px] overflow-y-auto sidebar-scroll pe-1">
+                  {filteredFonts.map((font) => {
+                    const isFontActive = activeFont.id === font.id;
+                    const isFontLinked = font.detectRe?.test(joinedFilesText);
+                    const previewLine =
+                      customFontSample ||
+                      (font.fontGroup === 'arabic' ? font.fontSampleAr : font.fontSampleEn);
+                    return (
+                      <div
+                        key={font.id}
+                        data-testid={`gf-card-${font.id}`}
+                        onClick={() => setActiveFontId(font.id)}
+                        className={`rounded-lg border p-3 cursor-pointer transition-all space-y-2 ${
+                          isFontActive
+                            ? 'border-[#007acc] bg-sky-500/10 ring-1 ring-[#007acc]/40'
+                            : 'border-[#e0e0e0] dark:border-[#333333] bg-white dark:bg-[#18181b] hover:border-[#007acc]/60'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0 flex items-center gap-1.5">
+                            <span className="text-xs font-bold text-[#1e1e1e] dark:text-white truncate">
+                              {font.name}
+                            </span>
+                            {isFontLinked && (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[9px] font-bold shrink-0">
+                                {isEn ? 'Linked ✓' : 'مربوط ✓'}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveFontId(font.id);
+                                handleLinkHtml(font);
+                              }}
+                              title={isEn ? `Link ${font.name} in HTML` : `ربط ${font.name} في HTML`}
+                              className="px-1.5 py-0.5 rounded bg-[#007acc] hover:bg-[#1f8ad2] text-white text-[10px] font-semibold"
+                            >
+                              HTML
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveFontId(font.id);
+                                handleLinkCss(font);
+                              }}
+                              title={isEn ? `Add ${font.name} to CSS` : `إضافة ${font.name} لملف CSS`}
+                              className="px-1.5 py-0.5 rounded bg-violet-600 hover:bg-violet-500 text-white text-[10px] font-semibold"
+                            >
+                              CSS
+                            </button>
+                          </div>
+                        </div>
+                        <div
+                          dir={font.fontGroup === 'arabic' ? 'rtl' : 'ltr'}
+                          style={{ fontFamily: font.fontCssFamily }}
+                          className="text-base text-[#1e1e1e] dark:text-white truncate leading-snug"
+                        >
+                          {previewLine}
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[10px] text-[#777777] dark:text-[#9d9d9d]">
+                          <span className="truncate">{isEn ? font.descEn : font.descAr}</span>
+                          <code dir="ltr" className="font-mono text-[9px] shrink-0 text-sky-600 dark:text-sky-400">
+                            {font.fontGroup}
+                          </code>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
 
-            {/* 2. INTERACTIVE ICONS CHEATSHEET (Font Awesome, Bootstrap Icons, Material Symbols, Remix, Boxicons, Tabler, Devicon, Flags) */}
+            {/* 2. INTERACTIVE ICONS CHEATSHEET (Font Awesome 294+, Bootstrap Icons, Material Symbols, Remix, Boxicons, Tabler, Devicon, Flags) */}
             {(Array.isArray(selectedLib.iconSamples) || Array.isArray(selectedLib.materialSamples)) && (
               <div className="rounded-xl border border-violet-500/30 bg-violet-500/5 p-4 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -594,8 +849,8 @@ export default function ExternalLibsBrowser({
                       <Shapes className="w-4 h-4" />
                       <span>
                         {isEn
-                          ? 'Interactive Icons — Click to Copy or "+" to Insert into File'
-                          : 'أيقونات جاهزة للنسخ والإدراج المباشر (اضغط للنسخ أو + للإدراج في ملفك)'}
+                          ? `Interactive Icons (${filteredIcons.length} / ${totalIconsCount}) — Click to Copy or "+" to Insert`
+                          : `أيقونات جاهزة (${filteredIcons.length} / ${totalIconsCount} أيقونة) — اضغط للنسخ أو + للإدراج`}
                       </span>
                     </h4>
                   </div>
@@ -620,7 +875,7 @@ export default function ExternalLibsBrowser({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 max-h-72 overflow-y-auto sidebar-scroll pe-1">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 max-h-[460px] overflow-y-auto sidebar-scroll pe-1">
                   {Array.isArray(selectedLib.iconSamples)
                     ? filteredIcons.map((ic) => {
                         const snippet = ic.htmlTag || `<i class="${ic.cls}"></i>`;
@@ -723,7 +978,7 @@ export default function ExternalLibsBrowser({
                 {isEn ? 'How to Link & Use in Your Files' : 'طريقة الربط والاستخدام في ملفات المشروع'}
               </div>
               <div className="text-xs text-[#333333] dark:text-[#dddddd] leading-relaxed whitespace-pre-line">
-                {isEn ? selectedLib.howEn : selectedLib.howAr}
+                {isEn ? effectiveLib.howEn : effectiveLib.howAr}
               </div>
             </div>
 
@@ -735,7 +990,7 @@ export default function ExternalLibsBrowser({
                 </div>
                 <div className="space-y-1.5">
                   {cdnUrls.map((url, idx) => {
-                    const key = `url-${selectedLib.id}-${idx}`;
+                    const key = `url-${effectiveLib.id}-${idx}`;
                     return (
                       <div
                         key={url}
@@ -777,18 +1032,18 @@ export default function ExternalLibsBrowser({
             )}
 
             {/* 5. HTML LINK / SCRIPT TAG */}
-            {selectedLib.htmlTag && (
+            {effectiveLib.htmlTag && (
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold text-[#1e1e1e] dark:text-white">
                     {isEn
-                      ? `HTML Tag (${selectedLib.placement === 'body' ? 'Place before </body>' : 'Place inside <head>'})`
-                      : `وسم الربط في HTML (${selectedLib.placement === 'body' ? 'يوضع قبل </body>' : 'يوضع داخل <head>'})`}
+                      ? `HTML Tag (${effectiveLib.placement === 'body' ? 'Place before </body>' : 'Place inside <head>'})`
+                      : `وسم الربط في HTML (${effectiveLib.placement === 'body' ? 'يوضع قبل </body>' : 'يوضع داخل <head>'})`}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => handleLinkHtml(selectedLib)}
+                      onClick={() => handleLinkHtml(effectiveLib)}
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#007acc] hover:bg-[#1f8ad2] text-white text-[11px] font-semibold"
                     >
                       <Link2 className="w-3 h-3" />
@@ -798,7 +1053,7 @@ export default function ExternalLibsBrowser({
                       type="button"
                       onClick={() =>
                         copyText(
-                          selectedLib.htmlTag,
+                          effectiveLib.htmlTag,
                           'html-tag',
                           isEn ? 'HTML tag copied' : 'تم نسخ وسم HTML'
                         )
@@ -822,13 +1077,13 @@ export default function ExternalLibsBrowser({
                   dir="ltr"
                   className="p-3 rounded-lg bg-[#0d1117] text-sky-300 font-mono text-xs overflow-x-auto whitespace-pre-wrap"
                 >
-                  {selectedLib.htmlTag}
+                  {effectiveLib.htmlTag}
                 </pre>
               </div>
             )}
 
             {/* 6. CSS @IMPORT & RULES */}
-            {selectedLib.cssCode && (
+            {effectiveLib.cssCode && (
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold text-[#1e1e1e] dark:text-white">
@@ -837,7 +1092,7 @@ export default function ExternalLibsBrowser({
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => handleLinkCss(selectedLib)}
+                      onClick={() => handleLinkCss(effectiveLib)}
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-violet-600 hover:bg-violet-500 text-white text-[11px] font-semibold"
                     >
                       <FileCode2 className="w-3 h-3" />
@@ -847,7 +1102,7 @@ export default function ExternalLibsBrowser({
                       type="button"
                       onClick={() =>
                         copyText(
-                          selectedLib.cssCode,
+                          effectiveLib.cssCode,
                           'css-code',
                           isEn ? 'CSS code copied' : 'تم نسخ كود CSS'
                         )
@@ -871,13 +1126,13 @@ export default function ExternalLibsBrowser({
                   dir="ltr"
                   className="p-3 rounded-lg bg-[#0d1117] text-violet-300 font-mono text-xs overflow-x-auto whitespace-pre-wrap"
                 >
-                  {selectedLib.cssCode}
+                  {effectiveLib.cssCode}
                 </pre>
               </div>
             )}
 
             {/* 7. ESM IMPORT (if available) */}
-            {selectedLib.esmImport && (
+            {effectiveLib.esmImport && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-[#1e1e1e] dark:text-white">
@@ -887,7 +1142,7 @@ export default function ExternalLibsBrowser({
                     type="button"
                     onClick={() =>
                       copyText(
-                        selectedLib.esmImport,
+                        effectiveLib.esmImport,
                         'esm-code',
                         isEn ? 'ESM import copied' : 'تم نسخ كود الاستيراد'
                       )
@@ -910,13 +1165,13 @@ export default function ExternalLibsBrowser({
                   dir="ltr"
                   className="p-3 rounded-lg bg-[#0d1117] text-amber-300 font-mono text-xs overflow-x-auto whitespace-pre-wrap"
                 >
-                  {selectedLib.esmImport}
+                  {effectiveLib.esmImport}
                 </pre>
               </div>
             )}
 
             {/* 8. READY USAGE CODE SNIPPET */}
-            {selectedLib.usageCode && (
+            {effectiveLib.usageCode && (
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold text-[#1e1e1e] dark:text-white">
@@ -927,8 +1182,8 @@ export default function ExternalLibsBrowser({
                       type="button"
                       onClick={() =>
                         handleInsertSnippet(
-                          selectedLib.usageCode,
-                          isEn ? `${selectedLib.name} snippet` : `كود ${selectedLib.name}`
+                          effectiveLib.usageCode,
+                          isEn ? `${effectiveLib.name} snippet` : `كود ${effectiveLib.name}`
                         )
                       }
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold"
@@ -940,7 +1195,7 @@ export default function ExternalLibsBrowser({
                       type="button"
                       onClick={() =>
                         copyText(
-                          selectedLib.usageCode,
+                          effectiveLib.usageCode,
                           'usage-code',
                           isEn ? 'Usage code copied' : 'تم نسخ كود الاستخدام'
                         )
@@ -964,7 +1219,7 @@ export default function ExternalLibsBrowser({
                   dir="ltr"
                   className="p-3 rounded-lg bg-[#0d1117] text-emerald-300 font-mono text-xs overflow-x-auto whitespace-pre-wrap"
                 >
-                  {selectedLib.usageCode}
+                  {effectiveLib.usageCode}
                 </pre>
               </div>
             )}
