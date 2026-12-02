@@ -1,12 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import CodeMinimap from './CodeMinimap';
 import VsCodeColorPicker from './VsCodeColorPicker';
 import { getMobileBarConfig } from '../lib/completions';
 import CodeMirror from '@uiw/react-codemirror';
-import { EditorState, RangeSetBuilder } from '@codemirror/state';
+import { Annotation, EditorState, RangeSetBuilder, StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, hoverTooltip, keymap } from '@codemirror/view';
 import {
   copyLineDown,
@@ -127,6 +127,123 @@ import { lookupContextualFlashcard } from '../lib/flashcardsEngine';
 import { EDITOR_THEMES, isAiExtensionInstalled } from '../lib/marketplaceCatalog';
 import { useI18n } from '../lib/LocaleContext';
 import { getLangMeta } from '../lib/workspaces';
+import { computeMinimalTextChange, remapOffsetAcrossChange } from '../lib/collabMerge';
+
+const remoteSyncAnnotation = Annotation.define();
+const setRemoteCursorsEffect = StateEffect.define();
+
+class RemoteCursorWidget extends WidgetType {
+  constructor(name, color, isTyping) {
+    super();
+    this.name = name || 'Collaborator';
+    this.color = color || '#10b981';
+    this.isTyping = Boolean(isTyping);
+  }
+  eq(other) {
+    return other.name === this.name && other.color === this.color && other.isTyping === this.isTyping;
+  }
+  toDOM() {
+    const wrap = document.createElement('span');
+    wrap.className = 'cm-remote-cursor-anchor';
+    wrap.setAttribute('aria-hidden', 'true');
+
+    const caret = document.createElement('span');
+    caret.className = 'cm-remote-cursor-caret';
+    caret.style.backgroundColor = this.color;
+
+    const label = document.createElement('span');
+    label.className = 'cm-remote-cursor-label';
+    label.style.backgroundColor = this.color;
+    label.textContent = this.name;
+
+    if (this.isTyping) {
+      const dot = document.createElement('span');
+      dot.className = 'cm-remote-cursor-typing';
+      label.appendChild(dot);
+    }
+
+    wrap.appendChild(caret);
+    wrap.appendChild(label);
+    return wrap;
+  }
+  ignoreEvent() {
+    return true;
+  }
+}
+
+function buildRemoteCursorDecorations(doc, cursors = []) {
+  if (!Array.isArray(cursors) || cursors.length === 0) return Decoration.none;
+  const maxPos = doc.length;
+  const decos = [];
+
+  for (const c of cursors) {
+    if (!c || !c.uid) continue;
+    const color = c.color || '#10b981';
+    const rawHead = typeof c.head === 'number' ? c.head : 0;
+    const rawAnchor = typeof c.anchor === 'number' ? c.anchor : rawHead;
+    let head = Math.max(0, Math.min(maxPos, rawHead));
+    let anchor = Math.max(0, Math.min(maxPos, rawAnchor));
+
+    // Fallback to line/col when offset isn't aligned yet
+    if (typeof c.line === 'number' && c.line >= 1 && c.line <= doc.lines && rawHead === 0 && (c.col || 1) > 1) {
+      const lineObj = doc.line(c.line);
+      head = Math.min(lineObj.to, lineObj.from + Math.max(0, (c.col || 1) - 1));
+      anchor = head;
+    }
+
+    const from = Math.min(anchor, head);
+    const to = Math.max(anchor, head);
+    if (to > from) {
+      decos.push({
+        from,
+        to,
+        deco: Decoration.mark({
+          attributes: {
+            style: `background-color: ${color}2e; border-bottom: 1.5px solid ${color};`,
+          },
+        }),
+      });
+    }
+
+    decos.push({
+      from: head,
+      to: head,
+      deco: Decoration.widget({
+        widget: new RemoteCursorWidget(c.displayName, color, c.isTyping),
+        side: 1,
+      }),
+    });
+  }
+
+  decos.sort((a, b) => a.from - b.from || a.to - b.to);
+  const builder = new RangeSetBuilder();
+  for (const item of decos) {
+    builder.add(item.from, item.to, item.deco);
+  }
+  return builder.finish();
+}
+
+const remoteCursorsField = StateField.define({
+  create() {
+    return { list: [], decorations: Decoration.none };
+  },
+  update(state, tr) {
+    let list = state.list;
+    let changed = tr.docChanged;
+    for (const eff of tr.effects) {
+      if (eff.is(setRemoteCursorsEffect)) {
+        list = Array.isArray(eff.value) ? eff.value : [];
+        changed = true;
+      }
+    }
+    if (!changed) return state;
+    return {
+      list,
+      decorations: buildRemoteCursorDecorations(tr.state.doc, list),
+    };
+  },
+  provide: (f) => EditorView.decorations.from(f, (v) => v.decorations),
+});
 
 function getLangExtension(lang, autoCloseTags = true) {
   switch (lang) {
@@ -1130,6 +1247,7 @@ export default function CodeEditorPane({
   onFocusChange,
   editorRefOut,
   onRunShortcut,
+  remoteCursors = [],
 }) {
   const { locale, t } = useI18n();
   const [showShortcuts, setShowShortcuts] = useState(false);
@@ -1333,13 +1451,16 @@ export default function CodeEditorPane({
       }),
       EditorView.updateListener.of((update) => {
         if (update.selectionSet || update.docChanged) {
-          const head = update.state.selection.main.head;
+          const mainSel = update.state.selection.main;
+          const head = mainSel.head;
           const line = update.state.doc.lineAt(head);
-          const selected = Math.abs(update.state.selection.main.to - update.state.selection.main.from);
+          const selected = Math.abs(mainSel.to - mainSel.from);
           setActiveLine(line.number);
           cursorCbRef.current?.({
             line: line.number,
             col: head - line.from + 1,
+            anchor: mainSel.anchor,
+            head: mainSel.head,
             selected,
             lines: update.state.doc.lines,
           });
@@ -1348,6 +1469,7 @@ export default function CodeEditorPane({
           scheduleViewportSync(update.view);
         }
       }),
+      remoteCursorsField,
       EditorView.theme({
         '&': { fontSize: `${fontSize}px`, height: '100%' },
         '.cm-scroller': { fontSize: `${fontSize}px` },
@@ -1614,6 +1736,46 @@ export default function CodeEditorPane({
     };
   }, [editorRefOut]);
 
+  // Apply external/remote document updates incrementally with minimal splice + selection remapping
+  // BEFORE @uiw/react-codemirror's full-replace effect fires, preventing cursor jumps during collaboration.
+  useLayoutEffect(() => {
+    const v = viewRef.current;
+    if (!v) return;
+    const nextStr = typeof value === 'string' ? value : '';
+    const currentStr = v.state.doc.toString();
+    if (currentStr === nextStr) return;
+
+    const diff = computeMinimalTextChange(currentStr, nextStr);
+    if (!diff) return;
+    const sel = v.state.selection.main;
+    const nextAnchor = Math.max(0, Math.min(nextStr.length, remapOffsetAcrossChange(sel.anchor, diff, 1)));
+    const nextHead = Math.max(0, Math.min(nextStr.length, remapOffsetAcrossChange(sel.head, diff, 1)));
+
+    v.dispatch({
+      changes: diff,
+      selection: { anchor: nextAnchor, head: nextHead },
+      annotations: remoteSyncAnnotation.of(true),
+    });
+  }, [value]);
+
+  useEffect(() => {
+    const v = viewRef.current;
+    if (!v) return;
+    v.dispatch({
+      effects: setRemoteCursorsEffect.of(Array.isArray(remoteCursors) ? remoteCursors : []),
+    });
+  }, [remoteCursors]);
+
+  const handleEditorChange = useCallback(
+    (nextVal, viewUpdate) => {
+      if (viewUpdate?.transactions?.some((tr) => tr.annotation(remoteSyncAnnotation))) {
+        return;
+      }
+      onChange?.(nextVal, viewUpdate);
+    },
+    [onChange]
+  );
+
   return (
     <div
       className="h-full w-full overflow-hidden bg-white dark:bg-[#1e1e1e] flex flex-col"
@@ -1675,7 +1837,7 @@ export default function CodeEditorPane({
                   : lightEditorTheme
             }
             extensions={extensions}
-            onChange={onChange}
+            onChange={handleEditorChange}
             onCreateEditor={(view) => {
               viewRef.current = view;
               scrollCleanupRef.current?.();
@@ -1684,6 +1846,9 @@ export default function CodeEditorPane({
               scrollCleanupRef.current = () => {
                 view.scrollDOM?.removeEventListener('scroll', onScroll);
               };
+              if (Array.isArray(remoteCursors) && remoteCursors.length > 0) {
+                view.dispatch({ effects: setRemoteCursorsEffect.of(remoteCursors) });
+              }
               scheduleViewportSync(view);
             }}
           basicSetup={{

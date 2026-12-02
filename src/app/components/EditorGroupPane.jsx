@@ -63,6 +63,8 @@ export default function EditorGroupPane({
   onOpenZip,
   onOpenFolder,
   onSelectFirstFile,
+  collabParticipants = [],
+  onJumpToCollaborator,
 }) {
   const { t, dir } = useI18n();
   const localEditorRef = useRef(null);
@@ -80,6 +82,21 @@ export default function EditorGroupPane({
   const activeCode = typeof activeEntry === 'string' ? activeEntry : '';
   const activeLang = detectLang(activeFile);
   const activeMeta = getLangMeta(activeLang);
+
+  const remoteCursorsForActiveFile = activeFile
+    ? collabParticipants
+        .filter((p) => p && p.activeFile === activeFile)
+        .map((p) => ({
+          uid: p.uid,
+          displayName: p.displayName,
+          color: p.color,
+          isTyping: p.isTyping,
+          line: p.cursor?.line,
+          col: p.cursor?.col,
+          anchor: p.cursor?.anchor ?? 0,
+          head: p.cursor?.head ?? 0,
+        }))
+    : [];
 
   const renderTabIcon = (path) => {
     const kind = detectMediaKind(path, files[path]);
@@ -131,6 +148,23 @@ export default function EditorGroupPane({
                   >
                     {renderTabIcon(path)}
                     <span>{name}</span>
+                    {collabParticipants.some((p) => p.activeFile === path) && (
+                      <span className="inline-flex items-center -space-x-1 ml-0.5">
+                        {collabParticipants
+                          .filter((p) => p.activeFile === path)
+                          .slice(0, 3)
+                          .map((p) => (
+                            <span
+                              key={p.uid}
+                              title={p.displayName}
+                              style={{ backgroundColor: p.color || '#10b981' }}
+                              className={`w-2 h-2 rounded-full ring-1 ring-white dark:ring-[#1e1e1e] ${
+                                p.isTyping ? 'animate-pulse' : ''
+                              }`}
+                            />
+                          ))}
+                      </span>
+                    )}
                   </button>
                   <button
                     type="button"
@@ -262,6 +296,26 @@ export default function EditorGroupPane({
               </span>
             );
           })}
+          {remoteCursorsForActiveFile.length > 0 && (
+            <div className="ml-auto flex items-center gap-1.5 pl-2 shrink-0">
+              {remoteCursorsForActiveFile.slice(0, 4).map((rc) => (
+                <button
+                  key={rc.uid}
+                  type="button"
+                  onClick={() => onJumpToCollaborator?.(rc)}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-sans font-semibold bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+                  title={`${rc.displayName} · Ln ${rc.line || 1}, Col ${rc.col || 1}`}
+                >
+                  <span
+                    style={{ backgroundColor: rc.color }}
+                    className={`w-2 h-2 rounded-full ${rc.isTyping ? 'animate-pulse' : ''}`}
+                  />
+                  <span className="max-w-[80px] truncate">{rc.displayName}</span>
+                  <span className="opacity-65 font-mono">L{rc.line || 1}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -293,6 +347,7 @@ export default function EditorGroupPane({
               onFocusChange={(focused) => onEditorFocusChange(group.id, focused)}
               editorRefOut={localEditorRef}
               onRunShortcut={onRunShortcut}
+              remoteCursors={remoteCursorsForActiveFile}
             />
           )
         ) : Object.keys(files).length > 0 ? (

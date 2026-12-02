@@ -29,6 +29,8 @@ import {
   writeBatch,
   increment,
   arrayUnion,
+  runTransaction,
+  deleteField,
 } from 'firebase/firestore';
 import firebaseConfig from '../../../firebase-applet-config.json';
 
@@ -106,4 +108,6 @@ export {
   writeBatch,
   increment,
   arrayUnion,
+  runTransaction,
+  deleteField,
 };

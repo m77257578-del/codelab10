@@ -23,7 +23,10 @@ import {
   serverTimestamp,
   increment,
   arrayUnion,
+  runTransaction,
+  deleteField,
 } from './firebase';
+import { getCollaboratorColor, mergeThreeWay } from './collabMerge';
 import {
   DEFAULT_CHAT_SETTINGS,
   DEFAULT_USER_PERMISSIONS,
@@ -1157,6 +1160,19 @@ export function subscribeDirectChatMessages(roomId, callback) {
 
 // ---------- Real-Time Collaborative Coding ----------
 
+function extractCollabLookupToken(rawInput = '') {
+  const raw = String(rawInput || '').trim();
+  if (!raw) return '';
+  try {
+    if (raw.includes('collab=')) {
+      const parsed = new URL(raw.startsWith('http') ? raw : `https://codelab.local/${raw.replace(/^\/+/, '')}`);
+      const q = parsed.searchParams.get('collab');
+      if (q) return q.trim();
+    }
+  } catch {}
+  return raw;
+}
+
 export async function createCollabSession({ owner, projectName = 'Live Collab Project', files = {}, activeFile = 'index.html' }) {
   if (!owner?.uid) throw new Error('Sign in required');
   if (owner.isBanned || !hasUserPermission(owner, 'canCollaborate')) {
@@ -1165,6 +1181,12 @@ export async function createCollabSession({ owner, projectName = 'Live Collab Pr
   const sessionId = sanitizeDocId(`collab_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
   const inviteCode = `CL-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
   const safeFiles = sanitizeProjectFilesForFirestore(files);
+  const resolvedActive = activeFile && safeFiles[activeFile] !== undefined ? activeFile : Object.keys(safeFiles)[0] || 'index.html';
+  const participantKey = sanitizeDocId(owner.uid);
+  const initialFileRevs = {};
+  for (const key of Object.keys(safeFiles)) {
+    initialFileRevs[key] = 1;
+  }
 
   const payload = {
     id: sessionId,
@@ -1173,16 +1195,21 @@ export async function createCollabSession({ owner, projectName = 'Live Collab Pr
     ownerName: String(owner.displayName || 'Host').slice(0, 100),
     inviteCode,
     files: safeFiles,
-    activeFile: activeFile || Object.keys(safeFiles)[0] || 'index.html',
+    fileRevs: initialFileRevs,
+    activeFile: resolvedActive,
     lastEditedBy: owner.uid,
     lastEditedByName: String(owner.displayName || 'Host').slice(0, 100),
+    lastEditedFile: resolvedActive,
     lastEditRev: 1,
     participants: {
-      [owner.uid]: {
+      [participantKey]: {
         uid: owner.uid,
         displayName: owner.displayName || 'Host',
         photoURL: owner.photoURL || '',
-        activeFile: activeFile || '',
+        color: getCollaboratorColor(owner.uid),
+        activeFile: resolvedActive,
+        cursor: { line: 1, col: 1, anchor: 0, head: 0 },
+        isTyping: false,
         lastActiveAt: Date.now(),
       },
     },
@@ -1204,7 +1231,7 @@ export async function joinCollabSessionByIdOrCode(idOrCode, user) {
   if (user.isBanned || !hasUserPermission(user, 'canCollaborate')) {
     throw new Error('NO_COLLAB_PERMISSION');
   }
-  const raw = String(idOrCode).trim();
+  const raw = extractCollabLookupToken(idOrCode);
   let sessionDoc = null;
 
   const directRef = doc(db, 'collaborations', sanitizeDocId(raw));
@@ -1224,30 +1251,135 @@ export async function joinCollabSessionByIdOrCode(idOrCode, user) {
     throw new Error('ROOM_NOT_FOUND');
   }
 
-  const nextParticipants = {
-    ...(sessionDoc.participants || {}),
-    [user.uid]: {
-      uid: user.uid,
-      displayName: user.displayName || 'Collaborator',
-      photoURL: user.photoURL || '',
-      activeFile: sessionDoc.activeFile || '',
-      lastActiveAt: Date.now(),
-    },
+  const participantKey = sanitizeDocId(user.uid);
+  const participantEntry = {
+    uid: user.uid,
+    displayName: user.displayName || 'Collaborator',
+    photoURL: user.photoURL || '',
+    color: getCollaboratorColor(user.uid),
+    activeFile: sessionDoc.activeFile || Object.keys(sessionDoc.files || {})[0] || '',
+    cursor: { line: 1, col: 1, anchor: 0, head: 0 },
+    isTyping: false,
+    lastActiveAt: Date.now(),
   };
 
   await updateDoc(doc(db, 'collaborations', sessionDoc.id), {
-    participants: nextParticipants,
+    [`participants.${participantKey}`]: participantEntry,
     updatedAt: new Date().toISOString(),
   });
 
-  return { ...sessionDoc, participants: nextParticipants };
+  return {
+    ...sessionDoc,
+    participants: {
+      ...(sessionDoc.participants || {}),
+      [participantKey]: participantEntry,
+    },
+  };
+}
+
+/**
+ * Atomically merges dirty local file edits into the shared Firestore session document
+ * using a 3-way diff3 merge against `baseFiles` so simultaneous edits by multiple users
+ * on the same file (or different files) are preserved instead of overwritten.
+ */
+export async function syncCollabFileTransaction(
+  sessionId,
+  { baseFiles = {}, dirtyFiles = {}, deletedPaths = [], activeFile = '', editorUid = '', editorName = '' }
+) {
+  if (!sessionId) return null;
+  const cleanId = sanitizeDocId(sessionId);
+  const sessionRef = doc(db, 'collaborations', cleanId);
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(sessionRef);
+      if (!snap.exists()) return null;
+      const serverData = snap.data() || {};
+      const serverFiles = { ...(serverData.files || {}) };
+      const serverFileRevs = { ...(serverData.fileRevs || {}) };
+      let mergedFromConflict = false;
+      let lastChangedFile = activeFile || serverData.activeFile || '';
+
+      for (const delPath of deletedPaths || []) {
+        if (delPath && serverFiles[delPath] !== undefined) {
+          delete serverFiles[delPath];
+          delete serverFileRevs[delPath];
+        }
+      }
+
+      for (const [path, localVal] of Object.entries(dirtyFiles || {})) {
+        if (!path) continue;
+        lastChangedFile = path;
+        const serverVal = serverFiles[path];
+        if (typeof localVal === 'string') {
+          if (typeof serverVal === 'string') {
+            const baseVal = typeof baseFiles[path] === 'string' ? baseFiles[path] : serverVal;
+            if (serverVal !== baseVal && serverVal !== localVal) {
+              mergedFromConflict = true;
+              serverFiles[path] = mergeThreeWay(baseVal, serverVal, localVal);
+            } else {
+              serverFiles[path] = localVal;
+            }
+          } else {
+            serverFiles[path] = localVal;
+          }
+          serverFileRevs[path] = Number(serverFileRevs[path] || 0) + 1;
+        } else if (localVal && typeof localVal === 'object') {
+          serverFiles[path] = localVal;
+          serverFileRevs[path] = Number(serverFileRevs[path] || 0) + 1;
+        }
+      }
+
+      const safeFiles = sanitizeProjectFilesForFirestore(serverFiles);
+      const nextRev = Math.max(Number(serverData.lastEditRev || 0) + 1, Date.now());
+      const resolvedActive =
+        activeFile && safeFiles[activeFile] !== undefined
+          ? activeFile
+          : Object.keys(safeFiles)[0] || serverData.activeFile || 'index.html';
+
+      const patch = {
+        files: safeFiles,
+        fileRevs: serverFileRevs,
+        lastEditedBy: String(editorUid || ''),
+        lastEditedByName: String(editorName || 'Developer').slice(0, 100),
+        lastEditedFile: String(lastChangedFile || resolvedActive).slice(0, 160),
+        lastEditRev: nextRev,
+        updatedAt: new Date().toISOString(),
+      };
+
+      if (editorUid) {
+        const participantKey = sanitizeDocId(editorUid);
+        const prevPart = serverData.participants?.[participantKey] || {};
+        patch[`participants.${participantKey}`] = {
+          ...prevPart,
+          uid: editorUid,
+          displayName: editorName || prevPart.displayName || 'Developer',
+          color: prevPart.color || getCollaboratorColor(editorUid),
+          activeFile: resolvedActive,
+          isTyping: false,
+          lastActiveAt: Date.now(),
+        };
+      }
+
+      tx.update(sessionRef, patch);
+      return {
+        files: safeFiles,
+        fileRevs: serverFileRevs,
+        rev: nextRev,
+        mergedFromConflict,
+      };
+    });
+  } catch (err) {
+    console.warn('Collab transaction sync warning:', err?.message);
+    return null;
+  }
 }
 
 export async function pushCollabWorkspaceUpdate(sessionId, { files, activeFile, editorUid, editorName, rev }) {
   if (!sessionId) return;
   const safeFiles = sanitizeProjectFilesForFirestore(files);
   try {
-    await updateDoc(doc(db, 'collaborations', sessionId), {
+    await updateDoc(doc(db, 'collaborations', sanitizeDocId(sessionId)), {
       files: safeFiles,
       activeFile: activeFile || Object.keys(safeFiles)[0] || 'index.html',
       lastEditedBy: editorUid || '',
@@ -1257,6 +1389,41 @@ export async function pushCollabWorkspaceUpdate(sessionId, { files, activeFile, 
     });
   } catch (err) {
     console.warn('Collab sync update warning:', err?.message);
+  }
+}
+
+/**
+ * Lightweight per-user presence & live cursor update using dot-notation path
+ * so multiple users updating cursors concurrently never overwrite each other.
+ */
+export async function updateCollabPresence(sessionId, user, { activeFile = '', cursor = null, isTyping = false } = {}) {
+  if (!sessionId || !user?.uid) return;
+  const cleanId = sanitizeDocId(sessionId);
+  const participantKey = sanitizeDocId(user.uid);
+  const safeCursor = cursor
+    ? {
+        line: Math.max(1, Number(cursor.line || 1)),
+        col: Math.max(1, Number(cursor.col || 1)),
+        anchor: Math.max(0, Number(cursor.anchor || 0)),
+        head: Math.max(0, Number(cursor.head || 0)),
+      }
+    : { line: 1, col: 1, anchor: 0, head: 0 };
+
+  try {
+    await updateDoc(doc(db, 'collaborations', cleanId), {
+      [`participants.${participantKey}`]: {
+        uid: user.uid,
+        displayName: String(user.displayName || 'Collaborator').slice(0, 100),
+        photoURL: String(user.photoURL || ''),
+        color: getCollaboratorColor(user.uid),
+        activeFile: String(activeFile || '').slice(0, 160),
+        cursor: safeCursor,
+        isTyping: Boolean(isTyping),
+        lastActiveAt: Date.now(),
+      },
+    });
+  } catch (err) {
+    console.warn('Collab presence warning:', err?.message);
   }
 }
 
@@ -1276,11 +1443,11 @@ export async function leaveCollabSession(sessionId, uid) {
   if (!sessionId || !uid) return;
   try {
     const ref = doc(db, 'collaborations', sanitizeDocId(sessionId));
-    const snap = await getDoc(ref);
-    if (!snap.exists()) return;
-    const parts = { ...(snap.data().participants || {}) };
-    delete parts[uid];
-    await updateDoc(ref, { participants: parts, updatedAt: new Date().toISOString() });
+    const participantKey = sanitizeDocId(uid);
+    await updateDoc(ref, {
+      [`participants.${participantKey}`]: deleteField(),
+      updatedAt: new Date().toISOString(),
+    });
   } catch {}
 }
 

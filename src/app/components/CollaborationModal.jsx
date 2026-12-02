@@ -2,8 +2,10 @@
 
 import React, { useState } from 'react';
 import {
+  ArrowUpRight,
   Check,
   Copy,
+  Eye,
   Link2,
   LogOut,
   PlusCircle,
@@ -17,6 +19,7 @@ import {
   createCollabSession,
   joinCollabSessionByIdOrCode,
 } from '../lib/firebaseService';
+import { getCollaboratorColor, isParticipantActive } from '../lib/collabMerge';
 
 export default function CollaborationModal({
   open,
@@ -28,6 +31,9 @@ export default function CollaborationModal({
   activeCollabSession,
   onJoinedCollabSession,
   onLeaveCollabSession,
+  onJumpToCollaborator,
+  collabFollowUid = '',
+  onToggleFollowCollaborator,
   onOpenAuth,
   onNotice,
   isEn = false,
@@ -35,7 +41,7 @@ export default function CollaborationModal({
   const [joinInput, setJoinInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState('');
   const [showJitsi, setShowJitsi] = useState(false);
 
   if (!open) return null;
@@ -98,8 +104,8 @@ export default function CollaborationModal({
       setJoinInput('');
       onNotice?.(
         isEn
-          ? 'Joined live collaboration session! Code syncs in real time.'
-          : 'انضممت لغرفة العمل الجماعي! التغييرات تظهر لديكما في نفس اللحظة.'
+          ? 'Joined live collaboration session! Code & cursors sync in real time.'
+          : 'انضممت لغرفة العمل الجماعي! الكود والمؤشرات تتزامن في نفس اللحظة.'
       );
     } catch (err) {
       const code = err?.message;
@@ -123,7 +129,10 @@ export default function CollaborationModal({
     }
   };
 
-  const participants = Object.values(activeCollabSession?.participants || {});
+  const now = Date.now();
+  const participants = Object.values(activeCollabSession?.participants || {})
+    .filter((p) => p && p.uid && (p.uid === currentUser?.uid || isParticipantActive(p, now, 180000)))
+    .sort((a, b) => (a.uid === currentUser?.uid ? -1 : b.uid === currentUser?.uid ? 1 : 0));
 
   return (
     <div
@@ -145,8 +154,8 @@ export default function CollaborationModal({
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                 {isEn
-                  ? 'Work together on the same project with instant live sync & Jitsi Meet call'
-                  : 'تعاون على نفس المشروع مع ظهور التعديلات عندكما في نفس اللحظة + مكالمة Jitsi Meet'}
+                  ? 'Simultaneous multi-user editing with 3-way merge, live cursors & Jitsi Meet'
+                  : 'تحرير متزامن لنفس الملف مع دمج تلقائي للتعديلات ومؤشرات حية ومكالمة Jitsi'}
               </p>
             </div>
           </div>
@@ -171,14 +180,24 @@ export default function CollaborationModal({
           {activeCollabSession ? (
             <div className="space-y-4">
               <div className="p-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-emerald-500 dark:text-emerald-400 font-bold text-sm">
                     <Radio className="w-4 h-4 animate-pulse" />
                     <span>{isEn ? 'Live Session Active' : 'جلسة العمل الجماعي نشطة الآن'}</span>
                   </div>
-                  <span className="px-2.5 py-1 rounded-lg bg-slate-900 text-emerald-300 font-mono text-xs font-bold">
-                    {activeCollabSession.inviteCode}
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(activeCollabSession.inviteCode || '');
+                      setCopied('code');
+                      setTimeout(() => setCopied(''), 1600);
+                    }}
+                    title={isEn ? 'Copy Room Code' : 'نسخ رمز الغرفة'}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 text-emerald-300 font-mono text-xs font-bold hover:bg-slate-800"
+                  >
+                    <span>{activeCollabSession.inviteCode}</span>
+                    {copied === 'code' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3 opacity-80" />}
+                  </button>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -186,50 +205,114 @@ export default function CollaborationModal({
                     readOnly
                     dir="ltr"
                     value={getCollabLink(activeCollabSession.id)}
-                    className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-mono text-slate-300"
+                    className="flex-1 min-w-[180px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-xs font-mono text-slate-700 dark:text-slate-300"
                   />
                   <button
                     type="button"
                     onClick={() => {
                       navigator.clipboard?.writeText(getCollabLink(activeCollabSession.id));
-                      setCopied(true);
-                      setTimeout(() => setCopied(false), 1600);
+                      setCopied('link');
+                      setTimeout(() => setCopied(''), 1600);
                     }}
                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold"
                   >
-                    {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copied === 'link' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{isEn ? 'Copy Invite Link' : 'نسخ رابط الدعوة'}</span>
                   </button>
                 </div>
               </div>
 
-              {/* Active Participants */}
+              {/* Active Participants with File, Cursor Position, Jump & Follow */}
               <div className="space-y-2">
                 <h3 className="text-xs font-bold text-slate-500 uppercase">
                   {isEn ? `Connected Collaborators (${participants.length})` : `المتواجدون في الجلسة (${participants.length})`}
                 </h3>
-                <div className="flex flex-wrap gap-2">
-                  {participants.map((p) => (
-                    <div
-                      key={p.uid}
-                      className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-700 bg-slate-900/60 text-xs"
-                    >
-                      <div className="w-6 h-6 rounded-full overflow-hidden bg-slate-800 flex items-center justify-center">
-                        {p.photoURL ? (
-                          <img src={p.photoURL} alt={p.displayName} className="w-full h-full object-cover" />
-                        ) : (
-                          <User className="w-3 h-3 text-slate-400" />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {participants.map((p) => {
+                    const isSelf = p.uid === currentUser?.uid;
+                    const color = p.color || getCollaboratorColor(p.uid);
+                    const isFollowing = collabFollowUid === p.uid;
+                    return (
+                      <div
+                        key={p.uid}
+                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 text-xs"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className="relative shrink-0">
+                            <div
+                              className="w-7 h-7 rounded-full overflow-hidden bg-slate-800 flex items-center justify-center ring-2"
+                              style={{ ['--tw-ring-color']: color }}
+                            >
+                              {p.photoURL ? (
+                                <img src={p.photoURL} alt={p.displayName} className="w-full h-full object-cover" />
+                              ) : (
+                                <User className="w-3.5 h-3.5 text-slate-400" />
+                              )}
+                            </div>
+                            <span
+                              style={{ backgroundColor: color }}
+                              className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-white dark:ring-slate-900 ${
+                                p.isTyping ? 'animate-pulse' : ''
+                              }`}
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-semibold truncate flex items-center gap-1.5">
+                              <span className="truncate">{p.displayName}</span>
+                              {isSelf && (
+                                <span className="text-[10px] px-1 py-0.2 rounded bg-sky-500/15 text-sky-500 font-bold">
+                                  {isEn ? 'You' : 'أنت'}
+                                </span>
+                              )}
+                              {p.isTyping && !isSelf && (
+                                <span className="text-[10px] text-emerald-500 font-medium">
+                                  {isEn ? 'typing...' : 'يكتب...'}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate" dir="ltr">
+                              {p.activeFile || 'index.html'} · Ln {p.cursor?.line || 1}, Col {p.cursor?.col || 1}
+                            </div>
+                          </div>
+                        </div>
+
+                        {!isSelf && (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onJumpToCollaborator?.(p);
+                                onClose();
+                              }}
+                              title={isEn ? 'Jump to collaborator cursor' : 'الانتقال لموقع الزميل'}
+                              className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
+                            >
+                              <ArrowUpRight className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onToggleFollowCollaborator?.(p.uid)}
+                              title={isEn ? 'Follow collaborator file' : 'متابعة ملف الزميل تلقائياً'}
+                              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-semibold border transition-colors ${
+                                isFollowing
+                                  ? 'bg-emerald-600 text-white border-emerald-500'
+                                  : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
+                              }`}
+                            >
+                              <Eye className="w-3 h-3" />
+                              <span>{isFollowing ? (isEn ? 'Following' : 'متابع') : isEn ? 'Follow' : 'متابعة'}</span>
+                            </button>
+                          </div>
                         )}
                       </div>
-                      <span className="font-semibold">{p.displayName}</span>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
 
               {/* Jitsi Call inside Collaboration */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => setShowJitsi((v) => !v)}
@@ -283,8 +366,8 @@ export default function CollaborationModal({
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   {isEn
-                    ? 'Share your current project live so a partner can edit with you at the same moment.'
-                    : 'أنشئ غرفة لمشروعك الحالي وشارك الرمز أو الرابط مع زميلك للعمل معاً في نفس اللحظة.'}
+                    ? 'Share your current project live so partners can edit the same file together simultaneously.'
+                    : 'أنشئ غرفة لمشروعك الحالي وشارك الرمز أو الرابط للعمل معاً على نفس الملف في نفس اللحظة.'}
                 </p>
                 <button
                   type="button"
@@ -312,15 +395,15 @@ export default function CollaborationModal({
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   {isEn
-                    ? 'Enter the room code (e.g. CL-AB12) or session ID.'
-                    : 'أدخل رمز الغرفة (مثال: CL-AB12) للانضمام لمشروع زميلك.'}
+                    ? 'Paste the room code (e.g. CL-AB12) or full invite URL.'
+                    : 'أدخل رمز الغرفة (مثال: CL-AB12) أو الصق رابط الدعوة كاملاً.'}
                 </p>
                 <input
                   type="text"
                   dir="ltr"
                   value={joinInput}
                   onChange={(e) => setJoinInput(e.target.value)}
-                  placeholder="CL-XXXX"
+                  placeholder="CL-XXXX or https://.../?collab=..."
                   className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono outline-none focus:border-emerald-500"
                 />
                 <button

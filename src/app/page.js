@@ -96,7 +96,6 @@ import {
   loadCachedCustomLanguages,
   loadStoredUserSession,
   logoutUserAccount,
-  pushCollabWorkspaceUpdate,
   saveStoredUserSession,
   subscribeCollabSession,
   subscribeCurrentUserDoc,
@@ -104,7 +103,14 @@ import {
   subscribeOwnerImportRequests,
   subscribeUserCertificates,
   subscribeUserNotifications,
+  syncCollabFileTransaction,
+  updateCollabPresence,
 } from './lib/firebaseService';
+import {
+  getCollaboratorColor,
+  isParticipantActive,
+  mergeThreeWay,
+} from './lib/collabMerge';
 import AddCustomLanguageModal from './components/AddCustomLanguageModal';
 import {
   NOTIF_CLEARED_LS_KEY,
@@ -320,6 +326,7 @@ export default function CodeLabIDE() {
   const [notice, setNotice] = useState(null);
 
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteInitialQuery, setPaletteInitialQuery] = useState('');
   const [quickOpenOpen, setQuickOpenOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [languagesOpen, setLanguagesOpen] = useState(false);
@@ -391,12 +398,21 @@ export default function CodeLabIDE() {
   const [browserNotifEnabled, setBrowserNotifEnabled] = useState(false);
   const [dismissedWarningId, setDismissedWarningId] = useState('');
   const [activeCollabSession, setActiveCollabSession] = useState(null);
+  const [collabFollowUid, setCollabFollowUid] = useState('');
   const [userCertificates, setUserCertificates] = useState([]);
   const [activeCertificate, setActiveCertificate] = useState(null);
   const [activeCloudProjectId, setActiveCloudProjectId] = useState('');
   const isRemoteCollabUpdateRef = useRef(false);
   const collabRevRef = useRef(0);
   const pendingCollabCodeRef = useRef('');
+  const lastSyncedCollabFilesRef = useRef({});
+  const dirtyCollabFilesRef = useRef(new Set());
+  const deletedCollabPathsRef = useRef(new Set());
+  const collabSyncInFlightRef = useRef(false);
+  const collabNeedsFlushRef = useRef(false);
+  const collabCursorRef = useRef({ line: 1, col: 1, anchor: 0, head: 0 });
+  const collabPresenceThrottleRef = useRef(0);
+  const collabTypingTimerRef = useRef(null);
 
   const githubChanges = useMemo(() => {
     if (!githubLink && !githubOpen) {
@@ -460,6 +476,10 @@ export default function CodeLabIDE() {
     [editorGroups, activeGroupId]
   );
   const activeFile = activeGroup.activeFile;
+  const localFilesRef = useRef(files);
+  localFilesRef.current = files;
+  const activeFileRef = useRef(activeFile);
+  activeFileRef.current = activeFile;
 
   const showNotice = useCallback((msg) => {
     setNotice(msg);
@@ -874,6 +894,9 @@ export default function CodeLabIDE() {
                 const session = await joinCollabSessionByIdOrCode(sharedCollabId, restoredUser);
                 if (session && active) {
                   collabRevRef.current = Number(session.lastEditRev || 1);
+                  lastSyncedCollabFilesRef.current = { ...(session.files || {}) };
+                  dirtyCollabFilesRef.current.clear();
+                  deletedCollabPathsRef.current.clear();
                   isRemoteCollabUpdateRef.current = true;
                   setActiveCollabSession(session);
                   if (session.files && Object.keys(session.files).length > 0) {
@@ -1044,52 +1067,257 @@ export default function CodeLabIDE() {
     return () => unsub?.();
   }, [currentUser?.uid, locale, showNotice]);
 
-  // Subscribe to real-time collaborative coding session updates
+  const otherCollabParticipants = useMemo(() => {
+    if (!activeCollabSession?.participants) return [];
+    const now = Date.now();
+    return Object.values(activeCollabSession.participants)
+      .filter((p) => p && p.uid && p.uid !== currentUser?.uid && isParticipantActive(p, now, 180000))
+      .map((p) => ({
+        ...p,
+        color: p.color || getCollaboratorColor(p.uid),
+      }));
+  }, [activeCollabSession?.participants, currentUser?.uid]);
+
+  const handleJumpToCollaborator = useCallback(
+    (participant) => {
+      if (!participant) return;
+      const targetFile = participant.activeFile;
+      if (targetFile && localFilesRef.current[targetFile] !== undefined) {
+        setEditorGroups((prev) => openFileInGroup(prev, activeGroupIdRef.current, targetFile));
+      }
+      const targetLine = Math.max(1, Number(participant.cursor?.line || 1));
+      setTimeout(() => {
+        editorApiRef.current?.jumpToLine?.(targetLine);
+      }, 75);
+    },
+    []
+  );
+
+  const handleToggleFollowCollaborator = useCallback((uid) => {
+    setCollabFollowUid((prev) => (prev === uid ? '' : uid));
+  }, []);
+
+  const flushCollabChanges = useCallback(async () => {
+    const sessionId = activeCollabSession?.id;
+    const uid = currentUser?.uid;
+    if (!sessionId || !uid) return;
+    if (collabSyncInFlightRef.current) {
+      collabNeedsFlushRef.current = true;
+      return;
+    }
+
+    const dirtyPaths = Array.from(dirtyCollabFilesRef.current);
+    const deletedPaths = Array.from(deletedCollabPathsRef.current);
+    if (dirtyPaths.length === 0 && deletedPaths.length === 0) return;
+
+    collabSyncInFlightRef.current = true;
+    const sentSnapshot = {};
+    const baseSnapshot = {};
+    for (const p of dirtyPaths) {
+      if (localFilesRef.current[p] !== undefined) {
+        sentSnapshot[p] = localFilesRef.current[p];
+        baseSnapshot[p] = lastSyncedCollabFilesRef.current[p];
+      }
+    }
+
+    try {
+      const res = await syncCollabFileTransaction(sessionId, {
+        baseFiles: baseSnapshot,
+        dirtyFiles: sentSnapshot,
+        deletedPaths,
+        activeFile: activeFileRef.current,
+        editorUid: uid,
+        editorName: currentUser?.displayName || 'Developer',
+      });
+
+      if (res && res.files) {
+        if (res.rev) collabRevRef.current = Math.max(collabRevRef.current, Number(res.rev));
+        lastSyncedCollabFilesRef.current = { ...res.files };
+
+        // Clear dirty flag only if local content hasn't moved past what we just committed
+        for (const [p, sentVal] of Object.entries(sentSnapshot)) {
+          if (localFilesRef.current[p] === sentVal) {
+            dirtyCollabFilesRef.current.delete(p);
+          }
+        }
+        for (const dp of deletedPaths) {
+          if (localFilesRef.current[dp] === undefined) {
+            deletedCollabPathsRef.current.delete(dp);
+          }
+        }
+
+        // If 3-way merge incorporated concurrent remote edits, update local buffer seamlessly
+        if (res.mergedFromConflict) {
+          let updatedAny = false;
+          const nextLocal = { ...localFilesRef.current };
+          for (const [p, mergedVal] of Object.entries(res.files)) {
+            if (!dirtyCollabFilesRef.current.has(p) && nextLocal[p] !== mergedVal) {
+              nextLocal[p] = mergedVal;
+              updatedAny = true;
+            }
+          }
+          if (updatedAny) {
+            isRemoteCollabUpdateRef.current = true;
+            setFiles(nextLocal);
+          }
+        }
+      }
+    } finally {
+      collabSyncInFlightRef.current = false;
+      if (collabNeedsFlushRef.current || dirtyCollabFilesRef.current.size > 0 || deletedCollabPathsRef.current.size > 0) {
+        collabNeedsFlushRef.current = false;
+        setTimeout(() => {
+          flushCollabChanges();
+        }, 60);
+      }
+    }
+  }, [activeCollabSession?.id, currentUser?.uid, currentUser?.displayName]);
+
+  // Subscribe to real-time collaborative coding session updates with per-file 3-way merge
   useEffect(() => {
     if (!activeCollabSession?.id) return;
     const unsub = subscribeCollabSession(activeCollabSession.id, (remote) => {
       if (!remote) return;
       setActiveCollabSession(remote);
-      const remoteRev = Number(remote.lastEditRev || 0);
-      if (remote.lastEditedBy && remote.lastEditedBy !== currentUser?.uid && remoteRev > collabRevRef.current) {
-        collabRevRef.current = remoteRev;
-        if (remote.files && typeof remote.files === 'object') {
-          isRemoteCollabUpdateRef.current = true;
-          setFiles(remote.files);
-          const keys = Object.keys(remote.files);
-          const targetActive =
-            remote.activeFile && remote.files[remote.activeFile] !== undefined
-              ? remote.activeFile
-              : keys[0];
-          if (targetActive) {
-            setEditorGroups((prev) => openFileInGroup(prev, activeGroupIdRef.current, targetActive));
+
+      const remoteFiles = remote.files && typeof remote.files === 'object' ? remote.files : null;
+      if (remoteFiles) {
+        const prevBaseline = lastSyncedCollabFilesRef.current || {};
+        const currLocal = localFilesRef.current || {};
+        const nextFiles = { ...currLocal };
+        let changed = false;
+        const removedPaths = [];
+
+        // Apply remote additions and updates (3-way merging any file currently being edited locally)
+        for (const [path, remoteVal] of Object.entries(remoteFiles)) {
+          const baseVal = prevBaseline[path];
+          const localVal = currLocal[path];
+
+          if (remoteVal !== baseVal) {
+            if (!dirtyCollabFilesRef.current.has(path) || localVal === undefined) {
+              if (localVal !== remoteVal) {
+                nextFiles[path] = remoteVal;
+                changed = true;
+              }
+            } else if (typeof remoteVal === 'string' && typeof localVal === 'string') {
+              const baseStr = typeof baseVal === 'string' ? baseVal : '';
+              const merged = mergeThreeWay(baseStr, remoteVal, localVal);
+              if (merged !== localVal) {
+                nextFiles[path] = merged;
+                changed = true;
+              }
+            }
           }
+        }
+
+        // Handle files deleted remotely (that weren't recreated locally)
+        for (const oldPath of Object.keys(prevBaseline)) {
+          if (remoteFiles[oldPath] === undefined && !dirtyCollabFilesRef.current.has(oldPath)) {
+            if (nextFiles[oldPath] !== undefined) {
+              delete nextFiles[oldPath];
+              removedPaths.push(oldPath);
+              changed = true;
+            }
+          }
+        }
+
+        lastSyncedCollabFilesRef.current = { ...remoteFiles };
+
+        if (changed) {
+          isRemoteCollabUpdateRef.current = true;
+          setFiles(nextFiles);
+          if (removedPaths.length > 0) {
+            setEditorGroups((prev) => {
+              let g = prev;
+              let ag = activeGroupIdRef.current;
+              for (const rp of removedPaths) {
+                const res = removeFileFromGroups(g, rp, nextFiles, ag);
+                g = res.groups;
+                ag = res.activeGroupId;
+              }
+              return g;
+            });
+          }
+        }
+      }
+
+      const remoteRev = Number(remote.lastEditRev || 0);
+      if (remoteRev > collabRevRef.current) {
+        collabRevRef.current = remoteRev;
+      }
+
+      // Only follow another user's open file automatically when Follow mode is explicitly enabled
+      if (collabFollowUid && remote.participants) {
+        const followed = Object.values(remote.participants).find((p) => p?.uid === collabFollowUid);
+        if (followed?.activeFile && remoteFiles?.[followed.activeFile] !== undefined) {
+          setEditorGroups((prev) => openFileInGroup(prev, activeGroupIdRef.current, followed.activeFile));
         }
       }
     });
     return () => unsub?.();
-  }, [activeCollabSession?.id, currentUser?.uid]);
+  }, [activeCollabSession?.id, collabFollowUid]);
 
-  // Push local editor changes to Firestore during an active real-time collaboration session
+  // Detect local file edits/creations/deletions and push atomically via 3-way Firestore transaction
   useEffect(() => {
     if (!activeCollabSession?.id || !currentUser?.uid) return;
     if (isRemoteCollabUpdateRef.current) {
       isRemoteCollabUpdateRef.current = false;
       return;
     }
+
+    const baseline = lastSyncedCollabFilesRef.current || {};
+    let hasChanges = false;
+    for (const [path, val] of Object.entries(files || {})) {
+      if (val !== baseline[path]) {
+        dirtyCollabFilesRef.current.add(path);
+        deletedCollabPathsRef.current.delete(path);
+        hasChanges = true;
+      }
+    }
+    for (const oldPath of Object.keys(baseline)) {
+      if (files?.[oldPath] === undefined) {
+        deletedCollabPathsRef.current.add(oldPath);
+        dirtyCollabFilesRef.current.delete(oldPath);
+        hasChanges = true;
+      }
+    }
+
+    if (!hasChanges) return;
     const timer = setTimeout(() => {
-      const nextRev = Math.max(Date.now(), collabRevRef.current + 1);
-      collabRevRef.current = nextRev;
-      pushCollabWorkspaceUpdate(activeCollabSession.id, {
-        files,
-        activeFile,
-        editorUid: currentUser.uid,
-        editorName: currentUser.displayName || 'Developer',
-        rev: nextRev,
-      });
-    }, 220);
+      flushCollabChanges();
+    }, 150);
     return () => clearTimeout(timer);
-  }, [files, activeFile, activeCollabSession?.id, currentUser?.uid, currentUser?.displayName]);
+  }, [files, activeCollabSession?.id, currentUser?.uid, flushCollabChanges]);
+
+  // Broadcast active file switch & 20s presence heartbeat + tab-close leave cleanup
+  useEffect(() => {
+    const sessionId = activeCollabSession?.id;
+    if (!sessionId || !currentUser?.uid) return;
+
+    updateCollabPresence(sessionId, currentUser, {
+      activeFile: activeFile || '',
+      cursor: collabCursorRef.current,
+      isTyping: false,
+    });
+
+    const heartbeat = setInterval(() => {
+      updateCollabPresence(sessionId, currentUser, {
+        activeFile: activeFileRef.current || '',
+        cursor: collabCursorRef.current,
+        isTyping: false,
+      });
+    }, 20000);
+
+    const onUnload = () => {
+      leaveCollabSession(sessionId, currentUser.uid);
+    };
+    window.addEventListener('pagehide', onUnload);
+
+    return () => {
+      clearInterval(heartbeat);
+      window.removeEventListener('pagehide', onUnload);
+    };
+  }, [activeCollabSession?.id, activeFile, currentUser]);
 
   const handleLoadCloudProjectIntoEditor = useCallback(
     (proj) => {
@@ -1151,7 +1379,11 @@ export default function CodeLabIDE() {
     (session) => {
       if (!session) return;
       collabRevRef.current = Number(session.lastEditRev || 1);
+      lastSyncedCollabFilesRef.current = { ...(session.files || {}) };
+      dirtyCollabFilesRef.current.clear();
+      deletedCollabPathsRef.current.clear();
       isRemoteCollabUpdateRef.current = true;
+      setCollabFollowUid('');
       setActiveCollabSession(session);
       if (session.files && Object.keys(session.files).length > 0) {
         setFiles(session.files);
@@ -1180,6 +1412,10 @@ export default function CodeLabIDE() {
       await leaveCollabSession(activeCollabSession.id, currentUser.uid);
     }
     setActiveCollabSession(null);
+    setCollabFollowUid('');
+    lastSyncedCollabFilesRef.current = {};
+    dirtyCollabFilesRef.current.clear();
+    deletedCollabPathsRef.current.clear();
     collabRevRef.current = 0;
     showNotice(locale === 'en' ? 'Left collaboration session' : 'تمت مغادرة جلسة العمل الجماعي');
   }, [activeCollabSession?.id, currentUser?.uid, locale, showNotice]);
@@ -1909,7 +2145,12 @@ export default function CodeLabIDE() {
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        setPaletteInitialQuery('');
         setPaletteOpen((v) => !v);
+      } else if (mod && e.shiftKey && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        setPaletteInitialQuery('>');
+        setPaletteOpen(true);
       } else if (mod && e.key.toLowerCase() === 'b') {
         e.preventDefault();
         setFocusMode(false);
@@ -1929,7 +2170,7 @@ export default function CodeLabIDE() {
       } else if (mod && e.shiftKey && e.key.toLowerCase() === 'f') {
         e.preventDefault();
         setFocusMode((v) => !v);
-      } else if (mod && e.key.toLowerCase() === 'p') {
+      } else if (mod && !e.shiftKey && e.key.toLowerCase() === 'p') {
         e.preventDefault();
         setQuickOpenOpen((v) => !v);
       } else if (mod && e.key.toLowerCase() === 's') {
@@ -2880,11 +3121,35 @@ export default function CodeLabIDE() {
     }
   }, []);
 
-  const handleEditorGroupCursorChange = useCallback((groupId, nextCursor) => {
-    if (groupId === activeGroupIdRef.current) {
+  const handleEditorGroupCursorChange = useCallback(
+    (groupId, nextCursor) => {
+      if (groupId !== activeGroupIdRef.current) return;
       setCursor(nextCursor);
-    }
-  }, []);
+      collabCursorRef.current = nextCursor;
+      if (activeCollabSession?.id && currentUser?.uid) {
+        const now = Date.now();
+        if (now - collabPresenceThrottleRef.current >= 140) {
+          collabPresenceThrottleRef.current = now;
+          updateCollabPresence(activeCollabSession.id, currentUser, {
+            activeFile: activeFileRef.current || '',
+            cursor: nextCursor,
+            isTyping: true,
+          });
+          if (collabTypingTimerRef.current) clearTimeout(collabTypingTimerRef.current);
+          collabTypingTimerRef.current = setTimeout(() => {
+            if (activeCollabSession?.id && currentUser?.uid) {
+              updateCollabPresence(activeCollabSession.id, currentUser, {
+                activeFile: activeFileRef.current || '',
+                cursor: collabCursorRef.current,
+                isTyping: false,
+              });
+            }
+          }, 1500);
+        }
+      }
+    },
+    [activeCollabSession?.id, currentUser]
+  );
 
   const handleFileContentChange = useCallback(
     (path, val) => {
@@ -3312,38 +3577,63 @@ export default function CodeLabIDE() {
     return () => ch.close();
   }, [hydrated, previewId, syncPreviewSnapshot]);
 
-  const paletteCommands = useMemo(
-    () => [
-      { id: 'run', label: t('cmdRun'), shortcut: 'Ctrl+Enter', action: () => doRun(false) },
-      { id: 'focus', label: focusMode ? t('cmdFocusExit') : t('cmdFocusEnter'), shortcut: 'Ctrl+Shift+F', action: () => setFocusMode((v) => !v) },
-      { id: 'new-lang', label: t('cmdNewLang'), shortcut: '', action: () => setLanguagesOpen(true) },
-      { id: 'import-folder', label: t('cmdImportFolder'), shortcut: '', action: () => folderInputRef.current?.click() },
-      { id: 'import-zip', label: t('cmdImportZip'), shortcut: '', action: () => zipInputRef.current?.click() },
-      { id: 'github-push', label: t('cmdGithubPush'), shortcut: '', action: () => setGithubOpen(true) },
-      { id: 'vercel-deploy', label: t('cmdVercelDeploy'), shortcut: '', action: () => setVercelOpen(true) },
+  const paletteCommands = useMemo(() => {
+    const isEn = locale === 'en';
+    const cat = {
+      editor: isEn ? 'Editor' : 'المحرر',
+      view: isEn ? 'View' : 'العرض',
+      files: isEn ? 'Files' : 'الملفات',
+      run: isEn ? 'Run & Deploy' : 'التشغيل والنشر',
+      tools: isEn ? 'Tools' : 'الأدوات',
+    };
+    return [
+      { id: 'format', category: cat.editor, label: t('cmdFormat'), keywords: 'Format Code Format Document Prettier Beautify تنسيق الكود ترتيب', shortcut: 'Toolbar', action: handleFormat },
+      {
+        id: 'theme',
+        category: cat.view,
+        label: prefs.theme === 'dark' ? t('cmdLightTheme') : t('cmdDarkTheme'),
+        keywords: 'Toggle Theme Dark Light Mode Switch Theme تبديل الثيم الوضع الليلي النهاري',
+        shortcut: '',
+        action: () => setPrefs((p) => ({ ...p, theme: p.theme === 'dark' ? 'light' : 'dark' })),
+      },
+      { id: 'quick-open', category: cat.files, label: t('cmdQuickOpen'), keywords: 'Search Files Find File Open File Quick Open Go to File بحث الملفات فتح ملف', shortcut: 'Ctrl+P', action: () => setQuickOpenOpen(true) },
+      { id: 'find', category: cat.editor, label: t('cmdFind'), keywords: 'Find Replace Search in File بحث استبدال', shortcut: 'Ctrl+F', action: () => editorApiRef.current?.openFind() },
+      { id: 'run', category: cat.run, label: t('cmdRun'), keywords: 'Run Code Execute Preview تشغيل تنفيذ', shortcut: 'Ctrl+Enter', action: () => doRun(false) },
+      { id: 'focus', category: cat.view, label: focusMode ? t('cmdFocusExit') : t('cmdFocusEnter'), keywords: 'Focus Mode Zen Mode وضع التركيز', shortcut: 'Ctrl+Shift+F', action: () => setFocusMode((v) => !v) },
+      { id: 'new-lang', category: cat.files, label: t('cmdNewLang'), keywords: 'New Language File Create Language اختيار لغة برمجة جديدة', shortcut: '', action: () => setLanguagesOpen(true) },
+      { id: 'add-custom-lang', category: cat.tools, label: isEn ? 'Add Custom Language for Everyone' : 'إضافة لغة برمجة جديدة للجميع', keywords: 'Add Custom Language Create Language Dictionary Levels إضافة لغة مخصصة قاموس', shortcut: '', action: handleOpenAddCustomLang },
+      { id: 'import-folder', category: cat.files, label: t('cmdImportFolder'), keywords: 'Import Folder Upload Directory استيراد مجلد', shortcut: '', action: () => folderInputRef.current?.click() },
+      { id: 'import-zip', category: cat.files, label: t('cmdImportZip'), keywords: 'Import ZIP Archive Upload استيراد ملف مضغوط', shortcut: '', action: () => zipInputRef.current?.click() },
+      { id: 'github-push', category: cat.run, label: t('cmdGithubPush'), keywords: 'GitHub Push Pull Sync Repo جيت هب', shortcut: '', action: () => setGithubOpen(true) },
+      { id: 'vercel-deploy', category: cat.run, label: t('cmdVercelDeploy'), keywords: 'Vercel Deploy Publish Hosting فيرسل نشر', shortcut: '', action: () => setVercelOpen(true) },
       {
         id: 'embed-preview-url',
+        category: cat.view,
         label: t('cmdEmbedPreviewUrl'),
+        keywords: 'Embed URL Browser Preview فتح رابط معاينة',
         shortcut: '',
         action: () => {
           setPreviewPaneMode('embed');
           setPrefs((p) => (p.showPreview ? p : { ...p, showPreview: true }));
         },
       },
-      { id: 'get-source', label: t('cmdGetSource'), shortcut: '', action: () => openSourceExtractor(previewExternalUrl || '') },
-      { id: 'save-local-project', label: t('cmdSaveLocalProject'), shortcut: '', action: () => setTemplatesOpen(true) },
-      { id: 'export-project', label: t('cmdExportProject'), shortcut: '', action: () => setExportOpen(true) },
-      { id: 'format', label: t('cmdFormat'), shortcut: 'Toolbar', action: handleFormat },
-      { id: 'find', label: t('cmdFind'), shortcut: 'Ctrl+F', action: () => editorApiRef.current?.openFind() },
+      { id: 'get-source', category: cat.tools, label: t('cmdGetSource'), keywords: 'Extract Source Code Fetch HTML CSS استخراج الكود المصدري', shortcut: '', action: () => openSourceExtractor(previewExternalUrl || '') },
+      { id: 'save-local-project', category: cat.files, label: t('cmdSaveLocalProject'), keywords: 'Save Project Templates القوالب حفظ المشروع', shortcut: '', action: () => setTemplatesOpen(true) },
+      { id: 'export-project', category: cat.files, label: t('cmdExportProject'), keywords: 'Export Download ZIP JSON تنزيل المشروع', shortcut: '', action: () => setExportOpen(true) },
+      { id: 'json-backup', category: cat.files, label: isEn ? 'JSON Backup & Restore' : 'نسخ احتياطي واستعادة JSON', keywords: 'JSON Backup Export Import نسخ احتياطي', shortcut: '', action: () => setJsonBackupOpen(true) },
       {
         id: 'explorer',
+        category: cat.view,
         label: prefs.showExplorer ? t('cmdHideExplorer') : t('cmdShowExplorer'),
+        keywords: 'Toggle Explorer Sidebar Files Tree إظهار إخفاء الملفات',
         shortcut: 'Ctrl+B',
         action: toggleExplorer,
       },
       {
         id: 'terminal',
+        category: cat.view,
         label: t('cmdOpenTerminal'),
+        keywords: 'Open Terminal Console Shell الطرفية',
         shortcut: 'Ctrl+`',
         action: () => {
           setFocusMode(false);
@@ -3358,49 +3648,57 @@ export default function CodeLabIDE() {
       },
       {
         id: 'dock',
+        category: cat.view,
         label: prefs.showDock ? t('cmdHideDock') : t('cmdShowDock'),
+        keywords: 'Toggle Bottom Dock Console Problems اللوحة السفلية',
         shortcut: 'Ctrl+J',
         action: toggleDock,
       },
       {
         id: 'preview',
+        category: cat.view,
         label: prefs.showPreview ? t('cmdHidePreview') : t('cmdShowPreview'),
+        keywords: 'Toggle Live Preview Output المعاينة الحية',
         shortcut: '',
         action: togglePreview,
       },
       {
         id: 'mobilebar',
+        category: cat.editor,
         label: prefs.showMobileBar ? t('cmdHideMobileBar') : t('cmdShowMobileBar'),
+        keywords: 'Toggle Mobile Code Bar شريط اختصارات الموبايل',
         shortcut: '',
         action: () => setPrefs((p) => ({ ...p, showMobileBar: !p.showMobileBar })),
       },
       {
         id: 'wrap',
+        category: cat.editor,
         label: prefs.wordWrap ? t('cmdDisableWrap') : t('cmdEnableWrap'),
+        keywords: 'Toggle Word Wrap التفاف الأسطر',
         shortcut: '',
         action: () => setPrefs((p) => ({ ...p, wordWrap: !p.wordWrap })),
       },
       {
         id: 'minimap',
+        category: cat.editor,
         label: prefs.showMinimap !== false ? t('cmdHideMinimap') : t('cmdShowMinimap'),
+        keywords: 'Toggle Minimap الخريطة المصغرة',
         shortcut: '',
         action: () => setPrefs((p) => ({ ...p, showMinimap: p.showMinimap === false })),
       },
       {
-        id: 'theme',
-        label: prefs.theme === 'dark' ? t('cmdLightTheme') : t('cmdDarkTheme'),
-        shortcut: '',
-        action: () => setPrefs((p) => ({ ...p, theme: p.theme === 'dark' ? 'light' : 'dark' })),
-      },
-      {
         id: 'switch-language',
+        category: cat.view,
         label: t('cmdSwitchLanguage'),
+        keywords: 'Switch Interface Language Arabic English تبديل لغة الواجهة',
         shortcut: '',
         action: handleToggleLocale,
       },
       {
         id: 'split-editor',
+        category: cat.editor,
         label: t('cmdSplitEditor'),
+        keywords: 'Split Editor Group تقسيم الشاشة',
         shortcut: 'Ctrl+\\',
         action: () => handleSplitGroup(activeGroupId),
       },
@@ -3408,36 +3706,45 @@ export default function CodeLabIDE() {
         ? [
             {
               id: 'toggle-split-dir',
+              category: cat.editor,
               label:
                 splitDirection === 'horizontal'
                   ? t('cmdToggleSplitVertical')
                   : t('cmdToggleSplitHorizontal'),
+              keywords: 'Split Direction Horizontal Vertical اتجاه التقسيم',
               shortcut: '',
               action: handleToggleSplitDirection,
             },
             {
               id: 'close-split-group',
+              category: cat.editor,
               label: t('cmdCloseSplitGroup'),
+              keywords: 'Close Split Group إغلاق المجموعة',
               shortcut: '',
               action: () => handleCloseGroup(activeGroupId),
             },
           ]
         : []),
-      { id: 'quick-open', label: t('cmdQuickOpen'), shortcut: 'Ctrl+P', action: () => setQuickOpenOpen(true) },
-      { id: 'open-marketplace', label: locale === 'en' ? 'Marketplace: Extensions & Color Themes' : 'متجر الإضافات والثيمات (VS Code)', shortcut: 'Ctrl+Shift+X', action: () => openMarketplaceModal('extensions') },
-      { id: 'marketplace-libraries', label: locale === 'en' ? 'External Libraries: 122+ (Google Fonts, Font Awesome, Icons & CDN)' : 'مكتبات خارجية +122: جوجل فونت، فونت أوسوم، الأيقونات وروابط CDN', shortcut: '', action: () => openMarketplaceModal('libraries') },
-      { id: 'marketplace-packages', label: locale === 'en' ? 'Marketplace: Install npm / CDN Packages' : 'متجر الحزم: تثبيت مكتبات npm و CDN', shortcut: '', action: () => openMarketplaceModal('packages') },
-      { id: 'marketplace-ai', label: locale === 'en' ? 'Marketplace: Configure 9 AI Provider Keys (incl. Copilot)' : 'متجر الإضافات: مفاتيح الذكاء الاصطناعي (9 نماذج بينها Copilot)', shortcut: '', action: () => openMarketplaceModal('ai-keys') },
-      { id: 'open-plugins', label: locale === 'en' ? 'Open Plugins & AI Center' : 'فتح مركز الإضافات والذكاء الاصطناعي', shortcut: '', action: () => openPluginModal('ai-autofixer') },
-      { id: 'plugin-autofix', label: locale === 'en' ? 'Plugin: AI Auto-Fixer (BYOK)' : 'إضافة: مُصلح الأخطاء بالذكاء الاصطناعي', shortcut: '', action: () => openPluginModal('ai-autofixer') },
-      { id: 'plugin-cdn', label: locale === 'en' ? 'Plugin: Quick CDN Package Manager' : 'إضافة: مدير الحزم السريع (CDN)', shortcut: '', action: () => openPluginModal('cdn-manager') },
-      { id: 'plugin-visualizer', label: locale === 'en' ? 'Plugin: Code Visualizer & Stepper' : 'إضافة: متتبع تنفيذ الكود خطوة بخطوة', shortcut: '', action: () => openPluginModal('code-visualizer') },
-      { id: 'plugin-translator', label: locale === 'en' ? 'Plugin: Cross-Language Code Translator' : 'إضافة: مُحول الأكواد بين اللغات', shortcut: '', action: () => openPluginModal('code-translator') },
-      { id: 'plugin-pomodoro', label: locale === 'en' ? 'Plugin: Pomodoro & Coding Stats' : 'إضافة: مؤقت التركيز وإحصائياتك', shortcut: '', action: () => openPluginModal('pomodoro-stats') },
-      { id: 'open-guide', label: t('cmdOpenGuide'), shortcut: '', action: () => setGuideOpen(true) },
+      { id: 'open-marketplace', category: cat.tools, label: isEn ? 'Marketplace: Extensions & Color Themes' : 'متجر الإضافات والثيمات (VS Code)', keywords: 'Marketplace Extensions Themes متجر الإضافات', shortcut: 'Ctrl+Shift+X', action: () => openMarketplaceModal('extensions') },
+      { id: 'marketplace-libraries', category: cat.tools, label: isEn ? 'External Libraries: 122+ (Google Fonts, Font Awesome, Icons & CDN)' : 'مكتبات خارجية +122: جوجل فونت، فونت أوسوم، الأيقونات وروابط CDN', keywords: 'Libraries CDN Google Fonts Icons مكتبات خارجية', shortcut: '', action: () => openMarketplaceModal('libraries') },
+      { id: 'marketplace-packages', category: cat.tools, label: isEn ? 'Marketplace: Install npm / CDN Packages' : 'متجر الحزم: تثبيت مكتبات npm و CDN', keywords: 'Install npm CDN Packages حزم', shortcut: '', action: () => openMarketplaceModal('packages') },
+      { id: 'marketplace-ai', category: cat.tools, label: isEn ? 'Marketplace: Configure 9 AI Provider Keys (incl. Copilot)' : 'متجر الإضافات: مفاتيح الذكاء الاصطناعي (9 نماذج بينها Copilot)', keywords: 'AI Keys Copilot مفاتيح الذكاء', shortcut: '', action: () => openMarketplaceModal('ai-keys') },
+      { id: 'open-plugins', category: cat.tools, label: isEn ? 'Open Plugins & AI Center' : 'فتح مركز الإضافات والذكاء الاصطناعي', keywords: 'Plugins Center مركز الإضافات', shortcut: '', action: () => openPluginModal('ai-autofixer') },
+      { id: 'plugin-autofix', category: cat.tools, label: isEn ? 'Plugin: AI Auto-Fixer (BYOK)' : 'إضافة: مُصلح الأخطاء بالذكاء الاصطناعي', keywords: 'AI Auto Fixer إصلاح الأخطاء', shortcut: '', action: () => openPluginModal('ai-autofixer') },
+      { id: 'plugin-cdn', category: cat.tools, label: isEn ? 'Plugin: Quick CDN Package Manager' : 'إضافة: مدير الحزم السريع (CDN)', keywords: 'CDN Package Manager', shortcut: '', action: () => openPluginModal('cdn-manager') },
+      { id: 'plugin-visualizer', category: cat.tools, label: isEn ? 'Plugin: Code Visualizer & Stepper' : 'إضافة: متتبع تنفيذ الكود خطوة بخطوة', keywords: 'Visualizer Stepper Debugger متتبع التنفيذ', shortcut: '', action: () => openPluginModal('code-visualizer') },
+      { id: 'plugin-translator', category: cat.tools, label: isEn ? 'Plugin: Cross-Language Code Translator' : 'إضافة: مُحول الأكواد بين اللغات', keywords: 'Code Translator محول الأكواد', shortcut: '', action: () => openPluginModal('code-translator') },
+      { id: 'plugin-pomodoro', category: cat.tools, label: isEn ? 'Plugin: Pomodoro & Coding Stats' : 'إضافة: مؤقت التركيز وإحصائياتك', keywords: 'Pomodoro Timer Stats مؤقت التركيز', shortcut: '', action: () => openPluginModal('pomodoro-stats') },
+      { id: 'cloud-projects', category: cat.files, label: isEn ? 'Cloud Projects' : 'المشاريع السحابية', keywords: 'Cloud Projects Firebase المشاريع السحابية', shortcut: '', action: () => setCloudProjectsOpen(true) },
+      { id: 'community-chat', category: cat.tools, label: isEn ? 'Community Chat & Messages' : 'محادثة المجتمع والرسائل', keywords: 'Community Chat Messages محادثة', shortcut: '', action: () => setChatOpen(true) },
+      { id: 'live-collab', category: cat.tools, label: isEn ? 'Real-Time Collaboration' : 'التعاون المباشر والبرمجة الجماعية', keywords: 'Collaboration Live Share تعاون مباشر', shortcut: '', action: () => setCollabModalOpen(true) },
+      { id: 'notifications', category: cat.tools, label: isEn ? 'Notifications Center' : 'مركز الإشعارات', keywords: 'Notifications Alerts إشعارات', shortcut: '', action: () => setNotificationsOpen(true) },
+      { id: 'open-guide', category: cat.tools, label: t('cmdOpenGuide'), keywords: 'Guide Help Documentation دليل المحرر', shortcut: '', action: () => setGuideOpen(true) },
       {
         id: 'open-langref',
+        category: cat.tools,
         label: t('navLangRef'),
+        keywords: 'Language Dictionary Reference Encyclopedia قاموس اللغات',
         shortcut: '',
         action: () => {
           setLangRefRequestedTab('encyclopedia');
@@ -3446,18 +3753,20 @@ export default function CodeLabIDE() {
       },
       {
         id: 'open-levels',
-        label: locale === 'en' ? 'Mastery Levels & Challenges' : 'المستويات والتحديات',
+        category: cat.tools,
+        label: isEn ? 'Mastery Levels & Challenges' : 'المستويات والتحديات',
+        keywords: 'Levels Mastery Challenges Quizzes المستويات',
         shortcut: '',
         action: () => {
           setLangRefRequestedTab('levels');
           setLangRefOpen(true);
         },
       },
-      { id: 'shortcuts', label: t('cmdShortcuts'), shortcut: '', action: () => setShortcutsOpen(true) },
-      { id: 'review', label: t('cmdReview'), shortcut: '', action: () => setReviewOpen(true) },
-    ],
-    [t, locale, openPluginModal, openMarketplaceModal, doRun, focusMode, handleFormat, prefs.showExplorer, prefs.showDock, prefs.showPreview, prefs.showMobileBar, prefs.wordWrap, prefs.showMinimap, prefs.theme, toggleExplorer, toggleDock, togglePreview, handleToggleLocale, handleSplitGroup, handleToggleSplitDirection, handleCloseGroup, activeGroupId, editorGroups.length, splitDirection, setReviewOpen, setQuickOpenOpen, openSourceExtractor, previewExternalUrl, setLangRefOpen]
-  );
+      { id: 'dep-graph', category: cat.tools, label: isEn ? 'Dependency Graph' : 'خريطة اعتماديات المشروع', keywords: 'Dependency Graph Relations خريطة الملفات', shortcut: '', action: () => setGraphOpen(true) },
+      { id: 'shortcuts', category: cat.tools, label: t('cmdShortcuts'), keywords: 'Keyboard Shortcuts الاختصارات', shortcut: '', action: () => setShortcutsOpen(true) },
+      { id: 'review', category: cat.tools, label: t('cmdReview'), keywords: 'Problems Code Review Diagnostics المشكلات فحص الكود', shortcut: '', action: () => setReviewOpen(true) },
+    ];
+  }, [t, locale, openPluginModal, openMarketplaceModal, doRun, focusMode, handleFormat, handleOpenAddCustomLang, prefs.showExplorer, prefs.showDock, prefs.showPreview, prefs.showMobileBar, prefs.wordWrap, prefs.showMinimap, prefs.theme, toggleExplorer, toggleDock, togglePreview, handleToggleLocale, handleSplitGroup, handleToggleSplitDirection, handleCloseGroup, activeGroupId, editorGroups.length, splitDirection, setReviewOpen, setQuickOpenOpen, openSourceExtractor, previewExternalUrl, setLangRefOpen]);
 
   const typingFullMobile = isMobile && editorFocused;
   const showHeaderFull = !typingFullMobile && !focusMode;
@@ -4723,21 +5032,69 @@ export default function CodeLabIDE() {
               data-testid="live-collab-banner"
               className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 bg-emerald-500/10 border-b border-emerald-500/30 text-xs"
             >
-              <div className="flex items-center gap-2 min-w-0">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
                 <Radio className="w-3.5 h-3.5 text-emerald-500 animate-pulse shrink-0" />
                 <span className="font-bold text-emerald-700 dark:text-emerald-300">
                   {locale === 'en' ? 'Live Collab:' : 'عمل جماعي مباشر:'}
                 </span>
-                <span dir="ltr" className="px-1.5 py-0.5 rounded bg-emerald-500/20 font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-200">
+                <button
+                  type="button"
+                  dir="ltr"
+                  onClick={() => {
+                    const url =
+                      typeof window !== 'undefined'
+                        ? `${window.location.origin}/?collab=${activeCollabSession.id}`
+                        : activeCollabSession.inviteCode;
+                    navigator.clipboard?.writeText(url);
+                    showNotice(locale === 'en' ? 'Invite link copied!' : 'تم نسخ رابط الدعوة!');
+                  }}
+                  title={locale === 'en' ? 'Copy invite link' : 'نسخ رابط الدعوة'}
+                  className="px-1.5 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/30 font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-200 transition-colors"
+                >
                   {activeCollabSession.inviteCode}
-                </span>
+                </button>
                 <span className="text-slate-600 dark:text-slate-300 truncate">
-                  {Object.keys(activeCollabSession.participants || {}).length}{' '}
-                  {locale === 'en' ? 'active' : 'متصل الآن'}
+                  {otherCollabParticipants.length + 1}{' '}
+                  {locale === 'en' ? 'online' : 'متصل الآن'}
                   {activeCollabSession.lastEditedByName
-                    ? ` · ${locale === 'en' ? 'Last edit:' : 'آخر تعديل:'} ${activeCollabSession.lastEditedByName}`
+                    ? ` · ${locale === 'en' ? 'Last edit:' : 'آخر تعديل:'} ${activeCollabSession.lastEditedByName}${
+                        activeCollabSession.lastEditedFile ? ` (${activeCollabSession.lastEditedFile})` : ''
+                      }`
                     : ''}
                 </span>
+
+                {otherCollabParticipants.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    {otherCollabParticipants.slice(0, 4).map((p) => (
+                      <button
+                        key={p.uid}
+                        type="button"
+                        onClick={() => handleJumpToCollaborator(p)}
+                        title={
+                          locale === 'en'
+                            ? `Jump to ${p.displayName} (${p.activeFile || 'file'} Ln ${p.cursor?.line || 1})`
+                            : `الانتقال إلى ${p.displayName} (${p.activeFile || 'ملف'} سطر ${p.cursor?.line || 1})`
+                        }
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10px] font-semibold transition-colors ${
+                          collabFollowUid === p.uid
+                            ? 'border-emerald-500 bg-emerald-500/20 text-emerald-800 dark:text-emerald-100'
+                            : 'border-slate-300/70 dark:border-slate-700 bg-white/70 dark:bg-slate-900/70 text-slate-700 dark:text-slate-200 hover:border-emerald-400'
+                        }`}
+                      >
+                        <span
+                          style={{ backgroundColor: p.color }}
+                          className={`w-2 h-2 rounded-full shrink-0 ${p.isTyping ? 'animate-pulse' : ''}`}
+                        />
+                        <span className="max-w-[72px] truncate">{p.displayName}</span>
+                        {p.activeFile && (
+                          <span dir="ltr" className="font-mono opacity-70 max-w-[70px] truncate">
+                            {p.activeFile.split('/').pop()}
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
@@ -4930,6 +5287,8 @@ export default function CodeLabIDE() {
                         const first = Object.keys(files)[0];
                         if (first) handleSelectFile(first, gid);
                       }}
+                      collabParticipants={otherCollabParticipants}
+                      onJumpToCollaborator={handleJumpToCollaborator}
                     />
                   </div>
                   {idx < editorGroups.length - 1 && (
@@ -5798,10 +6157,14 @@ export default function CodeLabIDE() {
       {/* Modals & Command Palette */}
       <CommandPalette
         open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
+        onClose={() => {
+          setPaletteOpen(false);
+          setPaletteInitialQuery('');
+        }}
         files={files}
         onSelectFile={handleSelectFile}
         commands={paletteCommands}
+        initialQuery={paletteInitialQuery}
       />
       <LanguagesModal
         open={languagesOpen}
@@ -6201,6 +6564,9 @@ export default function CodeLabIDE() {
         activeCollabSession={activeCollabSession}
         onJoinedCollabSession={handleJoinedCollabSession}
         onLeaveCollabSession={handleLeaveCollabSession}
+        onJumpToCollaborator={handleJumpToCollaborator}
+        collabFollowUid={collabFollowUid}
+        onToggleFollowCollaborator={handleToggleFollowCollaborator}
         onOpenAuth={() => {
           setCollabModalOpen(false);
           setAuthModalOpen(true);
