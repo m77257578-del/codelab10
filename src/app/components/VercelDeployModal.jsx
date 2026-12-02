@@ -436,11 +436,11 @@ export default function VercelDeployModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-2xl h-[100dvh] sm:h-auto sm:max-h-[90vh] flex flex-col bg-white dark:bg-[#0f172a] border-0 sm:border border-slate-200 dark:border-slate-700 rounded-none sm:rounded-2xl shadow-2xl overflow-hidden"
+        className="w-full min-w-0 max-w-full sm:max-w-2xl max-h-[85dvh] sm:h-auto sm:max-h-[90vh] flex flex-col bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700 rounded-xl sm:rounded-2xl shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

@@ -73,7 +73,7 @@ export default function AdminDashboardModal({
 }) {
   const [tab, setTab] = useState('users'); // 'users' | 'chat-locks' | 'projects' | 'overview'
   const [mobilePane, setMobilePane] = useState('list'); // 'list' | 'detail'
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(true);
   const [users, setUsers] = useState([]);
   const [allProjects, setAllProjects] = useState([]);
   const [groupMessages, setGroupMessages] = useState([]);
@@ -424,7 +424,7 @@ export default function AdminDashboardModal({
   return (
     <div
       className={`fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm ${
-        isFullscreen ? 'p-0' : 'p-0 sm:p-3'
+        isFullscreen ? 'p-0' : 'p-2.5 sm:p-3'
       }`}
       role="dialog"
       aria-modal="true"
@@ -434,10 +434,10 @@ export default function AdminDashboardModal({
       <div
         onClick={(e) => e.stopPropagation()}
         data-testid="admin-dashboard-modal"
-        className={`w-full flex flex-col bg-white dark:bg-[#0b1220] text-slate-900 dark:text-slate-100 shadow-2xl overflow-hidden ${
+        className={`w-full min-w-0 flex flex-col bg-white dark:bg-[#0b1220] text-slate-900 dark:text-slate-100 shadow-2xl overflow-hidden ${
           isFullscreen
             ? 'h-[100dvh] rounded-none border-0'
-            : 'h-[100dvh] sm:h-[94vh] sm:max-w-6xl sm:rounded-2xl border-0 sm:border border-amber-500/35'
+            : 'max-h-[88dvh] sm:h-[94vh] sm:max-w-6xl rounded-xl sm:rounded-2xl border border-amber-500/35'
         }`}
       >
         {/* Header */}

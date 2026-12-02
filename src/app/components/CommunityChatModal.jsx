@@ -144,7 +144,7 @@ export default function CommunityChatModal({
 }) {
   const [channelType, setChannelType] = useState('group'); // 'group' | 'dm'
   const [mobilePane, setMobilePane] = useState('chat'); // 'list' | 'chat'
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(true);
   const [usersList, setUsersList] = useState([]);
   const [userSearch, setUserSearch] = useState('');
   const [selectedPeer, setSelectedPeer] = useState(initialPeerUser);
@@ -564,7 +564,7 @@ export default function CommunityChatModal({
   return (
     <div
       className={`fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm ${
-        isFullscreen ? 'p-0' : 'p-0 sm:p-3'
+        isFullscreen ? 'p-0' : 'p-2.5 sm:p-3'
       }`}
       role="dialog"
       aria-modal="true"
@@ -574,10 +574,10 @@ export default function CommunityChatModal({
       <div
         data-testid="community-chat-modal"
         onClick={(e) => e.stopPropagation()}
-        className={`w-full flex flex-col bg-white dark:bg-[#0f172a] text-slate-900 dark:text-slate-100 shadow-2xl overflow-hidden ${
+        className={`w-full min-w-0 flex flex-col bg-white dark:bg-[#0f172a] text-slate-900 dark:text-slate-100 shadow-2xl overflow-hidden ${
           isFullscreen
             ? 'h-[100dvh] rounded-none border-0'
-            : 'h-[100dvh] sm:h-[92vh] sm:max-w-6xl sm:rounded-2xl border-0 sm:border border-slate-200 dark:border-slate-700'
+            : 'max-h-[88dvh] sm:h-[92vh] sm:max-w-6xl rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-700'
         }`}
       >
         {/* Top Bar — Always Pinned Exit & Call Actions */}

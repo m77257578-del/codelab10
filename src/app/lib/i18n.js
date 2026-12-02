@@ -628,11 +628,11 @@ export const TRANSLATIONS = {
     guideSearchPlaceholder: 'ابحث في الدليل (مثال: Vercel, تقسيم, تضمين, ملفات, Minimap)...',
     guideNavAria: 'فصول الدليل',
 
-    // Website Source Code Extractor (TrebEdit-style)
+    // Website Source Code Extractor
     sourceBtn: 'كود موقع',
-    sourceBtnTitle: 'جلب واستخراج الكود المصدري لأي موقع (مثل TrebEdit)',
+    sourceBtnTitle: 'جلب واستخراج الكود المصدري لأي موقع',
     cmdGetSource: 'جلب الكود المصدري لأي موقع من رابط (Get Source Code)',
-    sourceModalTitle: 'استخراج الكود المصدري للمواقع (مثل TrebEdit)',
+    sourceModalTitle: 'استخراج الكود المصدري للمواقع',
     sourceModalSubtitle: 'أدخل رابط موقع واحد أو عدة مسارات وروابط متعددة لدمجها معاً في مشروع واحد',
     sourceSingleModeTitle: 'رابط مفرد أو استخراج ذكي',
     sourceMultiModeTitle: 'روابط ومسارات متعددة (استخراج ودمج جماعي)',
@@ -1296,11 +1296,11 @@ export const TRANSLATIONS = {
     guideSearchPlaceholder: 'Search guide (e.g. Vercel, split, embed, minimap, shortcuts)...',
     guideNavAria: 'Guide chapters',
 
-    // Website Source Code Extractor (TrebEdit-style)
+    // Website Source Code Extractor
     sourceBtn: 'Get Source',
-    sourceBtnTitle: 'Fetch & inspect HTML/CSS/JS source code from any website URL (TrebEdit-style)',
-    cmdGetSource: 'Get Website Source Code from URL (TrebEdit-style)',
-    sourceModalTitle: 'Get Website Source Code (TrebEdit-style)',
+    sourceBtnTitle: 'Fetch & inspect HTML/CSS/JS source code from any website URL',
+    cmdGetSource: 'Get Website Source Code from URL',
+    sourceModalTitle: 'Get Website Source Code',
     sourceModalSubtitle: 'Enter a single website URL or multiple paths/URLs to fetch and merge them into one workspace',
     sourceSingleModeTitle: 'Single URL or Smart Fetch',
     sourceMultiModeTitle: 'Multiple URLs / Paths (Batch Fetch & Merge)',

@@ -77,7 +77,7 @@ export default function LanguageReferenceModal({
 
   const [selectedId, setSelectedId] = useState(initialLangId || 'html');
   const [mobilePane, setMobilePane] = useState('content'); // 'list' | 'content'
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [catFilter, setCatFilter] = useState('all');
   const [activeTab, setActiveTab] = useState('encyclopedia'); // 'encyclopedia' | 'book' | 'levels' | 'capstones'
@@ -520,7 +520,7 @@ export default function LanguageReferenceModal({
     <div
       dir={dir}
       className={`fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 ${
-        isFullscreen ? 'p-0' : 'p-0 sm:p-3'
+        isFullscreen ? 'p-0' : 'p-2.5 sm:p-3'
       }`}
       role="dialog"
       aria-modal="true"
@@ -529,10 +529,10 @@ export default function LanguageReferenceModal({
     >
       <div
         data-testid="language-reference-modal"
-        className={`w-full flex flex-col bg-white dark:bg-[#0f172a] shadow-2xl overflow-hidden ${
+        className={`w-full min-w-0 flex flex-col bg-white dark:bg-[#0f172a] shadow-2xl overflow-hidden ${
           isFullscreen
             ? 'h-[100dvh] rounded-none border-0'
-            : 'h-[100dvh] sm:h-[93vh] sm:max-w-6xl sm:rounded-2xl border-0 sm:border border-slate-200 dark:border-slate-700'
+            : 'max-h-[88dvh] sm:h-[93vh] sm:max-w-6xl rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-700'
         }`}
         onClick={(e) => e.stopPropagation()}
       >

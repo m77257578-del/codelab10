@@ -1,5 +1,5 @@
 // Pure utilities for validating public HTTP(S) URLs, blocking private/reserved IPs,
-// and extracting linked CSS/JS resources from fetched HTML documents (TrebEdit-style).
+// and extracting linked CSS/JS resources from fetched HTML documents.
 
 const BLOCKED_HOSTNAMES = new Set([
   'localhost',

@@ -299,7 +299,7 @@ export default function CopilotAssistantModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-2.5 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={isEn ? 'GitHub Copilot Assistant' : 'مساعد GitHub Copilot الذكي'}
@@ -308,7 +308,7 @@ export default function CopilotAssistantModal({
       <div
         data-testid="copilot-assistant-modal"
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-3xl h-[100dvh] sm:h-[88vh] rounded-none sm:rounded-2xl border-0 sm:border border-violet-500/40 bg-white dark:bg-[#0f172a] text-slate-900 dark:text-slate-100 shadow-2xl overflow-hidden flex flex-col"
+        className="w-full min-w-0 max-w-full sm:max-w-3xl max-h-[86dvh] sm:h-[88vh] rounded-xl sm:rounded-2xl border border-violet-500/40 bg-white dark:bg-[#0f172a] text-slate-900 dark:text-slate-100 shadow-2xl overflow-hidden flex flex-col"
       >
         {/* Header */}
         <div className="shrink-0 flex items-center justify-between gap-2 px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-gradient-to-r from-violet-600/15 via-sky-600/10 to-transparent">

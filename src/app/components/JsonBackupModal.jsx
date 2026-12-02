@@ -65,11 +65,11 @@ export default function JsonBackupModal({
   return (
     <div
       dir={dir}
-      className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in duration-200"
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-md h-[100dvh] sm:h-auto sm:max-h-[90vh] rounded-none sm:rounded-xl border-0 sm:border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161b22] shadow-2xl overflow-hidden flex flex-col"
+        className="w-full min-w-0 max-w-full sm:max-w-md max-h-[85dvh] sm:h-auto sm:max-h-[90vh] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161b22] shadow-2xl overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="shrink-0 flex items-center justify-between gap-2 px-4 sm:px-5 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0d1117]">

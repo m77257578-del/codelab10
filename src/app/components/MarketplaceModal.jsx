@@ -416,7 +416,7 @@ export default function MarketplaceModal({
     <div
       dir={dir}
       className={`fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 ${
-        isFullscreen ? 'p-0' : 'p-0 sm:p-4'
+        isFullscreen ? 'p-0' : 'p-2.5 sm:p-4'
       }`}
       role="dialog"
       aria-modal="true"
@@ -426,10 +426,10 @@ export default function MarketplaceModal({
       <div
         data-testid="vscode-marketplace-modal"
         onClick={(e) => e.stopPropagation()}
-        className={`w-full flex flex-col bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] shadow-2xl overflow-hidden ${
+        className={`w-full min-w-0 flex flex-col bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] shadow-2xl overflow-hidden ${
           isFullscreen
             ? 'h-[100dvh] rounded-none border-0'
-            : 'h-[100dvh] sm:h-[92vh] sm:max-w-6xl sm:rounded-xl border-0 sm:border border-[#d4d4d4] dark:border-[#2d2d30]'
+            : 'max-h-[88dvh] sm:h-[92vh] sm:max-w-6xl rounded-xl border border-[#d4d4d4] dark:border-[#2d2d30]'
         }`}
       >
         {/* Top Marketplace Bar — Title + Pinned Exit Button Always on Top Row */}

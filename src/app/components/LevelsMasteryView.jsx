@@ -1194,11 +1194,11 @@ export default function LevelsMasteryView({
       {blindTestOpen && (
         <div
           data-testid="quick-blind-test-modal"
-          className="fixed inset-0 z-[60] flex items-center justify-center p-0 sm:p-5 bg-slate-950/90"
+          className="fixed inset-0 z-[60] flex items-center justify-center p-0 bg-slate-950/90"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full sm:max-w-3xl h-[100dvh] sm:h-auto sm:max-h-[90vh] flex flex-col rounded-none sm:rounded-2xl border-0 sm:border border-violet-500/40 bg-white dark:bg-[#0f172a] shadow-2xl overflow-hidden">
+          <div className="w-full min-w-0 h-[100dvh] flex flex-col rounded-none border-0 bg-white dark:bg-[#0f172a] shadow-2xl overflow-hidden">
             <div className="shrink-0 px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-violet-600/10 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-violet-600 text-white flex items-center justify-center shrink-0">

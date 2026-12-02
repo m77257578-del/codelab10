@@ -102,12 +102,12 @@ export default function CertificateModal({ open, onClose, certificate, isEn = fa
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-2.5 sm:p-4"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-2xl h-[100dvh] sm:h-auto sm:max-h-[92vh] rounded-none sm:rounded-2xl bg-[#0f172a] border-0 sm:border-2 sm:border-amber-400/60 shadow-2xl overflow-hidden text-white flex flex-col"
+        className="w-full min-w-0 max-w-full sm:max-w-2xl max-h-[88dvh] sm:h-auto sm:max-h-[92vh] rounded-xl sm:rounded-2xl bg-[#0f172a] border-2 border-amber-400/60 shadow-2xl overflow-hidden text-white flex flex-col"
       >
         <div className="shrink-0 flex items-center justify-between gap-2 px-4 sm:px-5 py-3 bg-[#161f33] border-b border-slate-800">
           <div className="flex items-center gap-2 text-amber-400 font-bold text-sm min-w-0">

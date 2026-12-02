@@ -196,7 +196,7 @@ export default function SourceCodeModal({
   return (
     <div
       dir={dir}
-      className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-slate-950/75"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/75"
       role="dialog"
       aria-modal="true"
       aria-label={t('sourceModalTitle')}
@@ -204,14 +204,14 @@ export default function SourceCodeModal({
     >
       <div
         data-testid="source-code-modal"
-        className="w-full h-[100dvh] sm:h-[90vh] sm:max-w-5xl flex flex-col rounded-none sm:rounded-2xl border-0 sm:border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] shadow-2xl overflow-hidden"
+        className="w-full min-w-0 max-w-full sm:max-w-5xl max-h-[86dvh] sm:h-[90vh] flex flex-col rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="shrink-0 flex items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#161f33]">
+        <div className="shrink-0 flex items-center justify-between gap-2 px-3 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#161f33]">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-              <FileCode2 className="w-5 h-5" />
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <FileCode2 className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
             <div className="min-w-0">
               <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate">
@@ -235,7 +235,7 @@ export default function SourceCodeModal({
         </div>
 
         {/* URL / Multi-Path Input Form */}
-        <div className="shrink-0 p-4 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0b1120] space-y-2.5">
+        <div className="shrink-0 p-3 sm:p-4 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0b1120] space-y-2.5">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -243,7 +243,7 @@ export default function SourceCodeModal({
             }}
             className="space-y-2"
           >
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                 {multiMode ? t('sourceMultiModeTitle') : t('sourceSingleModeTitle')}
               </span>
@@ -252,7 +252,7 @@ export default function SourceCodeModal({
                 onClick={() => setMultiMode((v) => !v)}
                 className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline"
               >
-                <Layers className="w-3.5 h-3.5" />
+                <Layers className="w-3.5 h-3.5 shrink-0" />
                 <span>{multiMode ? t('sourceSwitchSingleBtn') : t('sourceSwitchMultiBtn')}</span>
               </button>
             </div>
@@ -273,7 +273,7 @@ export default function SourceCodeModal({
                 />
               </div>
             ) : (
-              <div className="flex items-center gap-2 px-3 h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 focus-within:border-emerald-500">
+              <div className="flex items-center gap-2 px-3 h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 focus-within:border-emerald-500 min-w-0">
                 <Globe className="w-4 h-4 text-emerald-500 shrink-0" />
                 <input
                   type="text"
@@ -292,7 +292,7 @@ export default function SourceCodeModal({
                   <button
                     type="button"
                     onClick={() => setUrlInput('')}
-                    className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 shrink-0"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -301,14 +301,14 @@ export default function SourceCodeModal({
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+              <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none min-w-0">
                 <input
                   type="checkbox"
                   checked={includeAssets}
                   onChange={(e) => setIncludeAssets(e.target.checked)}
-                  className="rounded border-slate-400 text-emerald-600 focus:ring-emerald-500"
+                  className="rounded border-slate-400 text-emerald-600 focus:ring-emerald-500 shrink-0"
                 />
-                <span>{t('sourceIncludeAssetsLabel')}</span>
+                <span className="leading-snug">{t('sourceIncludeAssetsLabel')}</span>
               </label>
 
               <div className="flex items-center gap-2">

@@ -66,11 +66,11 @@ export function PWAInstallButton() {
 
       {guideOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-slate-950/65"
+          className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/65"
           onClick={() => setGuideOpen(false)}
         >
           <div
-            className="w-full sm:max-w-md h-[100dvh] sm:h-auto sm:max-h-[90vh] rounded-none sm:rounded-xl border-0 sm:border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] shadow-2xl overflow-hidden flex flex-col"
+            className="w-full min-w-0 max-w-full sm:max-w-md max-h-[85dvh] sm:h-auto sm:max-h-[90vh] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] shadow-2xl overflow-hidden flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="shrink-0 flex items-center justify-between gap-2 px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">

@@ -163,12 +163,12 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess, isEn }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-3 sm:p-4"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full sm:max-w-md h-[100dvh] sm:h-auto sm:max-h-[92vh] rounded-none sm:rounded-2xl bg-[#1e1e1e] border-0 sm:border border-[#333333] shadow-2xl overflow-y-auto text-white p-5 sm:p-7 space-y-5 flex flex-col justify-start sm:justify-center"
+        className="relative w-full min-w-0 max-w-full sm:max-w-md max-h-[88dvh] sm:h-auto sm:max-h-[92vh] rounded-2xl bg-[#1e1e1e] border border-[#333333] shadow-2xl overflow-y-auto text-white p-5 sm:p-7 space-y-5 flex flex-col justify-start sm:justify-center"
       >
         <button
           type="button"

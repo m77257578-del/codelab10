@@ -556,7 +556,7 @@ export default function PluginsHubModal({
     <div
       dir={dir}
       className={`fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 ${
-        isFullscreen ? 'p-0' : 'p-0 sm:p-4'
+        isFullscreen ? 'p-0' : 'p-2.5 sm:p-4'
       }`}
       role="dialog"
       aria-modal="true"
@@ -564,10 +564,10 @@ export default function PluginsHubModal({
     >
       <div
         data-testid="plugins-hub-modal"
-        className={`w-full flex flex-col bg-white dark:bg-[#0f172a] text-slate-900 dark:text-slate-100 shadow-2xl overflow-hidden ${
+        className={`w-full min-w-0 flex flex-col bg-white dark:bg-[#0f172a] text-slate-900 dark:text-slate-100 shadow-2xl overflow-hidden ${
           isFullscreen
             ? 'h-[100dvh] rounded-none border-0'
-            : 'h-[100dvh] sm:h-[92vh] sm:max-w-6xl sm:rounded-2xl border-0 sm:border border-slate-200 dark:border-slate-800'
+            : 'max-h-[88dvh] sm:h-[92vh] sm:max-w-6xl rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800'
         }`}
       >
         {/* Top Modal Header — Pinned Exit Button Always on Title Row */}

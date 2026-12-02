@@ -563,7 +563,7 @@ export default function FileExplorer({
       }`}
     >
       <div className="px-3 py-2.5 border-b border-[#e5e5e5] dark:border-[#2b2b2b] space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
           {editingProject ? (
             <form
               onSubmit={(e) => {
@@ -608,7 +608,7 @@ export default function FileExplorer({
               <Pencil className="w-3 h-3 shrink-0 text-slate-400" />
             </button>
           )}
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex flex-wrap items-center gap-1 shrink-0">
             {onSaveLocalTemplate && (
               <button
                 type="button"

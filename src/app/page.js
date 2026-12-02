@@ -889,15 +889,6 @@ export default function CodeLabIDE() {
       const mobile = w < 768;
       const tablet = w < 1024;
       setIsMobile(mobile);
-      if (mobile) {
-        setPrefs((p) =>
-          p.showExplorer && p.showPreview
-            ? { ...p, showExplorer: false, showPreview: false }
-            : p
-        );
-      } else if (tablet) {
-        setPrefs((p) => (p.showExplorer && p.showPreview ? { ...p, showPreview: false } : p));
-      }
       if (window.visualViewport) {
         setViewportHeight(mobile ? Math.round(window.visualViewport.height) : null);
       } else {
@@ -1573,13 +1564,11 @@ export default function CodeLabIDE() {
           editorApiRef.current?.blur();
         }
         if (!silent && !prefs.showPreview) {
-          const isTabletOrMobile = typeof window !== 'undefined' && window.innerWidth < 1024;
           const isPhone = typeof window !== 'undefined' && window.innerWidth < 768;
           setPrefs((p) => ({
             ...p,
             showPreview: true,
-            ...(isTabletOrMobile ? { showExplorer: false } : {}),
-            ...(isPhone ? { showDock: false } : {}),
+            ...(isPhone ? { showExplorer: false } : {}),
           }));
         }
         const doc = await compilePreviewDocAsync({
@@ -2065,12 +2054,10 @@ export default function CodeLabIDE() {
       setPreviewAddressInput('/');
 
       const isPhone = typeof window !== 'undefined' && window.innerWidth < 768;
-      const isTabletOrMobile = typeof window !== 'undefined' && window.innerWidth < 1024;
       if (!isPhone) {
         setPrefs((p) => ({
           ...p,
           showPreview: true,
-          ...(isTabletOrMobile ? { showExplorer: false } : {}),
         }));
       }
 
@@ -2803,12 +2790,10 @@ export default function CodeLabIDE() {
 
   const handleRefreshPreviewFromTerminal = useCallback(async () => {
     setPreviewExternalUrl('');
-    const isTabletOrMobile = typeof window !== 'undefined' && window.innerWidth < 1024;
     const isPhone = typeof window !== 'undefined' && window.innerWidth < 768;
     setPrefs((p) => ({
       ...p,
       showPreview: true,
-      ...(isTabletOrMobile ? { showExplorer: false } : {}),
       ...(isPhone ? { showDock: false } : {}),
     }));
     const doc = await compilePreviewDocAsync({
@@ -3206,14 +3191,12 @@ export default function CodeLabIDE() {
 
   const toggleExplorer = useCallback(() => {
     setFocusMode(false);
-    const isTabletOrMobile = typeof window !== 'undefined' && window.innerWidth < 1024;
     const isPhone = typeof window !== 'undefined' && window.innerWidth < 768;
     setPrefs((p) => {
       const next = !p.showExplorer;
       return {
         ...p,
         showExplorer: next,
-        ...(next && isTabletOrMobile ? { showPreview: false } : {}),
         ...(next && isPhone ? { showDock: false } : {}),
       };
     });
@@ -3234,14 +3217,12 @@ export default function CodeLabIDE() {
 
   const togglePreview = useCallback(() => {
     setFocusMode(false);
-    const isTabletOrMobile = typeof window !== 'undefined' && window.innerWidth < 1024;
     const isPhone = typeof window !== 'undefined' && window.innerWidth < 768;
     setPrefs((p) => {
       const next = !p.showPreview;
       return {
         ...p,
         showPreview: next,
-        ...(next && isTabletOrMobile ? { showExplorer: false } : {}),
         ...(next && isPhone ? { showDock: false } : {}),
       };
     });
@@ -4111,7 +4092,7 @@ export default function CodeLabIDE() {
             </button>
 
             {settingsOpen && (
-              <div className="fixed inset-0 z-50 h-[100dvh] w-full rounded-none p-4 overflow-y-auto sm:overflow-visible sm:h-auto sm:inset-auto sm:absolute sm:end-0 sm:top-full sm:mt-2 sm:w-64 sm:rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] shadow-xl sm:p-3 space-y-3 text-xs">
+              <div className="fixed top-16 end-3 z-50 w-[min(92vw,280px)] max-h-[75dvh] rounded-xl p-3.5 overflow-y-auto sm:overflow-visible sm:h-auto sm:max-h-none sm:inset-auto sm:absolute sm:end-0 sm:top-full sm:mt-2 sm:w-64 sm:p-3 border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] shadow-xl space-y-3 text-xs">
                 <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
                   <span className="font-semibold text-slate-800 dark:text-slate-100">{t('editorSettings')}</span>
                   <div className="flex items-center gap-2">
@@ -4633,14 +4614,14 @@ export default function CodeLabIDE() {
           </aside>
         )}
 
-        {/* File Explorer Sidebar (fullscreen on mobile, docked sidebar on desktop) */}
+        {/* File Explorer Sidebar (VS Code side drawer on mobile, docked sidebar on desktop) */}
         {showExplorerPane && (
           <>
             <div
               onClick={() => setPrefs((p) => ({ ...p, showExplorer: false }))}
-              className="fixed inset-0 z-20 bg-slate-950/50 md:hidden"
+              className="fixed inset-0 z-30 bg-slate-950/45 md:hidden"
             />
-            <div className="fixed inset-0 z-40 flex md:static md:z-auto shadow-xl md:shadow-none">
+            <div className="fixed inset-y-0 start-0 z-40 w-[265px] max-w-[82vw] flex md:static md:z-auto md:w-auto shadow-2xl md:shadow-none">
               <FileExplorer
                 files={files}
                 activeFile={activeFile}
@@ -4680,8 +4661,10 @@ export default function CodeLabIDE() {
           </>
         )}
 
+        {/* Split Container for Center Editor/Dock + Live Preview (bottom split on mobile, right-side split on laptop/desktop) */}
+        <div dir="ltr" className="flex-1 min-w-0 min-h-0 flex flex-col md:flex-row overflow-hidden">
         {/* Center Editor Groups (Split-Screen Ready) + Bottom Output/Console + Mobile Coding Bar */}
-        <div className="flex-1 min-w-0 flex flex-col overflow-hidden bg-white dark:bg-[#1e1e1e]">
+        <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden bg-white dark:bg-[#1e1e1e]">
           {activeCollabSession && (
             <div
               dir={dir}
@@ -4915,13 +4898,15 @@ export default function CodeLabIDE() {
             })}
           </div>
 
-          {/* Bottom Terminal, Console & Problems Dock (fullscreen on mobile) */}
+          {/* Bottom Terminal, Console & Problems Dock (VS Code bottom panel) */}
           {showDockPane && (
             <div
               dir={dir}
               data-testid="bottom-dock"
-              className={`fixed inset-0 z-40 h-[100dvh] md:static md:z-auto ${
-                dockExpanded ? 'md:h-72 lg:h-96' : 'md:h-44 lg:h-48'
+              className={`${
+                dockExpanded
+                  ? 'h-[60%] min-h-[200px] md:h-72 lg:h-96'
+                  : 'h-[38%] min-h-[160px] max-h-[50%] md:h-44 lg:h-48'
               } shrink-0 flex flex-col border-t border-[#e5e5e5] dark:border-[#2b2b2b] bg-white dark:bg-[#1e1e1e] transition-[height] duration-150`}
             >
               <div className="h-10 md:h-8 shrink-0 flex items-center justify-between px-3 border-b border-[#e5e5e5] dark:border-[#2b2b2b] bg-[#f3f3f3] dark:bg-[#252526] overflow-x-auto">
@@ -4991,7 +4976,7 @@ export default function CodeLabIDE() {
                     title={dockExpanded ? t('shrinkDockTitle') : t('expandDockTitle')}
                     aria-label={dockExpanded ? t('shrinkDockTitle') : t('expandDockTitle')}
                     onClick={() => setDockExpanded((v) => !v)}
-                    className="hidden md:inline-flex p-1 rounded text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800"
+                    className="inline-flex p-1 rounded text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800"
                   >
                     {dockExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
                   </button>
@@ -5138,7 +5123,7 @@ export default function CodeLabIDE() {
           )}
         </div>
 
-        {/* Live Browser Preview Pane (fullscreen on mobile) */}
+        {/* Live Browser Preview Pane (VS Code split panel; fullscreen only when maximized) */}
         {showPreviewPane && (
           <section
             dir={dir}
@@ -5146,18 +5131,18 @@ export default function CodeLabIDE() {
             className={`${
               previewFullscreen
                 ? 'fixed inset-0 z-50 bg-[#f3f3f3] dark:bg-[#1e1e1e]'
-                : `fixed inset-0 z-40 h-[100dvh] lg:h-auto lg:static lg:z-auto flex ${
+                : `h-[46%] min-h-[200px] max-h-[58%] w-full md:h-auto md:max-h-none border-t md:border-t-0 md:border-l border-[#e5e5e5] dark:border-[#2b2b2b] ${
                     editorGroups.length > 1 && splitDirection === 'horizontal'
-                      ? 'lg:w-[32%] xl:w-[33%] lg:max-w-[460px]'
-                      : 'lg:w-[38%] xl:w-[40%] lg:max-w-[560px]'
-                  } border-l border-[#e5e5e5] dark:border-[#2b2b2b] bg-[#f3f3f3] dark:bg-[#252526]`
+                      ? 'md:w-[34%] lg:w-[32%] xl:w-[33%] md:max-w-[460px]'
+                      : 'md:w-[40%] lg:w-[38%] xl:w-[40%] md:max-w-[560px]'
+                  } bg-[#f3f3f3] dark:bg-[#252526]`
             } flex flex-col shrink-0`}
           >
-            <div className="h-9 shrink-0 flex items-center justify-between gap-2 px-3 border-b border-[#e5e5e5] dark:border-[#2b2b2b] bg-[#ececec] dark:bg-[#252526]">
+            <div className="min-h-[36px] shrink-0 flex flex-wrap items-center justify-between gap-1.5 px-2.5 sm:px-3 py-1 border-b border-[#e5e5e5] dark:border-[#2b2b2b] bg-[#ececec] dark:bg-[#252526]">
               <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 min-w-0">
                 <span className="font-semibold shrink-0">{t('livePreview')}</span>
-                <span className="text-slate-400">·</span>
-                <span className="font-mono text-[11px] text-slate-500 truncate max-w-[140px]" dir="ltr">
+                <span className="text-slate-400 hidden sm:inline">·</span>
+                <span className="font-mono text-[11px] text-slate-500 truncate max-w-[100px] sm:max-w-[140px]" dir="ltr">
                   {previewExternalUrl || (lastExecResult ? activeFile : previewTarget) || activeFile}
                 </span>
                 {hmrActive && (
@@ -5308,7 +5293,7 @@ export default function CodeLabIDE() {
                     setPreviewFullscreen(false);
                     setPrefs((p) => ({ ...p, showPreview: false }));
                   }}
-                  className="lg:hidden inline-flex items-center gap-1 px-2 py-1 rounded-md bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/30 text-xs font-semibold shrink-0"
+                  className="md:hidden inline-flex items-center gap-1 px-2 py-1 rounded-md bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/30 text-xs font-semibold shrink-0"
                 >
                   <X className="w-3.5 h-3.5" />
                   <span>{locale === 'en' ? 'Exit' : 'خروج'}</span>
@@ -5647,6 +5632,7 @@ export default function CodeLabIDE() {
             </div>
           </section>
         )}
+        </div>
       </div>
 
       {/* Authentic VS Code Blue Status Bar */}

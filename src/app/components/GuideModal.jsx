@@ -255,7 +255,7 @@ function buildGuideSections(locale, langCount) {
           },
           {
             heading: 'Embed Any URL & Fetch Website Source',
-            badge: 'TrebEdit-Style Extractor',
+            badge: 'Website Extractor',
             points: [
               'Switch to "Embed URL" or paste any web URL in the address bar to preview an external website right inside the IDE.',
               'Use "Get Source" to extract HTML, CSS, and JS from any public website, beautify it, or import it straight into your editor.',
@@ -553,7 +553,7 @@ function buildGuideSections(locale, langCount) {
           ],
         },
         {
-          heading: 'تضمين أي رابط وجلب الكود المصدري (مثل TrebEdit)',
+          heading: 'تضمين أي رابط وجلب الكود المصدري',
           badge: 'Embed + Get Source',
           points: [
             'افتح تبويب «تضمين رابط» أو اكتب أي رابط في الشريط لعرض الموقع مباشرة داخل نافذة المعاينة.',
@@ -633,7 +633,7 @@ export function GuideModal({ open, onClose, langCount = 300, onTriggerAction }) 
   const isEn = locale === 'en';
   const [activeId, setActiveId] = useState('layout');
   const [mobilePane, setMobilePane] = useState('content'); // 'chapters' | 'content'
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(true);
   const [query, setQuery] = useState('');
 
   useEffect(() => {
@@ -680,7 +680,7 @@ export function GuideModal({ open, onClose, langCount = 300, onTriggerAction }) 
     <div
       dir={dir}
       className={`fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 ${
-        isFullscreen ? 'p-0' : 'p-0 sm:p-4'
+        isFullscreen ? 'p-0' : 'p-2.5 sm:p-4'
       }`}
       role="dialog"
       aria-modal="true"
@@ -689,10 +689,10 @@ export function GuideModal({ open, onClose, langCount = 300, onTriggerAction }) 
     >
       <div
         data-testid="ide-guide-modal"
-        className={`w-full flex flex-col bg-white dark:bg-[#0f172a] shadow-2xl overflow-hidden ${
+        className={`w-full min-w-0 flex flex-col bg-white dark:bg-[#0f172a] shadow-2xl overflow-hidden ${
           isFullscreen
             ? 'h-[100dvh] rounded-none border-0'
-            : 'h-[100dvh] sm:h-[88vh] sm:max-w-5xl sm:rounded-2xl border-0 sm:border border-slate-200 dark:border-slate-700'
+            : 'max-h-[86dvh] sm:h-[88vh] sm:max-w-5xl rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-700'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
