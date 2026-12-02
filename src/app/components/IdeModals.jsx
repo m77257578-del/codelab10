@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { X, FolderGit2, Keyboard, MessageCircle, Search, Download, Archive, FileJson, CheckCircle2, AlertTriangle, ShieldCheck, FileText, ArrowRight, BookmarkPlus, Trash2, RefreshCw, Database } from 'lucide-react';
-import { ALL_LANGUAGE_OPTIONS, DEV, WORKSPACE_TEMPLATES, detectLang } from '../lib/workspaces';
+import { X, FolderGit2, Keyboard, MessageCircle, Search, Download, Archive, FileJson, CheckCircle2, AlertTriangle, ShieldCheck, FileText, ArrowRight, BookmarkPlus, Trash2, RefreshCw, Database, Plus, Pencil } from 'lucide-react';
+import { WORKSPACE_TEMPLATES, detectLang, getAllLanguageOptions } from '../lib/workspaces';
+import { getOrCreateGuestCreatorId } from '../lib/firebaseService';
 import { diagnose } from '../lib/diagnostics';
 import { sanitizeProjectName } from '../lib/storage';
 import LanguageIcon from './LanguageIcon';
@@ -150,10 +151,20 @@ export function ExportProjectModal({ open, onClose, projectName, onRenameProject
   );
 }
 
-const LANG_CATEGORY_IDS = ['all', 'web', 'systems', 'scripting', 'data', 'ai', 'cloud', 'mobile', 'web3'];
+const LANG_CATEGORY_IDS = ['all', 'community', 'web', 'systems', 'scripting', 'data', 'ai', 'cloud', 'mobile', 'web3'];
 
-export function LanguagesModal({ open, onClose, onCreateLanguageFile }) {
-  const { t, dict } = useI18n();
+export function LanguagesModal({
+  open,
+  onClose,
+  onCreateLanguageFile,
+  customLanguages = [],
+  currentUser = null,
+  onOpenAddCustomLang,
+  onEditCustomLang,
+  onDeleteCustomLang,
+}) {
+  const { t, dict, locale } = useI18n();
+  const isEn = locale === 'en';
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('all');
 
@@ -164,37 +175,69 @@ export function LanguagesModal({ open, onClose, onCreateLanguageFile }) {
     }
   }, [open]);
 
+  const allLanguageOptions = useMemo(() => {
+    void customLanguages;
+    return getAllLanguageOptions();
+  }, [customLanguages]);
+
+  const currentCreatorId = currentUser?.uid || getOrCreateGuestCreatorId();
+
   const categoryCounts = useMemo(() => {
-    const counts = { all: ALL_LANGUAGE_OPTIONS.length };
-    for (const l of ALL_LANGUAGE_OPTIONS) {
+    const counts = { all: allLanguageOptions.length, community: 0 };
+    for (const l of allLanguageOptions) {
+      if (l.isCustom) counts.community += 1;
       counts[l.category] = (counts[l.category] || 0) + 1;
     }
     return counts;
-  }, []);
+  }, [allLanguageOptions]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return ALL_LANGUAGE_OPTIONS.filter((l) => {
-      if (category !== 'all' && l.category !== category) return false;
+    return allLanguageOptions.filter((l) => {
+      if (category === 'community') {
+        if (!l.isCustom) return false;
+      } else if (category !== 'all' && l.category !== category) {
+        return false;
+      }
       if (!q) return true;
-      return l.label.toLowerCase().includes(q) || l.ext.toLowerCase().includes(q) || l.id.toLowerCase().includes(q);
+      return (
+        l.label.toLowerCase().includes(q) ||
+        l.ext.toLowerCase().includes(q) ||
+        l.id.toLowerCase().includes(q) ||
+        (l.creatorName && l.creatorName.toLowerCase().includes(q))
+      );
     });
-  }, [search, category]);
+  }, [allLanguageOptions, search, category]);
 
   if (!open) return null;
 
   return (
-    <ModalFrame title={t('languagesModalTitle', ALL_LANGUAGE_OPTIONS.length)} onClose={onClose} maxWidth="max-w-3xl">
+    <ModalFrame title={t('languagesModalTitle', allLanguageOptions.length)} onClose={onClose} maxWidth="max-w-3xl">
       <div className="space-y-3 mb-4">
-        <div className="relative">
-          <Search className="w-4 h-4 text-slate-400 absolute start-3 top-2.5 pointer-events-none" />
-          <input
-            autoFocus
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t('searchLangPlaceholder')}
-            className="w-full ps-9 pe-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 outline-none focus:border-sky-500"
-          />
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-4 h-4 text-slate-400 absolute start-3 top-2.5 pointer-events-none" />
+            <input
+              autoFocus
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t('searchLangPlaceholder')}
+              className="w-full ps-9 pe-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 outline-none focus:border-sky-500"
+            />
+          </div>
+          {onOpenAddCustomLang && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenAddCustomLang();
+              }}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold whitespace-nowrap shrink-0 shadow-sm transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{isEn ? 'Add New Language' : 'إضافة لغة جديدة للجميع'}</span>
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
@@ -218,28 +261,88 @@ export function LanguagesModal({ open, onClose, onCreateLanguageFile }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-        {filtered.map((lang) => (
-          <button
-            key={lang.id}
-            type="button"
-            onClick={() => {
-              onCreateLanguageFile(lang);
-              onClose();
-            }}
-            className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-sky-500 dark:hover:border-sky-500 bg-slate-50 dark:bg-slate-900/60 text-start transition-colors"
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <LanguageIcon lang={lang.id} size={20} />
-              <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate" dir="ltr">
-                {lang.label}
-              </span>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+        {filtered.map((lang) => {
+          const canManage = Boolean(lang.isCustom && (lang.creatorId === currentCreatorId || currentUser?.isAdmin));
+          return (
+            <div
+              key={lang.id}
+              className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-sky-500 dark:hover:border-sky-500 bg-slate-50 dark:bg-slate-900/60 transition-colors min-w-0"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  onCreateLanguageFile(lang);
+                  onClose();
+                }}
+                className="flex-1 min-w-0 flex items-center justify-between gap-2 text-start"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <LanguageIcon lang={lang.id} size={20} />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate" dir="ltr">
+                        {lang.label}
+                      </span>
+                    </div>
+                    {lang.isCustom && (
+                      <div className="flex flex-wrap items-center gap-1 mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                        <span className="px-1 py-0.2 rounded bg-sky-500/15 text-sky-600 dark:text-sky-400 font-semibold">
+                          {isEn ? 'Community' : 'مجتمع'}
+                        </span>
+                        {lang.hasDictionary && (
+                          <span className="px-1 rounded bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
+                            {isEn ? 'Dict' : 'قاموس'}
+                          </span>
+                        )}
+                        {lang.hasLevels && (
+                          <span className="px-1 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                            {isEn ? `${lang.levels?.length || 0} Lv` : `${lang.levels?.length || 0} مستوى`}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 shrink-0" dir="ltr">
+                  .{lang.ext}
+                </span>
+              </button>
+
+              {canManage && (
+                <div className="flex items-center gap-1 shrink-0 border-s border-slate-200 dark:border-slate-800 ps-1.5">
+                  {onEditCustomLang && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onClose();
+                        onEditCustomLang(lang);
+                      }}
+                      title={isEn ? 'Edit language' : 'تعديل اللغة'}
+                      className="p-1 rounded hover:bg-sky-500/15 text-slate-400 hover:text-sky-500"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  {onDeleteCustomLang && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDeleteCustomLang(lang);
+                      }}
+                      title={isEn ? 'Delete language' : 'حذف اللغة'}
+                      className="p-1 rounded hover:bg-rose-500/15 text-slate-400 hover:text-rose-500"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
-            <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 shrink-0" dir="ltr">
-              .{lang.ext}
-            </span>
-          </button>
-        ))}
+          );
+        })}
       </div>
     </ModalFrame>
   );

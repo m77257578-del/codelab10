@@ -1565,4 +1565,271 @@ export function subscribeUserNotifications(uid, callback) {
   };
 }
 
+// ---------- Community Custom Programming Languages ----------
+
+const CUSTOM_LANGS_LS_KEY = 'codelab_custom_languages_v1';
+const GUEST_CREATOR_LS_KEY = 'codelab_guest_creator_id_v1';
+
+export function getOrCreateGuestCreatorId() {
+  if (typeof window === 'undefined') return 'guest_server';
+  try {
+    let existing = localStorage.getItem(GUEST_CREATOR_LS_KEY);
+    if (existing && /^[a-zA-Z0-9_-]{4,80}$/.test(existing)) return existing;
+    existing = `guest_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    localStorage.setItem(GUEST_CREATOR_LS_KEY, existing);
+    return existing;
+  } catch {
+    return `guest_${Date.now().toString(36)}`;
+  }
+}
+
+export function loadCachedCustomLanguages() {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(CUSTOM_LANGS_LS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveCachedCustomLanguages(list = []) {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(CUSTOM_LANGS_LS_KEY, JSON.stringify(Array.isArray(list) ? list : []));
+  } catch {}
+}
+
+function sanitizeCustomDictionary(dict) {
+  if (!dict || typeof dict !== 'object') return null;
+  const overview = String(dict.overview || '').trim().slice(0, 2000);
+  const paradigm = String(dict.paradigm || '').trim().slice(0, 160);
+  const notes = String(dict.notes || '').trim().slice(0, 1500);
+  const keywords = (Array.isArray(dict.keywords) ? dict.keywords : [])
+    .map((k) => String(k || '').trim().slice(0, 48))
+    .filter(Boolean)
+    .slice(0, 60);
+  const functions = (Array.isArray(dict.functions) ? dict.functions : [])
+    .map((fn) => ({
+      name: String(fn?.name || '').trim().slice(0, 80),
+      signature: String(fn?.signature || '').trim().slice(0, 120),
+      desc: String(fn?.desc || '').trim().slice(0, 500),
+      example: String(fn?.example || '').trim().slice(0, 800),
+    }))
+    .filter((fn) => fn.name || fn.desc || fn.example)
+    .slice(0, 40);
+  const examples = (Array.isArray(dict.examples) ? dict.examples : [])
+    .map((ex) => ({
+      level: String(ex?.level || '').trim().slice(0, 60),
+      title: String(ex?.title || '').trim().slice(0, 120),
+      code: String(ex?.code || '').slice(0, 4000),
+    }))
+    .filter((ex) => ex.title || ex.code)
+    .slice(0, 20);
+
+  if (!overview && !notes && keywords.length === 0 && functions.length === 0 && examples.length === 0) {
+    return null;
+  }
+  return { overview, paradigm, notes, keywords, functions, examples };
+}
+
+function sanitizeCustomLevels(levels) {
+  if (!Array.isArray(levels)) return [];
+  return levels
+    .slice(0, 50)
+    .map((lv, idx) => {
+      const mcq = (Array.isArray(lv?.mcq) ? lv.mcq : [])
+        .map((q, qIdx) => {
+          const opts = (Array.isArray(q?.options) ? q.options : [])
+            .map((o) => String(o || '').trim().slice(0, 200))
+            .filter(Boolean)
+            .slice(0, 6);
+          const question = String(q?.question || '').trim().slice(0, 400);
+          if (!question || opts.length < 2) return null;
+          return {
+            id: String(q?.id || `mcq_${idx + 1}_${qIdx + 1}`).slice(0, 48),
+            question,
+            options: opts,
+            correctIndex: Math.max(0, Math.min(opts.length - 1, Number(q?.correctIndex) || 0)),
+            explanation: String(q?.explanation || '').trim().slice(0, 400),
+          };
+        })
+        .filter(Boolean)
+        .slice(0, 8);
+
+      const tf = (Array.isArray(lv?.tf) ? lv.tf : [])
+        .map((q, qIdx) => {
+          const statement = String(q?.statement || '').trim().slice(0, 400);
+          if (!statement) return null;
+          return {
+            id: String(q?.id || `tf_${idx + 1}_${qIdx + 1}`).slice(0, 48),
+            statement,
+            correctAnswer: Boolean(q?.correctAnswer),
+            explanation: String(q?.explanation || '').trim().slice(0, 400),
+          };
+        })
+        .filter(Boolean)
+        .slice(0, 8);
+
+      const checksKeywords = (Array.isArray(lv?.checksKeywords) ? lv.checksKeywords : [])
+        .map((k) => String(k || '').trim().slice(0, 80))
+        .filter(Boolean)
+        .slice(0, 12);
+
+      const title = String(lv?.title || '').trim().slice(0, 140);
+      const explanation = String(lv?.explanation || '').trim().slice(0, 2500);
+      const task = String(lv?.task || '').trim().slice(0, 1000);
+      const solution = String(lv?.solution || '').slice(0, 6000);
+
+      if (!title && !task && !solution && mcq.length === 0 && tf.length === 0) {
+        return null;
+      }
+
+      return {
+        levelNumber: idx + 1,
+        title: title || `Level ${idx + 1}`,
+        syntaxTag: String(lv?.syntaxTag || '').trim().slice(0, 80),
+        explanation,
+        task,
+        hint: String(lv?.hint || '').trim().slice(0, 600),
+        starterCode: String(lv?.starterCode || '').slice(0, 6000),
+        solution,
+        checksKeywords,
+        mcq,
+        tf,
+      };
+    })
+    .filter(Boolean);
+}
+
+export async function saveCustomLanguage(rawPayload, currentUser = null) {
+  const cleanId = String(rawPayload?.id || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 64);
+  if (!cleanId || !/^[a-zA-Z0-9_-]+$/.test(cleanId)) {
+    throw new Error('INVALID_LANG_ID');
+  }
+
+  const label = String(rawPayload?.label || '').trim().slice(0, 80);
+  if (!label) throw new Error('LANG_LABEL_REQUIRED');
+
+  const ext = String(rawPayload?.ext || cleanId)
+    .trim()
+    .toLowerCase()
+    .replace(/^\.+/, '')
+    .replace(/[^a-z0-9._-]+/g, '')
+    .slice(0, 16);
+  if (!ext) throw new Error('LANG_EXT_REQUIRED');
+
+  const validCats = new Set(['web', 'systems', 'scripting', 'data', 'ai', 'cloud', 'mobile', 'web3']);
+  const category = validCats.has(rawPayload?.category) ? rawPayload.category : 'scripting';
+  const runMode = ['none', 'js', 'python', 'web'].includes(rawPayload?.runMode) ? rawPayload.runMode : 'none';
+  const badge = String(rawPayload?.badge || ext.slice(0, 3) || cleanId.slice(0, 3))
+    .trim()
+    .toUpperCase()
+    .slice(0, 6) || 'LNG';
+  const badgeColor = /^#[0-9a-fA-F]{3,8}$/.test(String(rawPayload?.badgeColor || '').trim())
+    ? String(rawPayload.badgeColor).trim()
+    : '#0ea5e9';
+  const syntaxFamily = String(rawPayload?.syntaxFamily || 'js').trim().slice(0, 32) || 'js';
+
+  const sanitizedDict = rawPayload?.hasDictionary ? sanitizeCustomDictionary(rawPayload.dictionary) : null;
+  const sanitizedLevels = rawPayload?.hasLevels ? sanitizeCustomLevels(rawPayload.levels) : [];
+
+  const creatorId = String(
+    rawPayload?.creatorId || currentUser?.uid || getOrCreateGuestCreatorId()
+  ).slice(0, 128);
+  const creatorName = String(
+    rawPayload?.creatorName || currentUser?.displayName || 'مطور من المجتمع'
+  ).trim().slice(0, 100) || 'Community Developer';
+
+  const now = new Date().toISOString();
+  const docPayload = {
+    id: cleanId,
+    label,
+    ext,
+    category,
+    badge,
+    badgeColor,
+    syntaxFamily,
+    runMode,
+    starter: String(rawPayload?.starter || '').slice(0, 15000),
+    descriptionAr: String(rawPayload?.descriptionAr || '').trim().slice(0, 1000),
+    descriptionEn: String(rawPayload?.descriptionEn || '').trim().slice(0, 1000),
+    hasDictionary: Boolean(sanitizedDict),
+    dictionary: sanitizedDict,
+    hasLevels: sanitizedLevels.length > 0,
+    levels: sanitizedLevels,
+    creatorId,
+    creatorName,
+    createdAt: rawPayload?.createdAt || now,
+    updatedAt: now,
+  };
+
+  // Update local cache immediately so the user sees their language right away
+  const baseCached = loadCachedCustomLanguages().filter((item) => item?.id !== cleanId);
+  saveCachedCustomLanguages([{ ...docPayload, _syncedToCloud: false }, ...baseCached]);
+
+  try {
+    await setDoc(doc(db, 'custom_languages', cleanId), docPayload);
+    const updatedCached = loadCachedCustomLanguages().filter((item) => item?.id !== cleanId);
+    saveCachedCustomLanguages([{ ...docPayload, _syncedToCloud: true }, ...updatedCached]);
+    return { ...docPayload, _syncedToCloud: true };
+  } catch (err) {
+    console.warn('Firestore saveCustomLanguage warning (kept in local cache):', err?.message || err);
+    return { ...docPayload, _syncedToCloud: false };
+  }
+}
+
+export async function deleteCustomLanguage(langId) {
+  const cleanId = String(langId || '').trim();
+  if (!cleanId) return;
+  const cached = loadCachedCustomLanguages().filter((item) => item?.id !== cleanId);
+  saveCachedCustomLanguages(cached);
+  try {
+    await deleteDoc(doc(db, 'custom_languages', cleanId));
+  } catch (err) {
+    console.warn('Firestore deleteCustomLanguage warning (removed from local cache):', err?.message || err);
+  }
+}
+
+export function subscribeCustomLanguages(callback) {
+  const cached = loadCachedCustomLanguages();
+  if (cached.length) {
+    callback(cached);
+  }
+  return onSnapshot(
+    collection(db, 'custom_languages'),
+    (snap) => {
+      const cloudList = snap.docs
+        .map((d) => ({ ...d.data(), _syncedToCloud: true }))
+        .filter((item) => item && item.id && item.label);
+      const localPending = loadCachedCustomLanguages().filter(
+        (item) => item?.id && item._syncedToCloud === false
+      );
+      const mergedMap = new Map();
+      for (const item of localPending) {
+        mergedMap.set(item.id, item);
+      }
+      for (const item of cloudList) {
+        mergedMap.set(item.id, item);
+      }
+      const list = Array.from(mergedMap.values()).sort((a, b) =>
+        String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || ''))
+      );
+      saveCachedCustomLanguages(list);
+      callback(list);
+    },
+    (err) => {
+      console.warn('Custom languages listener warning:', err?.message);
+    }
+  );
+}
+
+
 

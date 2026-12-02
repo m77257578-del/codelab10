@@ -88,20 +88,24 @@ import AdminDashboardModal from './components/AdminDashboardModal';
 import CopilotAssistantModal from './components/CopilotAssistantModal';
 import NotificationsModal from './components/NotificationsModal';
 import {
+  deleteCustomLanguage,
   getCloudProjectById,
   incrementCloudProjectViews,
   joinCollabSessionByIdOrCode,
   leaveCollabSession,
+  loadCachedCustomLanguages,
   loadStoredUserSession,
   logoutUserAccount,
   pushCollabWorkspaceUpdate,
   saveStoredUserSession,
   subscribeCollabSession,
   subscribeCurrentUserDoc,
+  subscribeCustomLanguages,
   subscribeOwnerImportRequests,
   subscribeUserCertificates,
   subscribeUserNotifications,
 } from './lib/firebaseService';
+import AddCustomLanguageModal from './components/AddCustomLanguageModal';
 import {
   NOTIF_CLEARED_LS_KEY,
   NOTIF_READ_LS_KEY,
@@ -170,7 +174,7 @@ import {
   loadTodayCodingStats,
   saveTodayCodingStats,
 } from './lib/pomodoroStats';
-import { ALL_LANGUAGE_OPTIONS, WORKSPACE_TEMPLATES, detectLang, getLangMeta } from './lib/workspaces';
+import { getAllLanguageOptions, WORKSPACE_TEMPLATES, detectLang, getLangMeta, setCustomLanguagesRegistry } from './lib/workspaces';
 import { diagnose, explainRuntimeError, formatCode } from './lib/diagnostics';
 import { formatWithPrettier } from './lib/formatter';
 import { detectHtmlResponse, isPyodideReady, resolvePreviewTarget, runCode, runWorker, transpileWorkspaceFileToWeb } from './lib/runner';
@@ -319,6 +323,9 @@ export default function CodeLabIDE() {
   const [quickOpenOpen, setQuickOpenOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [languagesOpen, setLanguagesOpen] = useState(false);
+  const [customLanguages, setCustomLanguages] = useState([]);
+  const [addLangModalOpen, setAddLangModalOpen] = useState(false);
+  const [editingCustomLang, setEditingCustomLang] = useState(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -511,6 +518,21 @@ export default function CodeLabIDE() {
     } else {
       setLocalNotifications(existingLocal);
     }
+  }, []);
+
+  useEffect(() => {
+    const cachedCustom = loadCachedCustomLanguages();
+    if (cachedCustom.length) {
+      const normalized = setCustomLanguagesRegistry(cachedCustom);
+      setCustomLanguages([...normalized]);
+    }
+    const unsubCustomLangs = subscribeCustomLanguages((list) => {
+      const normalized = setCustomLanguagesRegistry(list || []);
+      setCustomLanguages([...normalized]);
+    });
+    return () => {
+      unsubCustomLangs?.();
+    };
   }, []);
 
   useEffect(() => {
@@ -2015,11 +2037,41 @@ export default function CodeLabIDE() {
         }
         idx += 1;
       }
-      setFiles((prev) => ({ ...prev, [baseName]: '' }));
+      const starterText = langMeta?.isCustom && typeof langMeta.starter === 'string' ? langMeta.starter : '';
+      setFiles((prev) => ({ ...prev, [baseName]: starterText }));
       setEditorGroups((prev) => openFileInGroup(prev, activeGroupId, baseName));
       showNotice(t('fileCreatedNotice', baseName, langMeta.label));
     },
     [files, activeGroupId, showNotice, t]
+  );
+
+  const handleOpenAddCustomLang = useCallback(() => {
+    setEditingCustomLang(null);
+    setAddLangModalOpen(true);
+  }, []);
+
+  const handleEditCustomLang = useCallback((langMeta) => {
+    setEditingCustomLang(langMeta || null);
+    setAddLangModalOpen(true);
+  }, []);
+
+  const handleDeleteCustomLang = useCallback(
+    async (langMeta) => {
+      if (!langMeta?.id) return;
+      try {
+        await deleteCustomLanguage(langMeta.id);
+        const reg = setCustomLanguagesRegistry(loadCachedCustomLanguages());
+        setCustomLanguages([...reg]);
+        showNotice(
+          locale === 'en'
+            ? `Deleted custom language "${langMeta.label}".`
+            : `تم حذف اللغة "${langMeta.label}" بنجاح.`
+        );
+      } catch {
+        showNotice(locale === 'en' ? 'Could not delete language.' : 'تعذر حذف اللغة.');
+      }
+    },
+    [locale, showNotice]
   );
 
   const handleStartCapstoneProject = useCallback(
@@ -5755,6 +5807,11 @@ export default function CodeLabIDE() {
         open={languagesOpen}
         onClose={() => setLanguagesOpen(false)}
         onCreateLanguageFile={handleCreateLanguageFile}
+        customLanguages={customLanguages}
+        currentUser={currentUser}
+        onOpenAddCustomLang={handleOpenAddCustomLang}
+        onEditCustomLang={handleEditCustomLang}
+        onDeleteCustomLang={handleDeleteCustomLang}
       />
       <ExportProjectModal
         open={exportOpen}
@@ -5797,7 +5854,7 @@ export default function CodeLabIDE() {
       <GuideModal
         open={guideOpen}
         onClose={() => setGuideOpen(false)}
-        langCount={ALL_LANGUAGE_OPTIONS.length}
+        langCount={getAllLanguageOptions().length}
         onTriggerAction={(actionId) => {
           switch (actionId) {
             case 'toggle-explorer':
@@ -5893,6 +5950,9 @@ export default function CodeLabIDE() {
         workspaceFiles={files}
         requestedTab={langRefRequestedTab}
         currentUser={currentUser}
+        customLanguages={customLanguages}
+        onOpenAddCustomLang={handleOpenAddCustomLang}
+        onEditCustomLang={handleEditCustomLang}
         onOpenLeaderboard={() => setLeaderboardOpen(true)}
         onCertificateIssued={(cert) => setActiveCertificate(cert)}
         onInsertCodeIntoEditor={(code) => {
@@ -5901,6 +5961,31 @@ export default function CodeLabIDE() {
           showNotice(t('insertedIntoHtmlNotice', activeFile));
         }}
         onStartCapstoneProject={handleStartCapstoneProject}
+      />
+      <AddCustomLanguageModal
+        open={addLangModalOpen}
+        onClose={() => {
+          setAddLangModalOpen(false);
+          setEditingCustomLang(null);
+        }}
+        initialLang={editingCustomLang}
+        currentUser={currentUser}
+        onSaved={(saved) => {
+          const reg = setCustomLanguagesRegistry(loadCachedCustomLanguages());
+          setCustomLanguages([...reg]);
+          showNotice(
+            locale === 'en'
+              ? `Published "${saved?.label}" to the Languages list for everyone!`
+              : `تم حفظ ونشر لغة "${saved?.label}" في قائمة اللغات للجميع بنجاح!`
+          );
+        }}
+        onDeleted={() => {
+          const reg = setCustomLanguagesRegistry(loadCachedCustomLanguages());
+          setCustomLanguages([...reg]);
+          showNotice(
+            locale === 'en' ? 'Custom language removed.' : 'تم حذف اللغة المخصصة بنجاح.'
+          );
+        }}
       />
       <JsonBackupModal
         open={jsonBackupOpen}

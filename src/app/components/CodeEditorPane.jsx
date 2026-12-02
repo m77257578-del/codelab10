@@ -126,6 +126,7 @@ import {
 import { lookupContextualFlashcard } from '../lib/flashcardsEngine';
 import { EDITOR_THEMES, isAiExtensionInstalled } from '../lib/marketplaceCatalog';
 import { useI18n } from '../lib/LocaleContext';
+import { getLangMeta } from '../lib/workspaces';
 
 function getLangExtension(lang, autoCloseTags = true) {
   switch (lang) {
@@ -512,8 +513,13 @@ function getLangExtension(lang, autoCloseTags = true) {
       return StreamLanguage.define(protobuf);
     case 'apl':
       return StreamLanguage.define(apl);
-    default:
+    default: {
+      const customMeta = getLangMeta(lang);
+      if (customMeta?.isCustom && customMeta.syntaxFamily && customMeta.syntaxFamily !== 'none' && customMeta.syntaxFamily !== lang) {
+        return getLangExtension(customMeta.syntaxFamily, autoCloseTags);
+      }
       return [];
+    }
   }
 }
 

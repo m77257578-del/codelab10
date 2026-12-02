@@ -767,6 +767,112 @@ export const ALL_LANGUAGE_OPTIONS = Object.entries(LANG_META).map(([id, info]) =
   ...info,
 }));
 
+const BUILTIN_LANG_IDS = new Set(Object.keys(LANG_META));
+
+let CUSTOM_LANG_LIST = [];
+let CUSTOM_LANG_META = {};
+let CUSTOM_EXT_TO_LANG = {};
+
+export function isBuiltInLanguageId(id = '') {
+  return BUILTIN_LANG_IDS.has(String(id || '').trim().toLowerCase());
+}
+
+export function normalizeCustomLanguage(raw = {}) {
+  const cleanId = String(raw.id || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 64);
+  if (!cleanId || BUILTIN_LANG_IDS.has(cleanId)) return null;
+
+  const cleanExt = String(raw.ext || cleanId)
+    .trim()
+    .toLowerCase()
+    .replace(/^\.+/, '')
+    .replace(/[^a-z0-9._-]+/g, '')
+    .slice(0, 16) || cleanId.slice(0, 12);
+
+  const validCats = new Set(['web', 'systems', 'scripting', 'data', 'ai', 'cloud', 'mobile', 'web3']);
+  const category = validCats.has(raw.category) ? raw.category : 'scripting';
+  const runMode = ['none', 'js', 'python', 'web'].includes(raw.runMode) ? raw.runMode : 'none';
+  const label = String(raw.label || cleanId).trim().slice(0, 80) || cleanId;
+  const badge = String(raw.badge || cleanExt.slice(0, 3) || cleanId.slice(0, 3)).trim().toUpperCase().slice(0, 6) || 'LNG';
+  const badgeColor = /^#[0-9a-fA-F]{3,8}$/.test(String(raw.badgeColor || '').trim())
+    ? String(raw.badgeColor).trim()
+    : '#0ea5e9';
+  const syntaxFamily = String(raw.syntaxFamily || 'js').trim().slice(0, 32) || 'js';
+
+  const dictionary = raw.dictionary && typeof raw.dictionary === 'object' ? raw.dictionary : null;
+  const levels = Array.isArray(raw.levels) ? raw.levels.slice(0, 50) : [];
+  const hasDictionary = Boolean(
+    raw.hasDictionary &&
+    dictionary &&
+    (
+      String(dictionary.overview || '').trim() ||
+      String(dictionary.notes || '').trim() ||
+      (Array.isArray(dictionary.keywords) && dictionary.keywords.length > 0) ||
+      (Array.isArray(dictionary.functions) && dictionary.functions.length > 0) ||
+      (Array.isArray(dictionary.examples) && dictionary.examples.length > 0)
+    )
+  );
+  const hasLevels = Boolean(raw.hasLevels && levels.length > 0);
+
+  return {
+    id: cleanId,
+    label,
+    ext: cleanExt,
+    category,
+    runnable: runMode !== 'none',
+    preview: runMode === 'web' || runMode === 'js' || runMode === 'python',
+    runMode,
+    syntaxFamily,
+    color: 'text-sky-500 dark:text-sky-400',
+    badge,
+    badgeColor,
+    starter: typeof raw.starter === 'string' ? raw.starter.slice(0, 15000) : '',
+    descriptionAr: String(raw.descriptionAr || '').trim().slice(0, 1000),
+    descriptionEn: String(raw.descriptionEn || '').trim().slice(0, 1000),
+    hasDictionary,
+    dictionary: hasDictionary ? dictionary : null,
+    hasLevels,
+    levels: hasLevels ? levels : [],
+    creatorId: String(raw.creatorId || 'community').slice(0, 128),
+    creatorName: String(raw.creatorName || 'Community').slice(0, 100),
+    createdAt: raw.createdAt || '',
+    updatedAt: raw.updatedAt || '',
+    isCustom: true,
+  };
+}
+
+export function setCustomLanguagesRegistry(list = []) {
+  const normalized = [];
+  const metaMap = {};
+  const extMap = {};
+  for (const item of Array.isArray(list) ? list : []) {
+    const norm = normalizeCustomLanguage(item);
+    if (!norm || metaMap[norm.id]) continue;
+    normalized.push(norm);
+    metaMap[norm.id] = norm;
+    if (norm.ext && !extMap[norm.ext]) {
+      extMap[norm.ext] = norm.id;
+    }
+  }
+  CUSTOM_LANG_LIST = normalized;
+  CUSTOM_LANG_META = metaMap;
+  CUSTOM_EXT_TO_LANG = extMap;
+  return CUSTOM_LANG_LIST;
+}
+
+export function getCustomLanguages() {
+  return CUSTOM_LANG_LIST;
+}
+
+export function getAllLanguageOptions() {
+  if (!CUSTOM_LANG_LIST.length) return ALL_LANGUAGE_OPTIONS;
+  return [...ALL_LANGUAGE_OPTIONS, ...CUSTOM_LANG_LIST];
+}
+
 export function detectMediaKind(path = '', entry) {
   if (entry && typeof entry === 'object' && entry.__media) {
     if (entry.mime?.startsWith('image/')) return 'image';
@@ -795,14 +901,14 @@ export function detectLang(path = '') {
   if (idx === -1) return 'text';
   const ext = clean.slice(idx + 1).toLowerCase();
   if (MEDIA_EXT_TO_KIND[ext]) return MEDIA_EXT_TO_KIND[ext];
-  return FILE_EXT_TO_LANG[ext] || 'text';
+  return FILE_EXT_TO_LANG[ext] || CUSTOM_EXT_TO_LANG[ext] || 'text';
 }
 
 export function getLangMeta(lang) {
   if (lang === 'image') return { label: 'Image', ext: 'png', runnable: false, preview: true, color: 'text-emerald-500 dark:text-emerald-400' };
   if (lang === 'video') return { label: 'Video', ext: 'mp4', runnable: false, preview: true, color: 'text-purple-500 dark:text-purple-400' };
   if (lang === 'audio') return { label: 'Audio', ext: 'mp3', runnable: false, preview: true, color: 'text-pink-500 dark:text-pink-400' };
-  return LANG_META[lang] || LANG_META.text;
+  return LANG_META[lang] || CUSTOM_LANG_META[lang] || LANG_META.text;
 }
 
 export const WORKSPACE_TEMPLATES = [

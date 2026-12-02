@@ -477,6 +477,76 @@ export function getLanguageReference(langId, locale = 'ar') {
   const label = meta?.label || String(langId || '').toUpperCase();
   const cat = meta?.category || 'web';
   const ext = meta?.ext || langId;
+
+  if (meta?.isCustom) {
+    const dictData = meta.hasDictionary && meta.dictionary ? meta.dictionary : null;
+    const customLevelsCount = meta.hasLevels && Array.isArray(meta.levels) ? meta.levels.length : 0;
+    const customDesc = isEn
+      ? (meta.descriptionEn || meta.descriptionAr || `Community-created language "${label}" (.${ext}) shared by ${meta.creatorName || 'Community'}.`)
+      : (meta.descriptionAr || meta.descriptionEn || `لغة برمجة مخصصة "${label}" (.${ext}) أضافها ${meta.creatorName || 'مطور من المجتمع'} وشاركها مع الجميع.`);
+
+    const customFunctions = Array.isArray(dictData?.functions) ? dictData.functions : [];
+    const customKeywords = Array.isArray(dictData?.keywords) ? dictData.keywords : [];
+    const customExamples = Array.isArray(dictData?.examples) && dictData.examples.length > 0
+      ? dictData.examples.map((ex, i) => ({
+          level: ex.level || (isEn ? `Example ${i + 1}` : `مثال ${i + 1}`),
+          title: ex.title || label,
+          code: ex.code || '',
+        }))
+      : meta.starter
+        ? [{
+            level: isEn ? 'Starter' : 'البداية',
+            title: isEn ? `${label} Starter Code` : `الكود المبدئي للغة ${label}`,
+            code: meta.starter,
+          }]
+        : [];
+
+    return {
+      langId,
+      isCustom: true,
+      hasCustomDictionary: Boolean(dictData),
+      hasCustomLevels: customLevelsCount > 0,
+      creatorId: meta.creatorId,
+      creatorName: meta.creatorName,
+      runMode: meta.runMode || 'none',
+      label,
+      ext,
+      category: cat,
+      family: meta.syntaxFamily || 'js',
+      totalLevels: customLevelsCount,
+      desc: customDesc,
+      overview: dictData?.overview || (dictData?.notes || (isEn
+        ? 'No custom dictionary overview was added by the creator yet.'
+        : 'لم يضف منشئ اللغة شرحاً موسّعاً في القاموس بعد (القاموس اختياري).')),
+      paradigm: dictData?.paradigm || CATEGORY_PARADIGMS[isEn ? 'en' : 'ar'][cat] || (isEn ? 'Community Language' : 'لغة مجتمع مخصصة'),
+      specs: null,
+      features: [
+        isEn ? `Custom extension: .${ext}` : `امتداد الملفات المخصص: .${ext}`,
+        meta.runMode && meta.runMode !== 'none'
+          ? (isEn ? `Execution engine: ${meta.runMode.toUpperCase()}` : `محرك التشغيل: ${meta.runMode.toUpperCase()}`)
+          : (isEn ? 'Editor & Reference Mode' : 'وضع التحرير والمرجع المخصص'),
+        customLevelsCount > 0
+          ? (isEn ? `${customLevelsCount} interactive level(s) included` : `${customLevelsCount} مستويات تفاعلية مرفقة`)
+          : (isEn ? 'No custom levels attached (optional)' : 'بدون مستويات مرفقة (اختياري)'),
+      ],
+      useCases: [],
+      dataTypes: null,
+      operators: [],
+      controlFlow: [],
+      functionsAndOop: [],
+      errorAndConcurrency: dictData?.notes ? [dictData.notes] : [],
+      stdlibCategories: [],
+      functions: customFunctions,
+      invocation: null,
+      libraries: [],
+      quirksAndGotchas: [],
+      toolingAndSecurity: [],
+      keywords: customKeywords,
+      examples: customExamples,
+      example: meta.starter || '',
+    };
+  }
+
   const family = getLangSyntaxFamily(langId);
   const totalCount = ALL_LANGUAGE_OPTIONS.length;
   const totalLevels = getLanguageLevelCount(langId);

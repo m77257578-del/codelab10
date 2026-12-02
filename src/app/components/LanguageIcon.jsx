@@ -1,5 +1,7 @@
 'use client';
 
+import { getLangMeta } from '../lib/workspaces';
+
 // Custom recognizable brand/logo SVG icons for all supported programming languages
 export default function LanguageIcon({ lang, size = 18, className = '' }) {
   const s = size;
@@ -578,7 +580,10 @@ export default function LanguageIcon({ lang, size = 18, className = '' }) {
         circom: ['#0D9488', 'ZKP'],
         p4: ['#7C3AED', 'P4'],
       };
-      const [bg, text] = badgeMap[lang] || ['#475569', (lang || 'TXT').slice(0, 3).toUpperCase()];
+      const customMeta = !badgeMap[lang] ? getLangMeta(lang) : null;
+      const [bg, text] = badgeMap[lang] || (customMeta?.isCustom
+        ? [customMeta.badgeColor || '#0ea5e9', customMeta.badge || (lang || 'LNG').slice(0, 4).toUpperCase()]
+        : ['#475569', (lang || 'TXT').slice(0, 3).toUpperCase()]);
       const fontSize = text.length >= 4 ? '6.2' : text.length === 3 ? '7.2' : '8.8';
       return (
         <svg width={s} height={s} viewBox="0 0 24 24" className={`shrink-0 ${className}`} aria-hidden="true">

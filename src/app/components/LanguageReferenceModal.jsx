@@ -23,7 +23,9 @@ import {
   Library,
   Maximize2,
   Minimize2,
+  Pencil,
   Play,
+  Plus,
   Search,
   Shield,
   Sparkles,
@@ -33,7 +35,7 @@ import {
   X,
 } from 'lucide-react';
 import { useI18n } from '../lib/LocaleContext';
-import { ALL_LANGUAGE_OPTIONS } from '../lib/workspaces';
+import { getAllLanguageOptions } from '../lib/workspaces';
 import { getLanguageReference } from '../lib/languageReferences';
 import {
   getAllCurriculumLevelSummaries,
@@ -48,6 +50,7 @@ import {
   saveLanguageProgress,
 } from '../lib/storage';
 import {
+  getOrCreateGuestCreatorId,
   issueLanguageCertificate,
   loadUserCurriculumFromFirestore,
   saveUserCurriculumToFirestore,
@@ -58,7 +61,7 @@ import W3BookView from './W3BookView';
 import LevelsMasteryView from './LevelsMasteryView';
 import CapstoneProjectsView from './CapstoneProjectsView';
 
-const CATEGORY_IDS = ['all', 'web', 'systems', 'scripting', 'data', 'ai', 'cloud', 'mobile', 'web3'];
+const CATEGORY_IDS = ['all', 'community', 'web', 'systems', 'scripting', 'data', 'ai', 'cloud', 'mobile', 'web3'];
 
 export default function LanguageReferenceModal({
   open,
@@ -67,6 +70,9 @@ export default function LanguageReferenceModal({
   workspaceFiles = {},
   requestedTab = null,
   currentUser = null,
+  customLanguages = [],
+  onOpenAddCustomLang,
+  onEditCustomLang,
   onOpenLeaderboard,
   onCertificateIssued,
   onInsertCodeIntoEditor,
@@ -133,26 +139,51 @@ export default function LanguageReferenceModal({
     };
   }, [open, initialLangId, requestedTab, onClose]);
 
+  const allLangOptions = useMemo(() => {
+    void customLanguages;
+    return getAllLanguageOptions();
+  }, [customLanguages]);
+
+  const currentCreatorId = currentUser?.uid || getOrCreateGuestCreatorId();
+
   const filteredLangs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return ALL_LANGUAGE_OPTIONS.filter((l) => {
-      if (catFilter !== 'all' && l.category !== catFilter) return false;
+    return allLangOptions.filter((l) => {
+      if (catFilter === 'community') {
+        if (!l.isCustom) return false;
+      } else if (catFilter !== 'all' && l.category !== catFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         l.label.toLowerCase().includes(q) ||
         l.id.toLowerCase().includes(q) ||
         l.ext.toLowerCase().includes(q) ||
-        l.category.toLowerCase().includes(q)
+        l.category.toLowerCase().includes(q) ||
+        (l.creatorName && l.creatorName.toLowerCase().includes(q))
       );
     });
-  }, [searchQuery, catFilter]);
+  }, [allLangOptions, searchQuery, catFilter]);
 
   const currentLangMeta = useMemo(() => {
-    return ALL_LANGUAGE_OPTIONS.find((l) => l.id === selectedId) || ALL_LANGUAGE_OPTIONS[0];
-  }, [selectedId]);
+    return allLangOptions.find((l) => l.id === selectedId) || allLangOptions[0];
+  }, [allLangOptions, selectedId]);
 
-  const langRef = useMemo(() => getLanguageReference(selectedId, locale), [selectedId, locale]);
-  const curriculumSummary = useMemo(() => getCurriculumSummary(selectedId, locale), [selectedId, locale]);
+  useEffect(() => {
+    if (currentLangMeta?.isCustom && (activeTab === 'book' || activeTab === 'capstones')) {
+      setActiveTab('encyclopedia');
+    }
+  }, [currentLangMeta?.isCustom, activeTab]);
+
+  const langRef = useMemo(() => {
+    void customLanguages;
+    return getLanguageReference(selectedId, locale);
+  }, [selectedId, locale, customLanguages]);
+
+  const curriculumSummary = useMemo(() => {
+    void customLanguages;
+    return getCurriculumSummary(selectedId, locale);
+  }, [selectedId, locale, customLanguages]);
 
   const langProgress = useMemo(() => {
     return progressData?.byLang?.[selectedId] || {
@@ -172,10 +203,10 @@ export default function LanguageReferenceModal({
     [langProgress.completedLevels, curriculumSummary.totalLevels]
   );
 
-  const allLevelSummaries = useMemo(
-    () => getAllCurriculumLevelSummaries(selectedId, locale),
-    [selectedId, locale]
-  );
+  const allLevelSummaries = useMemo(() => {
+    void customLanguages;
+    return getAllCurriculumLevelSummaries(selectedId, locale);
+  }, [selectedId, locale, customLanguages]);
 
   const syncedLangRef = useRef('');
 
@@ -191,15 +222,15 @@ export default function LanguageReferenceModal({
     if (syncedLangRef.current === selectedId) return;
     syncedLangRef.current = selectedId;
     const savedLast = progressData?.meta?.lastLevelByLang?.[selectedId] || 1;
-    const clamped = Math.max(1, Math.min(maxUnlockedLevel, savedLast));
+    const clamped = Math.max(1, Math.min(Math.max(1, maxUnlockedLevel), savedLast));
     setCurrentLevelNum(clamped);
     setGradeResult(null);
   }, [open, selectedId, progressLoaded, maxUnlockedLevel, progressData?.meta?.lastLevelByLang]);
 
-  const activeLevel = useMemo(
-    () => getCurriculumLevel(selectedId, currentLevelNum, locale),
-    [selectedId, currentLevelNum, locale]
-  );
+  const activeLevel = useMemo(() => {
+    void customLanguages;
+    return getCurriculumLevel(selectedId, currentLevelNum, locale);
+  }, [selectedId, currentLevelNum, locale, customLanguages]);
 
   const currentExerciseState = useMemo(() => {
     const savedEx = langProgress?.exerciseStates?.[String(currentLevelNum)];
@@ -547,7 +578,7 @@ export default function LanguageReferenceModal({
                 {t('langRefModalTitle')}
               </h2>
               <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                <span className="truncate">{t('langRefModalSubtitle', ALL_LANGUAGE_OPTIONS.length)}</span>
+                <span className="truncate">{t('langRefModalSubtitle', allLangOptions.length)}</span>
                 <span className="hidden sm:inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium shrink-0">
                   <Database className="w-3 h-3" />
                   <span>
@@ -565,7 +596,17 @@ export default function LanguageReferenceModal({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {completionPct >= 100 && currentUser && (
+            {onOpenAddCustomLang && (
+              <button
+                type="button"
+                onClick={() => onOpenAddCustomLang()}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow-sm transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{isEn ? 'Add Language' : 'إضافة لغة'}</span>
+              </button>
+            )}
+            {completionPct >= 100 && currentUser && curriculumSummary.totalLevels > 0 && (
               <button
                 type="button"
                 onClick={() => checkAndIssueCertificate(langProgress.completedLevels || [], progressData?.meta?.xp || 0)}
@@ -759,19 +800,21 @@ export default function LanguageReferenceModal({
                   <BookOpen className="w-3.5 h-3.5" />
                   <span>{isEn ? 'Encyclopedia' : 'الشرح الشامل'}</span>
                 </button>
-                <button
-                  type="button"
-                  data-testid="tab-w3-book"
-                  onClick={() => setActiveTab('book')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                    activeTab === 'book'
-                      ? 'bg-indigo-600 text-white shadow-sm'
-                      : 'bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300/70 dark:hover:bg-slate-700'
-                  }`}
-                >
-                  <BookOpenCheck className="w-3.5 h-3.5" />
-                  <span>{isEn ? 'Complete Book (100+ Pages)' : 'الكتاب الكامل (+100 صفحة)'}</span>
-                </button>
+                {!currentLangMeta?.isCustom && (
+                  <button
+                    type="button"
+                    data-testid="tab-w3-book"
+                    onClick={() => setActiveTab('book')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                      activeTab === 'book'
+                        ? 'bg-indigo-600 text-white shadow-sm'
+                        : 'bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300/70 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    <BookOpenCheck className="w-3.5 h-3.5" />
+                    <span>{isEn ? 'Complete Book (100+ Pages)' : 'الكتاب الكامل (+100 صفحة)'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   data-testid="tab-levels-mastery"
@@ -789,19 +832,21 @@ export default function LanguageReferenceModal({
                       : `المستويات والاختبارات (${curriculumSummary.totalLevels})`}
                   </span>
                 </button>
-                <button
-                  type="button"
-                  data-testid="tab-capstones"
-                  onClick={() => setActiveTab('capstones')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                    activeTab === 'capstones'
-                      ? 'bg-violet-600 text-white shadow-sm'
-                      : 'bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300/70 dark:hover:bg-slate-700'
-                  }`}
-                >
-                  <FolderGit2 className="w-3.5 h-3.5" />
-                  <span>{isEn ? '3 Real Capstones' : '3 مشاريع حقيقية'}</span>
-                </button>
+                {!currentLangMeta?.isCustom && (
+                  <button
+                    type="button"
+                    data-testid="tab-capstones"
+                    onClick={() => setActiveTab('capstones')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                      activeTab === 'capstones'
+                        ? 'bg-violet-600 text-white shadow-sm'
+                        : 'bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300/70 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    <FolderGit2 className="w-3.5 h-3.5" />
+                    <span>{isEn ? '3 Real Capstones' : '3 مشاريع حقيقية'}</span>
+                  </button>
+                )}
               </div>
 
               <div className="flex items-center gap-2 text-[11px] font-mono text-slate-500 dark:text-slate-400">
@@ -811,10 +856,10 @@ export default function LanguageReferenceModal({
                 <div className="w-20 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
                   <div
                     className="h-full bg-emerald-500 transition-all"
-                    style={{ width: `${completionPct}%` }}
+                    style={{ width: `${curriculumSummary.totalLevels > 0 ? completionPct : 0}%` }}
                   />
                 </div>
-                <span>{completionPct}%</span>
+                <span>{curriculumSummary.totalLevels > 0 ? completionPct : 0}%</span>
               </div>
             </div>
 
@@ -882,6 +927,13 @@ export default function LanguageReferenceModal({
                             <span className="px-2 py-0.5 rounded bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20 text-xs font-semibold">
                               {langRef.totalLevels} {isEn ? 'Levels' : 'مستوى تدريبي'}
                             </span>
+                            {currentLangMeta.isCustom && (
+                              <span className="px-2 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 text-xs font-semibold">
+                                {isEn
+                                  ? `By ${currentLangMeta.creatorName || 'Community'}`
+                                  : `بواسطة ${currentLangMeta.creatorName || 'المجتمع'}`}
+                              </span>
+                            )}
                           </div>
                           <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 mt-2 leading-relaxed">
                             {langRef.desc}
@@ -892,15 +944,50 @@ export default function LanguageReferenceModal({
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('levels')}
-                        className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm transition-colors"
-                      >
-                        <GraduationCap className="w-4 h-4" />
-                        <span>{isEn ? 'Start Practice Levels' : 'ابدأ حل المستويات'}</span>
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {currentLangMeta.isCustom &&
+                          (currentLangMeta.creatorId === currentCreatorId || currentUser?.isAdmin) &&
+                          onEditCustomLang && (
+                            <button
+                              type="button"
+                              onClick={() => onEditCustomLang(currentLangMeta)}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-600 dark:text-sky-300 text-xs font-semibold transition-colors"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              <span>{isEn ? 'Edit Language' : 'تعديل اللغة / القاموس'}</span>
+                            </button>
+                          )}
+                        {curriculumSummary.totalLevels > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('levels')}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm transition-colors"
+                          >
+                            <GraduationCap className="w-4 h-4" />
+                            <span>{isEn ? 'Start Practice Levels' : 'ابدأ حل المستويات'}</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
+
+                    {currentLangMeta.isCustom && !langRef.hasCustomDictionary && (
+                      <div className="rounded-lg border border-indigo-500/30 bg-indigo-500/5 px-3 py-2.5 text-xs text-slate-700 dark:text-slate-200 flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          {isEn
+                            ? 'This community language was published without a custom dictionary (dictionaries are optional).'
+                            : 'نُشرت هذه اللغة من المجتمع بدون قاموس مخصص حتى الآن (إضافة القاموس اختيارية).'}
+                        </span>
+                        {(currentLangMeta.creatorId === currentCreatorId || currentUser?.isAdmin) && onEditCustomLang && (
+                          <button
+                            type="button"
+                            onClick={() => onEditCustomLang(currentLangMeta)}
+                            className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold"
+                          >
+                            {isEn ? 'Add Dictionary Now' : 'إضافة قاموس الآن'}
+                          </button>
+                        )}
+                      </div>
+                    )}
 
                     {/* Section Switcher & In-Language Detail Filter */}
                     <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
@@ -928,22 +1015,24 @@ export default function LanguageReferenceModal({
                         )}
                       </div>
 
-                      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                        {sectionPills.map((sp) => (
-                          <button
-                            key={sp.id}
-                            type="button"
-                            onClick={() => setSectionFilter(sp.id)}
-                            className={`px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
-                              sectionFilter === sp.id
-                                ? 'bg-sky-600 text-white'
-                                : 'bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-300/60 dark:hover:bg-slate-700'
-                            }`}
-                          >
-                            {isEn ? sp.en : sp.ar}
-                          </button>
-                        ))}
-                      </div>
+                      {!currentLangMeta.isCustom && (
+                        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                          {sectionPills.map((sp) => (
+                            <button
+                              key={sp.id}
+                              type="button"
+                              onClick={() => setSectionFilter(sp.id)}
+                              className={`px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+                                sectionFilter === sp.id
+                                  ? 'bg-sky-600 text-white'
+                                  : 'bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-300/60 dark:hover:bg-slate-700'
+                              }`}
+                            >
+                              {isEn ? sp.en : sp.ar}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -977,43 +1066,47 @@ export default function LanguageReferenceModal({
                   )}
 
                   {/* Use Cases & Features */}
-                  {showSec('specs') && matchesQuery(langRef.features, langRef.useCases) && (
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                      <div className="space-y-2.5">
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                          <Sparkles className="w-3.5 h-3.5 text-sky-500" />
-                          <span>{t('langRefFeaturesHeading')}</span>
-                        </h4>
-                        <div className="space-y-2">
-                          {langRef.features?.map((feat, idx) => (
-                            <div
-                              key={idx}
-                              className="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 text-xs text-slate-800 dark:text-slate-200"
-                            >
-                              <CheckCircle2 className="w-4 h-4 text-sky-500 shrink-0 mt-0.5" />
-                              <span>{feat}</span>
-                            </div>
-                          ))}
+                  {showSec('specs') && (langRef.features?.length > 0 || langRef.useCases?.length > 0) && matchesQuery(langRef.features, langRef.useCases) && (
+                    <div className={`grid grid-cols-1 ${langRef.useCases?.length > 0 ? 'lg:grid-cols-2' : ''} gap-4`}>
+                      {langRef.features?.length > 0 && (
+                        <div className="space-y-2.5">
+                          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5 text-sky-500" />
+                            <span>{t('langRefFeaturesHeading')}</span>
+                          </h4>
+                          <div className="space-y-2">
+                            {langRef.features.map((feat, idx) => (
+                              <div
+                                key={idx}
+                                className="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 text-xs text-slate-800 dark:text-slate-200"
+                              >
+                                <CheckCircle2 className="w-4 h-4 text-sky-500 shrink-0 mt-0.5" />
+                                <span>{feat}</span>
+                              </div>
+                            ))}
+                          </div>
                         </div>
-                      </div>
+                      )}
 
-                      <div className="space-y-2.5">
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                          <Layers className="w-3.5 h-3.5 text-emerald-500" />
-                          <span>{isEn ? 'Practical Use Cases' : 'أهم الاستخدامات والمجالات العملية'}</span>
-                        </h4>
-                        <div className="space-y-2">
-                          {langRef.useCases?.map((uc, idx) => (
-                            <div
-                              key={idx}
-                              className="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 text-xs text-slate-800 dark:text-slate-200"
-                            >
-                              <div className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 mt-1.5" />
-                              <span>{uc}</span>
-                            </div>
-                          ))}
+                      {langRef.useCases?.length > 0 && (
+                        <div className="space-y-2.5">
+                          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                            <Layers className="w-3.5 h-3.5 text-emerald-500" />
+                            <span>{isEn ? 'Practical Use Cases' : 'أهم الاستخدامات والمجالات العملية'}</span>
+                          </h4>
+                          <div className="space-y-2">
+                            {langRef.useCases.map((uc, idx) => (
+                              <div
+                                key={idx}
+                                className="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 text-xs text-slate-800 dark:text-slate-200"
+                              >
+                                <div className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 mt-1.5" />
+                                <span>{uc}</span>
+                              </div>
+                            ))}
+                          </div>
                         </div>
-                      </div>
+                      )}
                     </div>
                   )}
 
@@ -1158,7 +1251,7 @@ export default function LanguageReferenceModal({
                   )}
 
                   {/* 5. Standard Library Categories + Built-in Functions */}
-                  {showSec('stdlib') && matchesQuery(
+                  {showSec('stdlib') && (langRef.functions?.length > 0 || langRef.stdlibCategories?.length > 0) && matchesQuery(
                     langRef.functions?.map((f) => [f.name, f.signature, f.desc, f.example]),
                     langRef.stdlibCategories?.map((c) => [c.category, c.items?.map((i) => [i.name, i.desc, i.example])])
                   ) && (
@@ -1217,7 +1310,7 @@ export default function LanguageReferenceModal({
                   )}
 
                   {/* 6. Invocation, Imports, Errors & Concurrency */}
-                  {showSec('errors') && matchesQuery(langRef.invocation, langRef.errorAndConcurrency) && (
+                  {showSec('errors') && (langRef.invocation || langRef.errorAndConcurrency?.length > 0) && matchesQuery(langRef.invocation, langRef.errorAndConcurrency) && (
                     <div className="space-y-3">
                       {langRef.invocation && (
                         <div className="space-y-2.5">
@@ -1328,27 +1421,29 @@ export default function LanguageReferenceModal({
                   )}
 
                   {/* 8. Libraries, Security, Performance & Tooling */}
-                  {showSec('tooling') && matchesQuery(langRef.libraries, langRef.toolingAndSecurity) && (
+                  {showSec('tooling') && (langRef.libraries?.length > 0 || langRef.toolingAndSecurity?.length > 0) && matchesQuery(langRef.libraries, langRef.toolingAndSecurity) && (
                     <div className="space-y-4">
-                      <div className="space-y-2.5">
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                          <Library className="w-3.5 h-3.5 text-cyan-500" />
-                          <span>{isEn ? 'Popular Libraries & Ecosystem' : 'أشهر المكتبات والأطر وأدوات البيئة'}</span>
-                        </h4>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          {langRef.libraries?.map((lib, idx) => (
-                            <div
-                              key={idx}
-                              className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50 flex flex-col gap-1"
-                            >
-                              <span className="font-mono text-xs font-bold text-cyan-600 dark:text-cyan-400" dir="ltr">
-                                {lib.name}
-                              </span>
-                              <span className="text-xs text-slate-600 dark:text-slate-300">{lib.role}</span>
-                            </div>
-                          ))}
+                      {langRef.libraries?.length > 0 && (
+                        <div className="space-y-2.5">
+                          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                            <Library className="w-3.5 h-3.5 text-cyan-500" />
+                            <span>{isEn ? 'Popular Libraries & Ecosystem' : 'أشهر المكتبات والأطر وأدوات البيئة'}</span>
+                          </h4>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {langRef.libraries.map((lib, idx) => (
+                              <div
+                                key={idx}
+                                className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50 flex flex-col gap-1"
+                              >
+                                <span className="font-mono text-xs font-bold text-cyan-600 dark:text-cyan-400" dir="ltr">
+                                  {lib.name}
+                                </span>
+                                <span className="text-xs text-slate-600 dark:text-slate-300">{lib.role}</span>
+                              </div>
+                            ))}
+                          </div>
                         </div>
-                      </div>
+                      )}
 
                       {langRef.toolingAndSecurity?.length > 0 && (
                         <div className="space-y-2">
@@ -1373,70 +1468,110 @@ export default function LanguageReferenceModal({
                   )}
 
                   {/* 9. Complete Keywords & Progressive Examples */}
-                  {showSec('examples') && matchesQuery(langRef.keywords, langRef.examples) && (
+                  {showSec('examples') && (langRef.keywords?.length > 0 || langRef.examples?.length > 0) && matchesQuery(langRef.keywords, langRef.examples) && (
                     <div className="space-y-4">
-                      <div className="space-y-2">
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                          {t('langRefKeywordsHeading')} ({langRef.keywords?.length || 0})
-                        </h4>
-                        <div className="flex flex-wrap gap-1.5">
-                          {langRef.keywords?.map((kw, idx) => (
-                            <span
-                              key={idx}
-                              className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 font-mono text-xs text-sky-600 dark:text-sky-400"
-                              dir="ltr"
-                            >
-                              {kw}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="space-y-3">
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                          {isEn ? 'Code Examples (Zero to Pro)' : 'أمثلة أكواد متدرجة (من الصفر إلى الاحتراف)'}
-                        </h4>
-                        <div className="space-y-3">
-                          {langRef.examples?.map((ex, idx) => {
-                            const key = `ex-${idx}`;
-                            return (
-                              <div
-                                key={key}
-                                className="rounded-xl border border-slate-300 dark:border-slate-700 bg-[#0d1117] overflow-hidden"
+                      {langRef.keywords?.length > 0 && (
+                        <div className="space-y-2">
+                          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            {t('langRefKeywordsHeading')} ({langRef.keywords.length})
+                          </h4>
+                          <div className="flex flex-wrap gap-1.5">
+                            {langRef.keywords.map((kw, idx) => (
+                              <span
+                                key={idx}
+                                className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 font-mono text-xs text-sky-600 dark:text-sky-400"
+                                dir="ltr"
                               >
-                                <div className="px-4 py-2 border-b border-slate-800 bg-[#161b22] flex flex-wrap items-center justify-between gap-2 text-xs">
-                                  <div className="flex items-center gap-2">
-                                    <span className="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-semibold text-[11px]">
-                                      {ex.level}
-                                    </span>
-                                    <span className="text-slate-200 font-medium">{ex.title}</span>
-                                  </div>
-                                  <div className="flex items-center gap-1.5">
-                                    <button
-                                      type="button"
-                                      onClick={() => handleCopyText(ex.code, key)}
-                                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-700 bg-slate-800 hover:border-sky-500 text-[11px] text-slate-200"
-                                    >
-                                      {copiedKey === key ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                                      <span>{copiedKey === key ? t('copied') : t('sourceCopyBtn')}</span>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleInsertIntoIde(ex.code)}
-                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-[11px] font-semibold text-white"
-                                    >
-                                      <Play className="w-3 h-3" />
-                                      <span>{t('langRefInsertBtn')}</span>
-                                    </button>
-                                  </div>
-                                </div>
-                                <pre dir="ltr" className="m-0 p-3.5 font-mono text-xs leading-relaxed text-slate-200 whitespace-pre-wrap overflow-x-auto select-text">
-                                  {ex.code}
-                                </pre>
-                              </div>
-                            );
-                          })}
+                                {kw}
+                              </span>
+                            ))}
+                          </div>
                         </div>
+                      )}
+
+                      {langRef.examples?.length > 0 && (
+                        <div className="space-y-3">
+                          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            {isEn ? 'Code Examples (Zero to Pro)' : 'أمثلة أكواد متدرجة (من الصفر إلى الاحتراف)'}
+                          </h4>
+                          <div className="space-y-3">
+                            {langRef.examples.map((ex, idx) => {
+                              const key = `ex-${idx}`;
+                              return (
+                                <div
+                                  key={key}
+                                  className="rounded-xl border border-slate-300 dark:border-slate-700 bg-[#0d1117] overflow-hidden"
+                                >
+                                  <div className="px-4 py-2 border-b border-slate-800 bg-[#161b22] flex flex-wrap items-center justify-between gap-2 text-xs">
+                                    <div className="flex items-center gap-2">
+                                      <span className="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-semibold text-[11px]">
+                                        {ex.level}
+                                      </span>
+                                      <span className="text-slate-200 font-medium">{ex.title}</span>
+                                    </div>
+                                    <div className="flex items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleCopyText(ex.code, key)}
+                                        className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-700 bg-slate-800 hover:border-sky-500 text-[11px] text-slate-200"
+                                      >
+                                        {copiedKey === key ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                                        <span>{copiedKey === key ? t('copied') : t('sourceCopyBtn')}</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleInsertIntoIde(ex.code)}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-[11px] font-semibold text-white"
+                                      >
+                                        <Play className="w-3 h-3" />
+                                        <span>{t('langRefInsertBtn')}</span>
+                                      </button>
+                                    </div>
+                                  </div>
+                                  <pre dir="ltr" className="m-0 p-3.5 font-mono text-xs leading-relaxed text-slate-200 whitespace-pre-wrap overflow-x-auto select-text">
+                                    {ex.code}
+                                  </pre>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {currentLangMeta.isCustom && langRef.example && (!langRef.examples || langRef.examples.length === 0) && (
+                    <div className="space-y-2">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        {isEn ? 'Starter Template' : 'قالب البداية'}
+                      </h4>
+                      <div className="rounded-xl border border-slate-300 dark:border-slate-700 bg-[#0d1117] overflow-hidden">
+                        <div className="px-4 py-2 border-b border-slate-800 bg-[#161b22] flex items-center justify-between gap-2 text-xs">
+                          <span className="text-slate-200 font-medium font-mono" dir="ltr">
+                            main.{currentLangMeta.ext}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleCopyText(langRef.example, 'custom-starter')}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-700 bg-slate-800 hover:border-sky-500 text-[11px] text-slate-200"
+                            >
+                              {copiedKey === 'custom-starter' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                              <span>{copiedKey === 'custom-starter' ? t('copied') : t('sourceCopyBtn')}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleInsertIntoIde(langRef.example)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-[11px] font-semibold text-white"
+                            >
+                              <Play className="w-3 h-3" />
+                              <span>{t('langRefInsertBtn')}</span>
+                            </button>
+                          </div>
+                        </div>
+                        <pre dir="ltr" className="m-0 p-3.5 font-mono text-xs leading-relaxed text-slate-200 whitespace-pre-wrap overflow-x-auto select-text">
+                          {langRef.example}
+                        </pre>
                       </div>
                     </div>
                   )}
@@ -1457,29 +1592,55 @@ export default function LanguageReferenceModal({
               )}
 
               {activeTab === 'levels' && (
-                <LevelsMasteryView
-                  langId={selectedId}
-                  langMeta={currentLangMeta}
-                  locale={locale}
-                  curriculumSummary={curriculumSummary}
-                  allLevelSummaries={allLevelSummaries}
-                  activeLevel={activeLevel}
-                  currentLevelNum={currentLevelNum}
-                  completedSet={completedSet}
-                  quickPassedSet={quickPassedSet}
-                  explanationViewedSet={explanationViewedSet}
-                  quickTestFailedSet={quickTestFailedSet}
-                  maxUnlockedLevel={maxUnlockedLevel}
-                  exerciseState={currentExerciseState}
-                  gradeResult={gradeResult}
-                  lockNotice={lockNotice}
-                  onSelectLevel={handleSelectLevel}
-                  onUpdateExerciseState={handleUpdateExerciseState}
-                  onGradeFullLevel={handleGradeFullLevel}
-                  onRevealExplanation={handleRevealExplanation}
-                  onSubmitQuickBlindTest={handleSubmitQuickBlindTest}
-                  onInsertIntoIde={handleInsertIntoIde}
-                />
+                currentLangMeta?.isCustom && curriculumSummary.totalLevels === 0 ? (
+                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-6 text-center space-y-3">
+                    <GraduationCap className="w-10 h-10 text-emerald-500 mx-auto" />
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                      {isEn
+                        ? 'No interactive levels added yet'
+                        : 'لم يضف منشئ هذه اللغة مستويات بعد'}
+                    </h3>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+                      {isEn
+                        ? 'Adding levels and quizzes for community languages is completely optional.'
+                        : 'إضافة المستويات والاختبارات للغات المجتمع اختيارية تماماً — يمكن للمنشئ إضافتها في أي وقت.'}
+                    </p>
+                    {(currentLangMeta.creatorId === currentCreatorId || currentUser?.isAdmin) && onEditCustomLang && (
+                      <button
+                        type="button"
+                        onClick={() => onEditCustomLang(currentLangMeta)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>{isEn ? 'Add Levels to This Language' : 'إضافة مستويات لهذه اللغة'}</span>
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <LevelsMasteryView
+                    langId={selectedId}
+                    langMeta={currentLangMeta}
+                    locale={locale}
+                    curriculumSummary={curriculumSummary}
+                    allLevelSummaries={allLevelSummaries}
+                    activeLevel={activeLevel}
+                    currentLevelNum={currentLevelNum}
+                    completedSet={completedSet}
+                    quickPassedSet={quickPassedSet}
+                    explanationViewedSet={explanationViewedSet}
+                    quickTestFailedSet={quickTestFailedSet}
+                    maxUnlockedLevel={maxUnlockedLevel}
+                    exerciseState={currentExerciseState}
+                    gradeResult={gradeResult}
+                    lockNotice={lockNotice}
+                    onSelectLevel={handleSelectLevel}
+                    onUpdateExerciseState={handleUpdateExerciseState}
+                    onGradeFullLevel={handleGradeFullLevel}
+                    onRevealExplanation={handleRevealExplanation}
+                    onSubmitQuickBlindTest={handleSubmitQuickBlindTest}
+                    onInsertIntoIde={handleInsertIntoIde}
+                  />
+                )
               )}
 
               {activeTab === 'capstones' && (

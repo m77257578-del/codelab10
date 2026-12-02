@@ -45,6 +45,11 @@ export function getLangSyntaxFamily(langId = 'js') {
 }
 
 export function getLanguageLevelCount(langId = 'js') {
+  const meta = getLangMeta(langId);
+  if (meta?.isCustom) {
+    return meta.hasLevels && Array.isArray(meta.levels) ? meta.levels.length : 0;
+  }
+
   const id = String(langId || 'js').toLowerCase();
   const family = getLangSyntaxFamily(id);
 
@@ -96,7 +101,77 @@ const TIER_LABELS = {
   },
 };
 
+function escapeRegexStr(s = '') {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildCustomCurriculumLevel(meta, levelNumber, locale = 'ar') {
+  const isEn = locale === 'en';
+  const list = Array.isArray(meta?.levels) ? meta.levels : [];
+  if (!list.length) return null;
+  const idx = Math.max(0, Math.min(list.length - 1, (Math.floor(Number(levelNumber) || 1)) - 1));
+  const raw = list[idx] || {};
+  const lv = idx + 1;
+
+  const hasDrill = Boolean(String(raw.solution || '').trim() || String(raw.starterCode || '').trim() || String(raw.task || '').trim());
+  const kwChecks = (Array.isArray(raw.checksKeywords) ? raw.checksKeywords : [])
+    .filter(Boolean)
+    .map((kw, kIdx) => ({
+      id: `custom_chk_${lv}_${kIdx}`,
+      ar: `استخدام "${kw}"`,
+      en: `Include "${kw}"`,
+      re: new RegExp(escapeRegexStr(kw), 'i'),
+    }));
+
+  const drills = hasDrill
+    ? [{
+        id: `custom_drill_${lv}`,
+        kind: 'write',
+        titleAr: 'التمرين العملي',
+        titleEn: 'Coding Exercise',
+        promptAr: raw.task || raw.title || `أكمل التمرين البرمجي للغة ${meta.label}`,
+        promptEn: raw.task || raw.title || `Complete the coding exercise for ${meta.label}`,
+        starter: raw.starterCode || '',
+        solution: raw.solution || '',
+        checks: kwChecks.length > 0
+          ? kwChecks
+          : [{ id: 'custom_nonempty', ar: 'كتابة الحل المطلوب', en: 'Write your code solution', re: /\S{2,}/ }],
+      }]
+    : [];
+
+  return {
+    langId: meta.id,
+    levelNumber: lv,
+    totalLevels: list.length,
+    isExam: false,
+    isCustomLevel: true,
+    conceptId: `custom_${meta.id}_${lv}`,
+    syntaxTag: raw.syntaxTag || `.${meta.ext}`,
+    tier: 'zero',
+    tierLabel: isEn ? 'Community Level' : 'مستوى مخصص',
+    title: raw.title || (isEn ? `Level ${lv}` : `المستوى ${lv}`),
+    explanation: raw.explanation || (isEn ? 'Follow the instructions below to complete this level.' : 'اتبع التعليمات أدناه لإتمام هذا المستوى.'),
+    rule: raw.explanation || '',
+    trap: '',
+    goodExpr: raw.solution || '',
+    badExpr: '',
+    task: raw.task || (isEn ? 'Complete the quiz and exercise below.' : 'أكمل الأسئلة والتمرين التالي.'),
+    hint: raw.hint || (raw.solution ? (isEn ? `Check solution structure: ${raw.solution.slice(0, 80)}` : `راجع بنية الحل المطلوب`) : ''),
+    mcq: Array.isArray(raw.mcq) ? raw.mcq : [],
+    tf: Array.isArray(raw.tf) ? raw.tf : [],
+    drills,
+    starterCode: drills[0]?.starter || '',
+    solution: drills[0]?.solution || '',
+    checks: drills[0]?.checks || [],
+  };
+}
+
 export function getCurriculumLevel(langId = 'js', levelNumber = 1, locale = 'ar') {
+  const meta = getLangMeta(langId);
+  if (meta?.isCustom) {
+    return buildCustomCurriculumLevel(meta, levelNumber, locale);
+  }
+
   const totalLevels = getLanguageLevelCount(langId);
   const lv = Math.max(1, Math.min(totalLevels, Math.floor(Number(levelNumber) || 1)));
   const family = getLangSyntaxFamily(langId);
@@ -115,6 +190,20 @@ export function getCurriculumLevel(langId = 'js', levelNumber = 1, locale = 'ar'
 
 export function getAllCurriculumLevelSummaries(langId = 'js', locale = 'ar') {
   const isEn = locale === 'en';
+  const meta = getLangMeta(langId);
+  if (meta?.isCustom) {
+    if (!meta.hasLevels || !Array.isArray(meta.levels)) return [];
+    return meta.levels.map((lv, idx) => ({
+      levelNumber: idx + 1,
+      isExam: false,
+      examNumber: null,
+      tier: 'zero',
+      tierLabel: isEn ? 'Community Level' : 'مستوى مخصص',
+      syntaxTag: lv.syntaxTag || `.${meta.ext}`,
+      title: lv.title || (isEn ? `Level ${idx + 1}` : `المستوى ${idx + 1}`),
+    }));
+  }
+
   const totalLevels = getLanguageLevelCount(langId);
   const family = getLangSyntaxFamily(langId);
   const conceptBank = getConceptBankForFamily(family);
@@ -161,10 +250,24 @@ export function getAllCurriculumLevelSummaries(langId = 'js', locale = 'ar') {
 }
 
 export function getCurriculumSummary(langId = 'js', locale = 'ar') {
+  const isEn = locale === 'en';
+  const meta = getLangMeta(langId);
+  if (meta?.isCustom) {
+    const totalLevels = meta.hasLevels && Array.isArray(meta.levels) ? meta.levels.length : 0;
+    return {
+      totalLevels,
+      totalLessons: totalLevels,
+      totalExams: 0,
+      isCustom: true,
+      tiers: totalLevels > 0
+        ? [{ id: 'zero', label: isEn ? 'Community Track' : 'المستويات المخصصة', from: 1, to: totalLevels }]
+        : [],
+    };
+  }
+
   const totalLevels = getLanguageLevelCount(langId);
   const totalExams = Math.floor(totalLevels / 6);
   const totalLessons = totalLevels - totalExams;
-  const isEn = locale === 'en';
   const q1 = Math.floor(totalLevels * 0.25);
   const q2 = Math.floor(totalLevels * 0.55);
   const q3 = Math.floor(totalLevels * 0.8);

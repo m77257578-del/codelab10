@@ -140,15 +140,22 @@ export default function LevelsMasteryView({
   const hasFailedQuickTest = quickTestFailedSet.has(currentLevelNum);
   const canOpenNext = currentLevelNum < curriculumSummary.totalLevels && currentLevelNum + 1 <= maxUnlockedLevel;
 
-  // Quick Blind Test eligibility: ONLY on current unlocked uncompleted level before viewing explanation or failing quick test
+  const blindTotalQuestions = (activeLevel?.mcq?.length || 0) + (activeLevel?.tf?.length || 0);
+  const blindAnsweredCount =
+    (activeLevel?.mcq || []).filter((q) => typeof blindMcqAnswers[q.id] === 'number').length +
+    (activeLevel?.tf || []).filter((q) => typeof blindTfAnswers[q.id] === 'boolean').length;
+
+  // Quick Blind Test eligibility: ONLY on current unlocked uncompleted level with quiz questions before viewing explanation
   const canTakeQuickBlindTest =
-    !isLockedView && !isCurrentDone && !hasViewedExplanation && !hasFailedQuickTest;
+    blindTotalQuestions > 0 && !isLockedView && !isCurrentDone && !hasViewedExplanation && !hasFailedQuickTest;
 
   // Whether the full lesson content & exercises are currently revealed:
   // - Completed levels: always visible
-  // - Locked future levels (e.g. Level 40 when at Level 20): visible in read-only preview mode!
+  // - Locked future levels: visible in read-only preview mode!
+  // - Levels with 0 blind questions (e.g. drill-only custom levels): always visible
   // - Current uncompleted level: visible once user chooses to view explanation (or after failing blind test)
-  const isStudyContentVisible = isCurrentDone || isLockedView || hasViewedExplanation || hasFailedQuickTest;
+  const isStudyContentVisible =
+    blindTotalQuestions === 0 || isCurrentDone || isLockedView || hasViewedExplanation || hasFailedQuickTest;
 
   const setMcqPick = (qId, optionIdx) => {
     if (isLockedView) return;
@@ -182,11 +189,6 @@ export default function LevelsMasteryView({
       setTimeout(() => setCopiedKey(''), 1500);
     } catch {}
   };
-
-  const blindTotalQuestions = (activeLevel?.mcq?.length || 0) + (activeLevel?.tf?.length || 0);
-  const blindAnsweredCount =
-    (activeLevel?.mcq || []).filter((q) => typeof blindMcqAnswers[q.id] === 'number').length +
-    (activeLevel?.tf || []).filter((q) => typeof blindTfAnswers[q.id] === 'boolean').length;
 
   const handleOpenBlindTest = () => {
     if (!canTakeQuickBlindTest) return;
@@ -697,7 +699,8 @@ export default function LevelsMasteryView({
       {/* Exercises Section: visible when explanation is revealed, completed, OR in read-only preview mode */}
       {isStudyContentVisible && (
         <>
-          {/* Section A: Multiple-Choice Questions (3 or 5) */}
+          {/* Section A: Multiple-Choice Questions */}
+          {(activeLevel.mcq?.length || 0) > 0 && (
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 p-4 space-y-3">
             <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-800 dark:text-slate-100">
               <div className="flex items-center gap-2">
@@ -767,8 +770,10 @@ export default function LevelsMasteryView({
               })}
             </div>
           </div>
+          )}
 
-          {/* Section B: True / False Questions (3 or 4) */}
+          {/* Section B: True / False Questions */}
+          {(activeLevel.tf?.length || 0) > 0 && (
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 p-4 space-y-3">
             <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-800 dark:text-slate-100">
               <div className="flex items-center gap-2">
@@ -839,9 +844,10 @@ export default function LevelsMasteryView({
               })}
             </div>
           </div>
+          )}
 
-          {/* Section C: 3 Interactive Coding / Bug-Fix Drills */}
-          {currentDrill && (
+          {/* Section C: Interactive Coding / Bug-Fix Drills */}
+          {currentDrill ? (
             <div className="rounded-xl border border-slate-300 dark:border-slate-700 bg-[#0d1117] overflow-hidden">
               <div className="px-4 py-2.5 border-b border-slate-800 bg-[#161b22] flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -1097,6 +1103,39 @@ export default function LevelsMasteryView({
                   )}
                 </div>
               </div>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={currentLevelNum <= 1}
+                  onClick={() => onSelectLevel(currentLevelNum - 1)}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 disabled:opacity-40"
+                >
+                  {isEn ? 'Prev Level' : 'المستوى السابق'}
+                </button>
+                <button
+                  type="button"
+                  disabled={!canOpenNext}
+                  onClick={() => onSelectLevel(currentLevelNum + 1)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 disabled:opacity-40"
+                >
+                  {!canOpenNext && currentLevelNum < curriculumSummary.totalLevels && <Lock className="w-3 h-3 text-amber-500" />}
+                  <span>{isEn ? 'Next Level' : 'المستوى التالي'}</span>
+                </button>
+              </div>
+              {!isLockedView && (
+                <button
+                  type="button"
+                  data-testid="grade-full-level-btn"
+                  onClick={onGradeFullLevel}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm transition-colors"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>{isEn ? 'Grade Level' : 'تصحيح المستوى'}</span>
+                </button>
+              )}
             </div>
           )}
         </>

@@ -990,8 +990,10 @@ export function gradeSingleDrill(langId, drill, userCode = '', locale = 'ar', di
     };
   }
 
-  const balanced = checkDelimitersBalanced(raw);
-  const diags = typeof diagnoseFn === 'function'
+  const customMeta = getLangMeta(langId);
+  const isCustomSyntaxFree = Boolean(customMeta?.isCustom && customMeta?.runMode === 'none');
+  const balanced = isCustomSyntaxFree ? true : checkDelimitersBalanced(raw);
+  const diags = !isCustomSyntaxFree && typeof diagnoseFn === 'function'
     ? diagnoseFn(raw, langId, locale).filter((d) => d.severity === 'error')
     : [];
 

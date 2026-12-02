@@ -26,7 +26,7 @@ import {
 } from './previewBundler';
 import { injectInfiniteLoopGuards } from './loopGuard';
 import { buildImportMapScriptTag, extractExternalSpecifiersFromCode } from './cdnResolver';
-import { detectLang } from './workspaces';
+import { detectLang, getLangMeta } from './workspaces';
 import {
   JS_TS_FAMILY_LANGS,
   PYTHON_FAMILY_LANGS,
@@ -1012,6 +1012,19 @@ export function transpileWorkspaceFileToWeb({ lang, code, files = {}, activeFile
 }
 
 export async function runCode(lang, code, files = {}, locale = 'ar') {
+  const customMeta = getLangMeta(lang);
+  if (customMeta?.isCustom) {
+    if (customMeta.runMode === 'js') return runWorker(code);
+    if (customMeta.runMode === 'python') return runPy(code, files);
+    if (customMeta.runMode === 'web') return { out: code };
+    return {
+      noRun: true,
+      err:
+        locale === 'en'
+          ? `Custom language "${customMeta.label}" is configured as editor/reference-only.`
+          : `اللغة المخصصة "${customMeta.label}" مضبوطة للكتابة والمرجع فقط بدون تشغيل مباشر.`,
+    };
+  }
   if (PYTHON_FAMILY_LANGS.has(lang)) return runPy(code, files);
   if (['json', 'json5', 'jsonc', 'jsonld', 'jupyter'].includes(lang)) return runJson(code);
   if (SQL_FAMILY_LANGS.has(lang)) return runSql(code, files);

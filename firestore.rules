@@ -153,5 +153,29 @@ service cloud.firestore {
         && incoming().createdAt is string;
       allow delete: if isValidId(notifId);
     }
+
+    // Community-shared custom programming languages (with optional dictionary & levels)
+    match /custom_languages/{langId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(langId)
+        && incoming().id is string && incoming().id == langId && incoming().id.size() <= 64
+        && incoming().label is string && incoming().label.size() >= 1 && incoming().label.size() <= 80
+        && incoming().ext is string && incoming().ext.size() >= 1 && incoming().ext.size() <= 16
+        && incoming().category in ['web', 'systems', 'scripting', 'data', 'ai', 'cloud', 'mobile', 'web3']
+        && incoming().creatorId is string && incoming().creatorId.size() >= 1 && incoming().creatorId.size() <= 128
+        && incoming().creatorName is string && incoming().creatorName.size() >= 1 && incoming().creatorName.size() <= 100
+        && (!('badge' in incoming()) || (incoming().badge is string && incoming().badge.size() <= 8))
+        && (!('badgeColor' in incoming()) || (incoming().badgeColor is string && incoming().badgeColor.size() <= 24))
+        && (!('syntaxFamily' in incoming()) || (incoming().syntaxFamily is string && incoming().syntaxFamily.size() <= 32))
+        && (!('runMode' in incoming()) || incoming().runMode in ['none', 'js', 'python', 'web'])
+        && (!('starter' in incoming()) || (incoming().starter is string && incoming().starter.size() <= 15000))
+        && (!('descriptionAr' in incoming()) || (incoming().descriptionAr is string && incoming().descriptionAr.size() <= 1000))
+        && (!('descriptionEn' in incoming()) || (incoming().descriptionEn is string && incoming().descriptionEn.size() <= 1000))
+        && (!('hasDictionary' in incoming()) || incoming().hasDictionary is bool)
+        && (!('dictionary' in incoming()) || incoming().dictionary == null || incoming().dictionary is map)
+        && (!('hasLevels' in incoming()) || incoming().hasLevels is bool)
+        && (!('levels' in incoming()) || (incoming().levels is list && incoming().levels.size() <= 50));
+      allow delete: if isValidId(langId);
+    }
   }
 }
