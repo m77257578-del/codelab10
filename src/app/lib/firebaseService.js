@@ -611,7 +611,227 @@ export function subscribeUserCertificates(uid, callback) {
   );
 }
 
-// ---------- Cloud Projects + Publish Links + Import Permissions ----------
+// ---------- Cloud Projects + Unlimited Chunked Storage + Cross-Device Sync ----------
+
+const INLINE_PROJECT_MAX_BYTES = 420000;
+const INLINE_PROJECT_MAX_FILES = 150;
+const CHUNK_TARGET_BYTES = 400000;
+const SINGLE_PART_MAX_CHARS = 320000;
+
+function estimateEntrySize(val) {
+  if (typeof val === 'string') return val.length;
+  if (val && typeof val === 'object') {
+    try {
+      return JSON.stringify(val).length;
+    } catch {
+      return 1024;
+    }
+  }
+  return 0;
+}
+
+function buildFileChunkDocs(projectId, ownerId, projectName, files = {}) {
+  const entries = [];
+  for (const [path, val] of Object.entries(files || {})) {
+    if (!path) continue;
+    if (typeof val === 'string') {
+      if (val.length <= SINGLE_PART_MAX_CHARS) {
+        entries.push({ path, kind: 'text', value: val, size: val.length });
+      } else {
+        const totalParts = Math.ceil(val.length / SINGLE_PART_MAX_CHARS);
+        for (let p = 0; p < totalParts; p++) {
+          const slice = val.slice(p * SINGLE_PART_MAX_CHARS, (p + 1) * SINGLE_PART_MAX_CHARS);
+          entries.push({
+            path,
+            kind: 'text_part',
+            value: slice,
+            partIndex: p,
+            totalParts,
+            size: slice.length,
+          });
+        }
+      }
+    } else if (val && typeof val === 'object' && val.__media) {
+      const dataUrl = String(val.dataUrl || '');
+      if (dataUrl.length <= SINGLE_PART_MAX_CHARS) {
+        entries.push({ path, kind: 'media', value: val, size: dataUrl.length + 256 });
+      } else {
+        const totalParts = Math.ceil(dataUrl.length / SINGLE_PART_MAX_CHARS);
+        for (let p = 0; p < totalParts; p++) {
+          const slice = dataUrl.slice(p * SINGLE_PART_MAX_CHARS, (p + 1) * SINGLE_PART_MAX_CHARS);
+          entries.push({
+            path,
+            kind: 'media_part',
+            value: slice,
+            partIndex: p,
+            totalParts,
+            mime: val.mime || 'application/octet-stream',
+            name: val.name || path.split('/').pop() || 'media',
+            mediaSize: Number(val.size || 0),
+            size: slice.length + 128,
+          });
+        }
+      }
+    }
+  }
+
+  const chunks = [];
+  let current = [];
+  let currentBytes = 0;
+  for (const item of entries) {
+    const itemSize = item.size + item.path.length + 80;
+    if (current.length > 0 && (currentBytes + itemSize > CHUNK_TARGET_BYTES || current.length >= 1500)) {
+      chunks.push(current);
+      current = [];
+      currentBytes = 0;
+    }
+    const { size: _drop, ...cleanItem } = item;
+    current.push(cleanItem);
+    currentBytes += itemSize;
+  }
+  if (current.length > 0) chunks.push(current);
+
+  const safeName = String(projectName || 'project').trim().slice(0, 80) || 'project';
+  return chunks.map((chunkEntries, idx) => {
+    const chunkId = sanitizeDocId(`${projectId}__chunk_${idx}`);
+    return {
+      chunkId,
+      docData: {
+        id: chunkId,
+        ownerId: `${ownerId}__chunk`,
+        ownerName: 'chunk',
+        name: `${safeName} [part ${idx + 1}]`.slice(0, 120),
+        files: { entries: chunkEntries },
+        visibility: 'private',
+        allowImport: false,
+        isChunk: true,
+        parentProjectId: projectId,
+        chunkIndex: idx,
+        updatedAt: new Date().toISOString(),
+      },
+    };
+  });
+}
+
+function unpackChunkDocsToFiles(chunkDataList = [], inlineFiles = {}) {
+  const out = {};
+  if (inlineFiles && typeof inlineFiles === 'object' && !Array.isArray(inlineFiles.entries)) {
+    for (const [k, v] of Object.entries(inlineFiles)) {
+      out[k] = v;
+    }
+  }
+
+  const sorted = [...chunkDataList].sort((a, b) => Number(a?.chunkIndex || 0) - Number(b?.chunkIndex || 0));
+  const textParts = new Map();
+  const mediaParts = new Map();
+
+  for (const chunk of sorted) {
+    const entries = chunk?.files?.entries;
+    if (!Array.isArray(entries)) continue;
+    for (const item of entries) {
+      if (!item?.path) continue;
+      if (item.kind === 'text' || item.kind === 'media') {
+        out[item.path] = item.value;
+      } else if (item.kind === 'text_part') {
+        if (!textParts.has(item.path)) {
+          textParts.set(item.path, new Array(Number(item.totalParts || 1)).fill(''));
+        }
+        textParts.get(item.path)[Number(item.partIndex || 0)] = String(item.value || '');
+      } else if (item.kind === 'media_part') {
+        if (!mediaParts.has(item.path)) {
+          mediaParts.set(item.path, {
+            mime: item.mime || 'application/octet-stream',
+            name: item.name || item.path.split('/').pop() || 'media',
+            size: Number(item.mediaSize || 0),
+            parts: new Array(Number(item.totalParts || 1)).fill(''),
+          });
+        }
+        mediaParts.get(item.path).parts[Number(item.partIndex || 0)] = String(item.value || '');
+      }
+    }
+  }
+
+  for (const [path, parts] of textParts.entries()) {
+    out[path] = parts.join('');
+  }
+  for (const [path, meta] of mediaParts.entries()) {
+    out[path] = {
+      __media: true,
+      mime: meta.mime,
+      size: meta.size,
+      name: meta.name,
+      dataUrl: meta.parts.join(''),
+    };
+  }
+  return out;
+}
+
+async function writeFilesWithOptionalChunking({ projectId, ownerId, projectName, files = {}, previousChunkDocIds = [] }) {
+  const safeFiles = {};
+  let totalBytes = 0;
+  let fileCount = 0;
+  for (const [k, v] of Object.entries(files || {})) {
+    if (!k) continue;
+    if (typeof v === 'string' || (v && typeof v === 'object')) {
+      safeFiles[k] = v;
+      totalBytes += estimateEntrySize(v) + k.length + 16;
+      fileCount += 1;
+    }
+  }
+
+  const fitsInline = totalBytes <= INLINE_PROJECT_MAX_BYTES && fileCount <= INLINE_PROJECT_MAX_FILES;
+
+  if (fitsInline) {
+    if (Array.isArray(previousChunkDocIds) && previousChunkDocIds.length > 0) {
+      await Promise.all(
+        previousChunkDocIds.map((cid) => deleteDoc(doc(db, 'projects', sanitizeDocId(cid))).catch(() => {}))
+      );
+    }
+    return { inlineFiles: safeFiles, chunkDocIds: [], fileCount };
+  }
+
+  const chunkDocs = buildFileChunkDocs(projectId, ownerId, projectName, safeFiles);
+  const newChunkIds = chunkDocs.map((c) => c.chunkId);
+
+  const batchSize = 8;
+  for (let i = 0; i < chunkDocs.length; i += batchSize) {
+    const slice = chunkDocs.slice(i, i + batchSize);
+    await Promise.all(
+      slice.map((c) => setDoc(doc(db, 'projects', c.chunkId), c.docData))
+    );
+  }
+
+  const staleIds = (Array.isArray(previousChunkDocIds) ? previousChunkDocIds : []).filter(
+    (cid) => !newChunkIds.includes(cid)
+  );
+  if (staleIds.length > 0) {
+    await Promise.all(
+      staleIds.map((cid) => deleteDoc(doc(db, 'projects', sanitizeDocId(cid))).catch(() => {}))
+    );
+  }
+
+  return { inlineFiles: {}, chunkDocIds: newChunkIds, fileCount };
+}
+
+export async function resolveCloudProjectFiles(proj) {
+  if (!proj) return {};
+  const chunkIds = Array.isArray(proj.chunkDocIds) ? proj.chunkDocIds : [];
+  if (chunkIds.length === 0) {
+    return proj.files && typeof proj.files === 'object' ? proj.files : {};
+  }
+  const chunkDatas = [];
+  const batchSize = 10;
+  for (let i = 0; i < chunkIds.length; i += batchSize) {
+    const slice = chunkIds.slice(i, i + batchSize);
+    const snaps = await Promise.all(
+      slice.map((cid) => getDoc(doc(db, 'projects', sanitizeDocId(cid))).catch(() => null))
+    );
+    for (const s of snaps) {
+      if (s && s.exists()) chunkDatas.push(s.data());
+    }
+  }
+  return unpackChunkDocsToFiles(chunkDatas, proj.files || {});
+}
 
 function sanitizeProjectFilesForFirestore(files = {}) {
   const out = {};
@@ -638,7 +858,7 @@ export async function saveCloudProject({
   description = '',
   entryFile = 'index.html',
   files = {},
-  visibility = 'public',
+  visibility = 'private',
   allowImport = false,
 }) {
   if (!owner?.uid) throw new Error('Sign in required to save cloud project');
@@ -647,8 +867,7 @@ export async function saveCloudProject({
     throw new Error('NO_PUBLISH_PERMISSION');
   }
   const projectId = sanitizeDocId(id || `proj_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
-  const safeFiles = sanitizeProjectFilesForFirestore(files);
-  const fileKeys = Object.keys(safeFiles);
+  const fileKeys = Object.keys(files || {}).filter((k) => Boolean(k));
   const exts = Array.from(
     new Set(
       fileKeys
@@ -661,21 +880,32 @@ export async function saveCloudProject({
     )
   ).slice(0, 6);
 
-  const existingSnap = await getDoc(doc(db, 'projects', projectId));
-  const existing = existingSnap.exists() ? existingSnap.data() : null;
+  const existingSnap = await getDoc(doc(db, 'projects', projectId)).catch(() => null);
+  const existing = existingSnap?.exists() ? existingSnap.data() : null;
+
+  const cleanName = String(name || 'my-codelab-project').trim().slice(0, 120) || 'my-codelab-project';
+  const { inlineFiles, chunkDocIds, fileCount } = await writeFilesWithOptionalChunking({
+    projectId,
+    ownerId: owner.uid,
+    projectName: cleanName,
+    files,
+    previousChunkDocIds: existing?.chunkDocIds || [],
+  });
 
   const payload = {
     id: projectId,
     ownerId: owner.uid,
     ownerName: String(owner.displayName || 'Coder').slice(0, 100),
     ownerPhoto: String(owner.photoURL || ''),
-    name: String(name || 'my-codelab-project').trim().slice(0, 120) || 'my-codelab-project',
+    name: cleanName,
     description: String(description || '').trim().slice(0, 600),
-    entryFile: entryFile && safeFiles[entryFile] !== undefined ? entryFile : fileKeys[0] || 'index.html',
-    files: safeFiles,
-    fileCount: fileKeys.length,
+    entryFile: entryFile && files[entryFile] !== undefined ? entryFile : fileKeys[0] || 'index.html',
+    files: inlineFiles,
+    chunkDocIds,
+    hasChunks: chunkDocIds.length > 0,
+    fileCount,
     extensions: exts,
-    visibility: visibility === 'private' ? 'private' : 'public',
+    visibility: visibility === 'public' ? 'public' : 'private',
     allowImport: Boolean(allowImport),
     viewsCount: existing?.viewsCount || 0,
     forksCount: existing?.forksCount || 0,
@@ -688,7 +918,7 @@ export async function saveCloudProject({
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `projects/${projectId}`);
   }
-  return payload;
+  return { ...payload, files };
 }
 
 export async function updateCloudProjectSettings(projectId, patch) {
@@ -705,10 +935,18 @@ export async function updateCloudProjectSettings(projectId, patch) {
 
 export async function deleteCloudProject(projectId) {
   if (!projectId) return;
+  const cleanId = sanitizeDocId(projectId);
   try {
-    await deleteDoc(doc(db, 'projects', projectId));
+    const snap = await getDoc(doc(db, 'projects', cleanId)).catch(() => null);
+    const chunkIds = snap?.exists() && Array.isArray(snap.data()?.chunkDocIds) ? snap.data().chunkDocIds : [];
+    if (chunkIds.length > 0) {
+      await Promise.all(
+        chunkIds.map((cid) => deleteDoc(doc(db, 'projects', sanitizeDocId(cid))).catch(() => {}))
+      );
+    }
+    await deleteDoc(doc(db, 'projects', cleanId));
   } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, `projects/${projectId}`);
+    handleFirestoreError(err, OperationType.DELETE, `projects/${cleanId}`);
   }
 }
 
@@ -716,7 +954,72 @@ export async function getCloudProjectById(projectId) {
   if (!projectId) return null;
   const cleanId = sanitizeDocId(projectId);
   const snap = await getDoc(doc(db, 'projects', cleanId));
-  return snap.exists() ? snap.data() : null;
+  if (!snap.exists()) return null;
+  const data = snap.data();
+  const resolvedFiles = await resolveCloudProjectFiles(data);
+  return { ...data, files: resolvedFiles };
+}
+
+export async function saveUserCloudWorkspace({
+  user,
+  projectName = 'my-codelab-project',
+  activeFile = '',
+  activeCloudProjectId = '',
+  files = {},
+  deviceId = '',
+  updatedAtMs = Date.now(),
+}) {
+  if (!user?.uid) return null;
+  const wsId = sanitizeDocId(`active_ws_${user.uid}`);
+  const cleanName = String(projectName || 'my-codelab-project').trim().slice(0, 120) || 'my-codelab-project';
+
+  const existingSnap = await getDoc(doc(db, 'projects', wsId)).catch(() => null);
+  const existing = existingSnap?.exists() ? existingSnap.data() : null;
+
+  const { inlineFiles, chunkDocIds, fileCount } = await writeFilesWithOptionalChunking({
+    projectId: wsId,
+    ownerId: `${user.uid}__ws`,
+    projectName: cleanName,
+    files,
+    previousChunkDocIds: existing?.chunkDocIds || [],
+  });
+
+  const payload = {
+    id: wsId,
+    ownerId: `${user.uid}__ws`,
+    ownerName: String(user.displayName || 'Coder').slice(0, 100),
+    name: cleanName,
+    projectName: cleanName,
+    activeFile: String(activeFile || '').slice(0, 240),
+    activeCloudProjectId: String(activeCloudProjectId || '').slice(0, 128),
+    files: inlineFiles,
+    chunkDocIds,
+    hasChunks: chunkDocIds.length > 0,
+    fileCount,
+    deviceId: String(deviceId || '').slice(0, 128),
+    visibility: 'private',
+    allowImport: false,
+    isActiveWorkspace: true,
+    updatedAtMs: Number(updatedAtMs || Date.now()),
+    updatedAt: new Date(Number(updatedAtMs || Date.now())).toISOString(),
+  };
+
+  await setDoc(doc(db, 'projects', wsId), payload);
+  return { ...payload, files };
+}
+
+export async function loadUserCloudWorkspace(uid) {
+  if (!uid) return null;
+  const wsId = sanitizeDocId(`active_ws_${uid}`);
+  try {
+    const snap = await getDoc(doc(db, 'projects', wsId));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    const resolvedFiles = await resolveCloudProjectFiles(data);
+    return { ...data, files: resolvedFiles };
+  } catch {
+    return null;
+  }
 }
 
 export async function incrementCloudProjectViews(projectId) {
@@ -740,6 +1043,7 @@ export function subscribePublicProjects(callback) {
     (snap) => {
       const list = snap.docs
         .map((d) => d.data())
+        .filter((p) => !p?.isChunk && !p?.isActiveWorkspace)
         .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
       callback(list);
     },
@@ -755,6 +1059,7 @@ export function subscribeMyProjects(ownerId, callback) {
     (snap) => {
       const list = snap.docs
         .map((d) => d.data())
+        .filter((p) => !p?.isChunk && !p?.isActiveWorkspace)
         .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
       callback(list);
     },

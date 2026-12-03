@@ -26,6 +26,7 @@ import {
   deleteCloudProject,
   incrementCloudProjectForks,
   requestProjectImport,
+  resolveCloudProjectFiles,
   respondToImportRequest,
   saveCloudProject,
   subscribeMyProjects,
@@ -171,6 +172,8 @@ export default function CloudProjectsModal({
     }
   };
 
+  const [loadingProjId, setLoadingProjId] = useState('');
+
   const handleImportProject = async (project) => {
     const isOwner = currentUser?.uid === project.ownerId;
     const approved = myRequestsMap[project.id]?.status === 'approved';
@@ -182,9 +185,26 @@ export default function CloudProjectsModal({
       );
       return;
     }
-    await incrementCloudProjectForks(project.id);
-    onLoadProjectIntoEditor?.(project);
-    onClose();
+    setLoadingProjId(project.id);
+    try {
+      const resolvedFiles = project.hasChunks ? await resolveCloudProjectFiles(project) : (project.files || {});
+      await incrementCloudProjectForks(project.id);
+      onLoadProjectIntoEditor?.({ ...project, files: resolvedFiles });
+      onClose();
+    } finally {
+      setLoadingProjId('');
+    }
+  };
+
+  const handlePreviewProject = async (project) => {
+    setLoadingProjId(project.id);
+    try {
+      const resolvedFiles = project.hasChunks ? await resolveCloudProjectFiles(project) : (project.files || {});
+      onPreviewCloudProject?.({ ...project, files: resolvedFiles });
+      onClose();
+    } finally {
+      setLoadingProjId('');
+    }
   };
 
   return (
@@ -497,11 +517,9 @@ export default function CloudProjectsModal({
                       <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
                         <button
                           type="button"
-                          onClick={() => {
-                            onPreviewCloudProject?.(proj);
-                            onClose();
-                          }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold"
+                          disabled={loadingProjId === proj.id}
+                          onClick={() => handlePreviewProject(proj)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold disabled:opacity-60"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>{isEn ? 'View Live' : 'معاينة'}</span>
@@ -625,10 +643,13 @@ export default function CloudProjectsModal({
 
                       <button
                         type="button"
+                        disabled={loadingProjId === proj.id}
                         onClick={() => handleImportProject(proj)}
-                        className="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold"
+                        className="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold disabled:opacity-60"
                       >
-                        {isEn ? 'Open in Editor' : 'فتح بالمحرر'}
+                        {loadingProjId === proj.id
+                          ? (isEn ? 'Loading...' : 'جاري الفتح...')
+                          : (isEn ? 'Open in Editor' : 'فتح بالمحرر')}
                       </button>
 
                       <button

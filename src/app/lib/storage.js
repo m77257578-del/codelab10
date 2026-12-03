@@ -558,24 +558,38 @@ export async function extractZipArchive(file) {
   }
 
   const loaded = {};
-  for (const { path, zipEntry } of rawEntries) {
-    const cleanPath = stripPrefix ? path.slice(stripPrefix.length) : path;
-    if (!cleanPath) continue;
-
-    if (ZIP_MEDIA_RE.test(cleanPath)) {
-      const base64 = await zipEntry.async('base64');
-      const ext = cleanPath.split('.').pop()?.toLowerCase() || 'png';
-      const mime = inferMediaMime(ext);
-      loaded[cleanPath] = {
-        __media: true,
-        mime,
-        size: zipEntry._data?.uncompressedSize || Math.floor((base64.length * 3) / 4),
-        name: cleanPath.split('/').pop(),
-        dataUrl: `data:${mime};base64,${base64}`,
-      };
-    } else {
-      const text = await zipEntry.async('text');
-      loaded[cleanPath] = text;
+  const zipBatchSize = 32;
+  for (let i = 0; i < rawEntries.length; i += zipBatchSize) {
+    const batch = rawEntries.slice(i, i + zipBatchSize);
+    const results = await Promise.all(
+      batch.map(async ({ path, zipEntry }) => {
+        const cleanPath = stripPrefix ? path.slice(stripPrefix.length) : path;
+        if (!cleanPath) return null;
+        try {
+          if (ZIP_MEDIA_RE.test(cleanPath)) {
+            const base64 = await zipEntry.async('base64');
+            const ext = cleanPath.split('.').pop()?.toLowerCase() || 'png';
+            const mime = inferMediaMime(ext);
+            return [
+              cleanPath,
+              {
+                __media: true,
+                mime,
+                size: zipEntry._data?.uncompressedSize || Math.floor((base64.length * 3) / 4),
+                name: cleanPath.split('/').pop(),
+                dataUrl: `data:${mime};base64,${base64}`,
+              },
+            ];
+          }
+          const text = await zipEntry.async('text');
+          return [cleanPath, text];
+        } catch {
+          return null;
+        }
+      })
+    );
+    for (const pair of results) {
+      if (pair) loaded[pair[0]] = pair[1];
     }
   }
 
@@ -600,8 +614,7 @@ const FOLDER_IGNORE_SEGMENTS = new Set([
   'Thumbs.db',
 ]);
 
-const MAX_IMPORT_FILE_BYTES = 25 * 1024 * 1024; // 25MB safety limit per file
-const MAX_IMPORT_FILES_COUNT = 2000;
+const MAX_IMPORT_FILE_BYTES = 50 * 1024 * 1024; // 50MB browser memory safety limit per single binary file
 
 function shouldSkipImportPath(rawPath = '') {
   const normalized = String(rawPath || '')
@@ -680,7 +693,6 @@ export async function importFolderFileList(fileList) {
       .replace(/^\/+/, '');
     if (shouldSkipImportPath(rel)) continue;
     rawEntries.push({ path: rel, file });
-    if (rawEntries.length >= MAX_IMPORT_FILES_COUNT) break;
   }
 
   if (rawEntries.length === 0) {
@@ -690,7 +702,7 @@ export async function importFolderFileList(fileList) {
   const { stripPrefix, rootFolderName } = unwrapRootDirectory(rawEntries);
   const loaded = {};
 
-  const batchSize = 16;
+  const batchSize = 32;
   for (let i = 0; i < rawEntries.length; i += batchSize) {
     const batch = rawEntries.slice(i, i + batchSize);
     const results = await Promise.all(
@@ -739,7 +751,7 @@ function readAllDirectoryEntries(dirReader) {
 }
 
 async function collectDroppedEntryFiles(entry, parentPath = '', out = []) {
-  if (!entry || out.length >= MAX_IMPORT_FILES_COUNT) return;
+  if (!entry) return;
   const relPath = parentPath ? `${parentPath}/${entry.name}` : entry.name;
   if (shouldSkipImportPath(relPath)) return;
 
@@ -760,7 +772,6 @@ async function collectDroppedEntryFiles(entry, parentPath = '', out = []) {
     const reader = entry.createReader();
     const children = await readAllDirectoryEntries(reader);
     for (const child of children) {
-      if (out.length >= MAX_IMPORT_FILES_COUNT) break;
       await collectDroppedEntryFiles(child, relPath, out);
     }
   }
@@ -779,15 +790,25 @@ export async function readDroppedDataTransfer(dataTransfer) {
     }
     const { stripPrefix, rootFolderName } = unwrapRootDirectory(collected);
     const loaded = {};
-    for (const { path, file } of collected) {
-      const cleanPath = stripPrefix ? path.slice(stripPrefix.length) : path;
-      if (!cleanPath || shouldSkipImportPath(cleanPath)) continue;
-      try {
-        const content = await readBrowserFileEntry(file);
-        if (content !== null && content !== undefined) {
-          loaded[cleanPath] = content;
-        }
-      } catch {}
+    const batchSize = 32;
+    for (let i = 0; i < collected.length; i += batchSize) {
+      const batch = collected.slice(i, i + batchSize);
+      const results = await Promise.all(
+        batch.map(async ({ path, file }) => {
+          const cleanPath = stripPrefix ? path.slice(stripPrefix.length) : path;
+          if (!cleanPath || shouldSkipImportPath(cleanPath)) return null;
+          try {
+            const content = await readBrowserFileEntry(file);
+            if (content === null && content === undefined) return null;
+            return content !== null && content !== undefined ? [cleanPath, content] : null;
+          } catch {
+            return null;
+          }
+        })
+      );
+      for (const pair of results) {
+        if (pair) loaded[pair[0]] = pair[1];
+      }
     }
     return {
       isFolderDrop: true,

@@ -65,6 +65,8 @@
         "description": { "type": "string", "maxLength": 600 },
         "entryFile": { "type": "string", "maxLength": 160 },
         "files": { "type": "object" },
+        "hasChunks": { "type": "boolean" },
+        "chunkCount": { "type": "number" },
         "fileCount": { "type": "number" },
         "extensions": { "type": "array" },
         "visibility": { "type": "string", "enum": ["public", "private"] },
@@ -75,6 +77,36 @@
         "updatedAt": { "type": "string" }
       },
       "required": ["id", "ownerId", "ownerName", "name", "files", "visibility", "allowImport"]
+    },
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "Auto-synced active IDE workspace per user account for seamless cross-device continuity",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "projectName": { "type": "string", "maxLength": 120 },
+        "activeFile": { "type": "string", "maxLength": 200 },
+        "activeCloudProjectId": { "type": "string", "maxLength": 128 },
+        "files": { "type": "object" },
+        "fileCount": { "type": "number" },
+        "hasChunks": { "type": "boolean" },
+        "chunkCount": { "type": "number" },
+        "deviceId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string" },
+        "updatedAtMs": { "type": "number" }
+      },
+      "required": ["uid", "projectName", "files", "updatedAtMs"]
+    },
+    "FileChunk": {
+      "title": "FileChunk",
+      "description": "Chunked project files subcollection document supporting unlimited file counts and large workspaces",
+      "type": "object",
+      "properties": {
+        "index": { "type": "number" },
+        "entries": { "type": "array" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["index", "entries"]
     },
     "ImportRequest": {
       "title": "ImportRequest",
@@ -224,6 +256,18 @@
     "/projects/{projectId}": {
       "schema": { "$ref": "CloudProject" },
       "description": "Saved projects with public/private visibility and import permissions"
+    },
+    "/projects/{projectId}/chunks/{chunkId}": {
+      "schema": { "$ref": "FileChunk" },
+      "description": "Chunked file storage for large cloud projects with unlimited files"
+    },
+    "/user_workspaces/{userId}": {
+      "schema": { "$ref": "UserWorkspace" },
+      "description": "Active workspace state automatically synced across devices per user account"
+    },
+    "/user_workspaces/{userId}/chunks/{chunkId}": {
+      "schema": { "$ref": "FileChunk" },
+      "description": "Chunked file storage for large cross-device user workspaces"
     },
     "/import_requests/{requestId}": {
       "schema": { "$ref": "ImportRequest" },

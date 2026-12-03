@@ -64,9 +64,45 @@ service cloud.firestore {
         && incoming().ownerName is string && incoming().ownerName.size() <= 100
         && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 120
         && incoming().files is map
+        && (!('hasChunks' in incoming()) || incoming().hasChunks is bool)
+        && (!('chunkCount' in incoming()) || incoming().chunkCount is number)
         && incoming().visibility in ['public', 'private']
         && incoming().allowImport is bool;
       allow delete: if isValidId(projectId);
+
+      // Chunked file storage for large cloud projects (unlimited files)
+      match /chunks/{chunkId} {
+        allow get, list: if isValidId(projectId);
+        allow create, update: if isValidId(projectId) && isValidId(chunkId)
+          && incoming().index is number
+          && incoming().entries is list && incoming().entries.size() <= 5000;
+        allow delete: if isValidId(projectId) && isValidId(chunkId);
+      }
+    }
+
+    // Active workspace automatically synced across devices per user account
+    match /user_workspaces/{userId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(userId)
+        && incoming().uid is string && incoming().uid.size() >= 1 && incoming().uid.size() <= 128
+        && incoming().projectName is string && incoming().projectName.size() >= 1 && incoming().projectName.size() <= 120
+        && incoming().files is map
+        && incoming().updatedAtMs is number
+        && (!('activeFile' in incoming()) || (incoming().activeFile is string && incoming().activeFile.size() <= 240))
+        && (!('activeCloudProjectId' in incoming()) || (incoming().activeCloudProjectId is string && incoming().activeCloudProjectId.size() <= 128))
+        && (!('hasChunks' in incoming()) || incoming().hasChunks is bool)
+        && (!('chunkCount' in incoming()) || incoming().chunkCount is number)
+        && (!('deviceId' in incoming()) || (incoming().deviceId is string && incoming().deviceId.size() <= 128));
+      allow delete: if isValidId(userId);
+
+      // Chunked file storage for large cross-device workspaces (unlimited files)
+      match /chunks/{chunkId} {
+        allow get, list: if isValidId(userId);
+        allow create, update: if isValidId(userId) && isValidId(chunkId)
+          && incoming().index is number
+          && incoming().entries is list && incoming().entries.size() <= 5000;
+        allow delete: if isValidId(userId) && isValidId(chunkId);
+      }
     }
 
     // Project import permission requests

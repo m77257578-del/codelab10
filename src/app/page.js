@@ -76,6 +76,7 @@ import {
   Sparkles,
   Library,
   Bell,
+  Cpu,
 } from 'lucide-react';
 import AuthModal from './components/AuthModal';
 import ProfileSettingsModal from './components/ProfileSettingsModal';
@@ -87,7 +88,9 @@ import CollaborationModal from './components/CollaborationModal';
 import AdminDashboardModal from './components/AdminDashboardModal';
 import CopilotAssistantModal from './components/CopilotAssistantModal';
 import NotificationsModal from './components/NotificationsModal';
+import WebContainerModal from './components/WebContainerModal';
 import {
+  deleteCloudProject,
   deleteCustomLanguage,
   getCloudProjectById,
   incrementCloudProjectViews,
@@ -95,11 +98,17 @@ import {
   leaveCollabSession,
   loadCachedCustomLanguages,
   loadStoredUserSession,
+  loadUserCloudWorkspace,
   logoutUserAccount,
+  resolveCloudProjectFiles,
+  sanitizeDocId,
+  saveCloudProject,
   saveStoredUserSession,
+  saveUserCloudWorkspace,
   subscribeCollabSession,
   subscribeCurrentUserDoc,
   subscribeCustomLanguages,
+  subscribeMyProjects,
   subscribeOwnerImportRequests,
   subscribeUserCertificates,
   subscribeUserNotifications,
@@ -243,12 +252,23 @@ const STORAGE_GROUPS = 'codelab_ide_groups_v1';
 const STORAGE_ACTIVE_GROUP = 'codelab_ide_active_group_v1';
 const STORAGE_SPLIT_DIR = 'codelab_ide_split_dir_v1';
 const STORAGE_PREFS = 'codelab_ide_prefs_v1';
+const STORAGE_WS_UPDATED_AT = 'codelab_ide_ws_updated_at_v1';
+const STORAGE_DEVICE_ID = 'codelab_device_id_v1';
 
 const DEFAULT_TPL = WORKSPACE_TEMPLATES[0];
 const INITIAL_GROUP_STATE = createInitialGroups(
   [DEFAULT_TPL.entryFile, 'styles.css', 'app.js'],
   DEFAULT_TPL.entryFile
 );
+
+function isDefaultStarterWorkspace(filesObj) {
+  if (!filesObj || typeof filesObj !== 'object') return true;
+  const keys = Object.keys(filesObj);
+  const starterKeys = Object.keys(DEFAULT_TPL.files);
+  if (keys.length === 0) return true;
+  if (keys.length !== starterKeys.length) return false;
+  return starterKeys.every((k) => filesObj[k] === DEFAULT_TPL.files[k]);
+}
 const SHARED_MARKETPLACE_PLUGIN_IDS = new Set([
   'ai-autofixer',
   'comment-to-code',
@@ -402,6 +422,18 @@ export default function CodeLabIDE() {
   const [userCertificates, setUserCertificates] = useState([]);
   const [activeCertificate, setActiveCertificate] = useState(null);
   const [activeCloudProjectId, setActiveCloudProjectId] = useState('');
+  const [webContainerOpen, setWebContainerOpen] = useState(false);
+  const [cloudMyProjects, setCloudMyProjects] = useState([]);
+  const cloudMyProjectsRef = useRef([]);
+  cloudMyProjectsRef.current = cloudMyProjects;
+  const activeCloudProjectIdRef = useRef(activeCloudProjectId);
+  activeCloudProjectIdRef.current = activeCloudProjectId;
+  const projectNameRef = useRef(projectName);
+  projectNameRef.current = projectName;
+  const currentUserRef = useRef(currentUser);
+  currentUserRef.current = currentUser;
+  const deviceIdRef = useRef('');
+  const suppressNextCloudPushRef = useRef(false);
   const isRemoteCollabUpdateRef = useRef(false);
   const collabRevRef = useRef(0);
   const pendingCollabCodeRef = useRef('');
@@ -705,10 +737,79 @@ export default function CodeLabIDE() {
     handleSetLocale(getToggleLocale(locale));
   }, [handleSetLocale, locale]);
 
+  const restoreCloudWorkspaceForUser = useCallback(
+    async (user, { localFilesSnapshot = null } = {}) => {
+      if (!user?.uid) return false;
+      try {
+        const ws = await loadUserCloudWorkspace(user.uid);
+        if (!ws?.files || typeof ws.files !== 'object' || Object.keys(ws.files).length === 0) {
+          return false;
+        }
+        let localUpdatedAt = 0;
+        try {
+          localUpdatedAt = Number(localStorage.getItem(STORAGE_WS_UPDATED_AT) || 0);
+        } catch {}
+        const currentFilesCheck = localFilesSnapshot || localFilesRef.current;
+        const shouldApply =
+          isDefaultStarterWorkspace(currentFilesCheck) ||
+          !localUpdatedAt ||
+          Number(ws.updatedAtMs || 0) > localUpdatedAt;
+        if (!shouldApply) return false;
+
+        suppressNextCloudPushRef.current = true;
+        setFiles(ws.files);
+        const keys = Object.keys(ws.files);
+        const entry =
+          ws.activeFile && ws.files[ws.activeFile] !== undefined
+            ? ws.activeFile
+            : keys[0] || '';
+        if (entry) {
+          setEditorGroups(createInitialGroups([entry], entry).groups);
+          setActiveGroupId('group-1');
+        }
+        const wsTitle = ws.name || ws.projectName;
+        if (wsTitle) {
+          const cleanName = sanitizeProjectName(wsTitle);
+          setProjectName(cleanName);
+          saveProjectName(cleanName);
+        }
+        if (ws.activeCloudProjectId) {
+          setActiveCloudProjectId(ws.activeCloudProjectId);
+        }
+        try {
+          localStorage.setItem(STORAGE_WS_UPDATED_AT, String(ws.updatedAtMs || Date.now()));
+        } catch {}
+        await saveWorkspaceFiles(ws.files);
+        showNotice(
+          locale === 'en'
+            ? `Synced your latest workspace "${wsTitle || 'project'}" from your account`
+            : `تمت مزامنة أحدث مشروع "${wsTitle || 'project'}" من حسابك`
+        );
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [locale, showNotice]
+  );
+
+  // Initialize stable per-browser device identifier
+  useEffect(() => {
+    try {
+      let id = localStorage.getItem(STORAGE_DEVICE_ID);
+      if (!id) {
+        id = `dev_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        localStorage.setItem(STORAGE_DEVICE_ID, id);
+      }
+      deviceIdRef.current = id;
+    } catch {}
+  }, []);
+
   // Load persisted workspace (IndexedDB -> legacy localStorage fallback) and preferences
   useEffect(() => {
     let active = true;
     (async () => {
+      let localFilesSnapshot = DEFAULT_TPL.files;
       try {
         let loadedFiles = await loadWorkspaceFiles();
         if (!loadedFiles) {
@@ -747,6 +848,7 @@ export default function CodeLabIDE() {
         }
 
         if (loadedFiles && typeof loadedFiles === 'object') {
+          localFilesSnapshot = loadedFiles;
           setFiles(loadedFiles);
           const keys = Object.keys(loadedFiles);
           if (keys.length > 0) {
@@ -837,6 +939,8 @@ export default function CodeLabIDE() {
               const proj = await getCloudProjectById(sharedProjId);
               if (proj && active) {
                 const isOwner = restoredUser && proj.ownerId === restoredUser.uid;
+                const projTitle = proj.name || proj.projectName || 'my-codelab-project';
+                const projEntry = proj.entryFile || proj.activeFile;
                 if (proj.visibility === 'private' && !isOwner) {
                   setNotice(
                     locale === 'en'
@@ -850,20 +954,20 @@ export default function CodeLabIDE() {
                       setFiles(proj.files);
                       const keys = Object.keys(proj.files);
                       const firstKey =
-                        proj.activeFile && proj.files[proj.activeFile] !== undefined
-                          ? proj.activeFile
-                          : keys[0];
+                        projEntry && proj.files[projEntry] !== undefined ? projEntry : keys[0];
                       if (firstKey) {
                         setEditorGroups(createInitialGroups([firstKey], firstKey).groups);
                         setActiveGroupId('group-1');
                       }
-                      if (proj.projectName) setProjectName(proj.projectName);
+                      const cleanName = sanitizeProjectName(projTitle);
+                      setProjectName(cleanName);
+                      saveProjectName(cleanName);
                       setActiveCloudProjectId(proj.id);
                     }
                   } else {
                     const entry =
-                      proj.activeFile && proj.files?.[proj.activeFile] !== undefined
-                        ? proj.activeFile
+                      projEntry && proj.files?.[projEntry] !== undefined
+                        ? projEntry
                         : Object.keys(proj.files || {})[0] || 'index.html';
                     const doc = await compilePreviewDocAsync({
                       files: proj.files || {},
@@ -880,8 +984,8 @@ export default function CodeLabIDE() {
                       setPrefs((p) => ({ ...p, showPreview: true }));
                       setNotice(
                         locale === 'en'
-                          ? `Previewing "${proj.projectName}" (Import requires owner approval).`
-                          : `معاينة مشروع "${proj.projectName}" (الاستيراد يتطلب إذن صاحب المشروع).`
+                          ? `Previewing "${projTitle}" (Import requires owner approval).`
+                          : `معاينة مشروع "${projTitle}" (الاستيراد يتطلب إذن صاحب المشروع).`
                       );
                     }
                   }
@@ -918,6 +1022,8 @@ export default function CodeLabIDE() {
               pendingCollabCodeRef.current = sharedCollabId;
               setAuthModalOpen(true);
             }
+          } else if (restoredUser?.uid && active) {
+            await restoreCloudWorkspaceForUser(restoredUser, { localFilesSnapshot });
           }
         }
       }
@@ -999,6 +1105,40 @@ export default function CodeLabIDE() {
     return () => window.removeEventListener('message', handleOAuthMessage);
   }, [showNotice, t]);
 
+  // Subscribe to signed-in user's cloud projects so all worked-on projects appear across devices
+  useEffect(() => {
+    if (!currentUser?.uid) {
+      setCloudMyProjects([]);
+      return;
+    }
+    const unsub = subscribeMyProjects(currentUser.uid, (list) => {
+      setCloudMyProjects(Array.isArray(list) ? list : []);
+    });
+    return () => unsub?.();
+  }, [currentUser?.uid]);
+
+  const mergedSavedProjects = useMemo(() => {
+    const byId = new Map();
+    for (const p of savedProjects || []) {
+      if (p?.id) byId.set(p.id, { ...p, isUserProject: true });
+    }
+    for (const cp of cloudMyProjects || []) {
+      if (!cp?.id) continue;
+      const prev = byId.get(cp.id);
+      byId.set(cp.id, {
+        ...(prev || {}),
+        ...cp,
+        name: cp.name || cp.projectName || prev?.name || 'my-codelab-project',
+        entryFile: cp.entryFile || cp.activeFile || prev?.entryFile || '',
+        isUserProject: true,
+        isCloudProject: true,
+      });
+    }
+    return Array.from(byId.values()).sort((a, b) =>
+      String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))
+    );
+  }, [savedProjects, cloudMyProjects]);
+
   // Persist workspace locally in IndexedDB (debounced for large files) + lightweight metadata in localStorage
   useEffect(() => {
     if (!hydrated) return;
@@ -1007,6 +1147,60 @@ export default function CodeLabIDE() {
     }, 450);
     return () => clearTimeout(timer);
   }, [files, hydrated]);
+
+  // Auto-sync active workspace & current project to user's Firestore account for cross-device continuity
+  useEffect(() => {
+    if (!hydrated || !currentUser?.uid) return;
+    if (suppressNextCloudPushRef.current) {
+      suppressNextCloudPushRef.current = false;
+      return;
+    }
+    const editedAtMs = Date.now();
+    try {
+      localStorage.setItem(STORAGE_WS_UPDATED_AT, String(editedAtMs));
+    } catch {}
+
+    const timer = setTimeout(async () => {
+      const userSnap = currentUserRef.current;
+      if (!userSnap?.uid) return;
+      const currentProjName = projectNameRef.current || 'my-codelab-project';
+      const currentEntry = activeFileRef.current || '';
+      const nowMs = Date.now();
+      try {
+        localStorage.setItem(STORAGE_WS_UPDATED_AT, String(nowMs));
+        await saveUserCloudWorkspace({
+          user: userSnap,
+          projectName: currentProjName,
+          activeFile: currentEntry,
+          activeCloudProjectId: activeCloudProjectIdRef.current || '',
+          files,
+          deviceId: deviceIdRef.current,
+          updatedAtMs: nowMs,
+        });
+
+        if (!isDefaultStarterWorkspace(files) || activeCloudProjectIdRef.current) {
+          const targetId =
+            activeCloudProjectIdRef.current ||
+            sanitizeDocId(`proj_${userSnap.uid}_${sanitizeProjectName(currentProjName)}`);
+          const existingCloud = cloudMyProjectsRef.current.find((p) => p.id === targetId);
+          const savedCloud = await saveCloudProject({
+            id: targetId,
+            owner: userSnap,
+            name: currentProjName,
+            description: existingCloud?.description || '',
+            entryFile: currentEntry,
+            files,
+            visibility: existingCloud?.visibility || 'private',
+            allowImport: Boolean(existingCloud?.allowImport),
+          });
+          if (savedCloud?.id && !activeCloudProjectIdRef.current) {
+            setActiveCloudProjectId(savedCloud.id);
+          }
+        }
+      } catch {}
+    }, 1800);
+    return () => clearTimeout(timer);
+  }, [files, projectName, activeFile, currentUser?.uid, hydrated]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -1320,26 +1514,34 @@ export default function CodeLabIDE() {
   }, [activeCollabSession?.id, activeFile, currentUser]);
 
   const handleLoadCloudProjectIntoEditor = useCallback(
-    (proj) => {
-      if (!proj?.files || typeof proj.files !== 'object') return;
-      setFiles(proj.files);
-      const keys = Object.keys(proj.files);
+    async (proj) => {
+      if (!proj) return;
+      let resolvedFiles = proj.files;
+      if (proj.hasChunks && (!resolvedFiles || Object.keys(resolvedFiles).length === 0)) {
+        resolvedFiles = await resolveCloudProjectFiles(proj);
+      }
+      if (!resolvedFiles || typeof resolvedFiles !== 'object') return;
+      setFiles(resolvedFiles);
+      const keys = Object.keys(resolvedFiles);
+      const projEntry = proj.entryFile || proj.activeFile;
       const firstKey =
-        proj.activeFile && proj.files[proj.activeFile] !== undefined ? proj.activeFile : keys[0];
+        projEntry && resolvedFiles[projEntry] !== undefined ? projEntry : keys[0];
       if (firstKey) {
         setEditorGroups(createInitialGroups([firstKey], firstKey).groups);
         setActiveGroupId('group-1');
       }
-      if (proj.projectName) {
-        setProjectName(proj.projectName);
-        saveProjectName(proj.projectName);
+      const projTitle = proj.name || proj.projectName;
+      if (projTitle) {
+        const cleanName = sanitizeProjectName(projTitle);
+        setProjectName(cleanName);
+        saveProjectName(cleanName);
       }
       setActiveCloudProjectId(proj.id || '');
       setCloudProjectsOpen(false);
       showNotice(
         locale === 'en'
-          ? `Loaded project "${proj.projectName}" into editor`
-          : `تم فتح مشروع "${proj.projectName}" داخل المحرر`
+          ? `Loaded project "${projTitle || 'project'}" into editor`
+          : `تم فتح مشروع "${projTitle || 'project'}" داخل المحرر`
       );
     },
     [locale, showNotice]
@@ -1347,13 +1549,20 @@ export default function CodeLabIDE() {
 
   const handlePreviewCloudProject = useCallback(
     async (proj) => {
-      if (!proj?.files || typeof proj.files !== 'object') return;
+      if (!proj) return;
+      let resolvedFiles = proj.files;
+      if (proj.hasChunks && (!resolvedFiles || Object.keys(resolvedFiles).length === 0)) {
+        resolvedFiles = await resolveCloudProjectFiles(proj);
+      }
+      if (!resolvedFiles || typeof resolvedFiles !== 'object') return;
+      const projEntry = proj.entryFile || proj.activeFile;
+      const projTitle = proj.name || proj.projectName || 'project';
       const entry =
-        proj.activeFile && proj.files[proj.activeFile] !== undefined
-          ? proj.activeFile
-          : Object.keys(proj.files)[0] || 'index.html';
+        projEntry && resolvedFiles[projEntry] !== undefined
+          ? projEntry
+          : Object.keys(resolvedFiles)[0] || 'index.html';
       const doc = await compilePreviewDocAsync({
-        files: proj.files,
+        files: resolvedFiles,
         activeFile: entry,
         injectBridge: true,
         locale,
@@ -1368,8 +1577,8 @@ export default function CodeLabIDE() {
       setCloudProjectsOpen(false);
       showNotice(
         locale === 'en'
-          ? `Previewing "${proj.projectName}"`
-          : `معاينة حية لمشروع "${proj.projectName}"`
+          ? `Previewing "${projTitle}"`
+          : `معاينة حية لمشروع "${projTitle}"`
       );
     },
     [locale, showNotice]
@@ -1443,9 +1652,11 @@ export default function CodeLabIDE() {
           const session = await joinCollabSessionByIdOrCode(pendingCode, user);
           handleJoinedCollabSession(session);
         } catch {}
+      } else {
+        await restoreCloudWorkspaceForUser(user);
       }
     },
-    [handleJoinedCollabSession, locale, pushAppNotification, showNotice]
+    [handleJoinedCollabSession, locale, pushAppNotification, restoreCloudWorkspaceForUser, showNotice]
   );
 
   // Pomodoro Timer Countdown Effect
@@ -2545,6 +2756,7 @@ export default function CodeLabIDE() {
       setFiles((prev) => ({ ...prev, ...loaded }));
       if (importedProjectName) {
         setProjectName(sanitizeProjectName(importedProjectName));
+        setActiveCloudProjectId('');
       }
       const importedNames = Object.keys(loaded);
       if (importedNames.length) {
@@ -2783,10 +2995,18 @@ export default function CodeLabIDE() {
   }, [activeFile, activeIsMedia, activeCode, activeLang, prefs.tabSize, showNotice, t]);
 
   const handleLoadTemplate = useCallback(
-    (tpl) => {
-      const nextFiles = { ...(tpl.files || {}) };
+    async (tpl) => {
+      let sourceFiles = tpl.files || {};
+      if (tpl.isCloudProject && tpl.hasChunks && Object.keys(sourceFiles).length === 0) {
+        try {
+          sourceFiles = await resolveCloudProjectFiles(tpl);
+        } catch {}
+      }
+      const nextFiles = { ...sourceFiles };
       const fileKeys = Object.keys(nextFiles);
-      const entry = tpl.entryFile && nextFiles[tpl.entryFile] !== undefined ? tpl.entryFile : fileKeys[0] || '';
+      const preferredEntry = tpl.entryFile || tpl.activeFile;
+      const entry =
+        preferredEntry && nextFiles[preferredEntry] !== undefined ? preferredEntry : fileKeys[0] || '';
       setFiles(nextFiles);
       const initial = createInitialGroups(fileKeys, entry);
       setEditorGroups(initial.groups);
@@ -2810,6 +3030,7 @@ export default function CodeLabIDE() {
       setVercelLink(null);
       setFocusMode(false);
       setPrefs((p) => ({ ...p, showPreview: !isMobile, showDock: false }));
+      setActiveCloudProjectId(tpl.isCloudProject ? tpl.id || '' : '');
       if (tpl.isUserProject && tpl.name) {
         const cleanName = sanitizeProjectName(tpl.name);
         setProjectName(cleanName);
@@ -2824,8 +3045,35 @@ export default function CodeLabIDE() {
   const handleSaveLocalProjectTemplate = useCallback(
     async ({ id, name, description, entryFile } = {}) => {
       const finalName = String(name || projectName || 'my-codelab-project').trim() || 'my-codelab-project';
+      const userSnap = currentUserRef.current;
+      let unifiedId = id;
+
+      if (userSnap?.uid) {
+        unifiedId =
+          id ||
+          activeCloudProjectIdRef.current ||
+          sanitizeDocId(`proj_${userSnap.uid}_${sanitizeProjectName(finalName)}`);
+        const existingCloud = cloudMyProjectsRef.current.find((p) => p.id === unifiedId);
+        try {
+          const cloudSaved = await saveCloudProject({
+            id: unifiedId,
+            owner: userSnap,
+            name: finalName,
+            description: description || existingCloud?.description || '',
+            entryFile: entryFile || activeFile,
+            files,
+            visibility: existingCloud?.visibility || 'private',
+            allowImport: Boolean(existingCloud?.allowImport),
+          });
+          if (cloudSaved?.id) {
+            unifiedId = cloudSaved.id;
+            setActiveCloudProjectId(cloudSaved.id);
+          }
+        } catch {}
+      }
+
       const saved = await saveLocalProject({
-        id,
+        id: unifiedId,
         name: finalName,
         description: description || '',
         entryFile: entryFile || activeFile,
@@ -2842,7 +3090,14 @@ export default function CodeLabIDE() {
   const handleDeleteLocalProjectTemplate = useCallback(
     async (proj) => {
       if (!proj?.id) return;
-      await deleteLocalProject(proj.id);
+      await deleteLocalProject(proj.id).catch(() => {});
+      const userSnap = currentUserRef.current;
+      if (userSnap?.uid && (proj.isCloudProject || proj.ownerId === userSnap.uid)) {
+        await deleteCloudProject(proj.id).catch(() => {});
+        if (activeCloudProjectIdRef.current === proj.id) {
+          setActiveCloudProjectId('');
+        }
+      }
       const updatedList = await listSavedProjects();
       setSavedProjects(Array.isArray(updatedList) ? updatedList : []);
       showNotice(t('projectDeletedLocalNotice', proj.name || ''));
@@ -4193,6 +4448,23 @@ export default function CodeLabIDE() {
             >
               <FolderDown className="w-3.5 h-3.5" />
               <span className="hidden md:inline">{t('exportProjectBtn')}</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="toolbar-webcontainer-btn"
+              title={
+                locale === 'en'
+                  ? 'Run TypeScript & React modes in WebContainer (Node.js + Vite)'
+                  : 'تشغيل أوضاع TypeScript و React عبر WebContainer (Node.js + Vite)'
+              }
+              onClick={() => setWebContainerOpen(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs text-slate-600 dark:text-slate-300 hover:bg-sky-500/15 hover:text-sky-700 dark:hover:text-sky-300 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <Cpu className="w-3.5 h-3.5 text-sky-500" />
+              <span className="hidden md:inline">
+                {locale === 'en' ? 'TS / React Runtime' : 'تشغيل TS / React'}
+              </span>
             </button>
 
             <button
@@ -6190,7 +6462,7 @@ export default function CodeLabIDE() {
         open={templatesOpen}
         onClose={() => setTemplatesOpen(false)}
         onLoadTemplate={handleLoadTemplate}
-        savedProjects={savedProjects}
+        savedProjects={mergedSavedProjects}
         currentProjectName={projectName}
         currentFiles={files}
         activeFile={activeFile}
@@ -6504,6 +6776,8 @@ export default function CodeLabIDE() {
         onLoggedOut={() => {
           setCurrentUser(null);
           setActiveCollabSession(null);
+          setActiveCloudProjectId('');
+          setCloudMyProjects([]);
           showNotice(locale === 'en' ? 'Signed out' : 'تم تسجيل الخروج');
         }}
         onOpenCertificate={(cert) => setActiveCertificate(cert)}
@@ -6617,6 +6891,13 @@ export default function CodeLabIDE() {
           );
         }}
         onOpenAiKeys={() => openMarketplaceModal('ai-keys')}
+        isEn={locale === 'en'}
+      />
+      <WebContainerModal
+        isOpen={webContainerOpen}
+        onClose={() => setWebContainerOpen(false)}
+        workspaceFiles={files}
+        workspaceName={projectName}
         isEn={locale === 'en'}
       />
       <input

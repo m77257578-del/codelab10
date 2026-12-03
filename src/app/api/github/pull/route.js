@@ -11,7 +11,6 @@ import {
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const MAX_PULL_FILES = 50000;
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MEDIA_EXT_RE = /\.(png|jpe?g|gif|webp|bmp|ico|avif|mp4|webm|mov|m4v|ogv|mp3|wav|ogg|m4a|aac|flac)$/i;
 
@@ -144,8 +143,8 @@ export async function GET(req) {
         })
       : [];
 
-    const truncated = Boolean(treeRes.data?.truncated) || allBlobs.length > MAX_PULL_FILES;
-    const selectedBlobs = allBlobs.slice(0, MAX_PULL_FILES);
+    const truncated = Boolean(treeRes.data?.truncated);
+    const selectedBlobs = allBlobs;
 
     const files = {};
     // Fetch blobs in small parallel batches to stay fast and polite to GitHub API
