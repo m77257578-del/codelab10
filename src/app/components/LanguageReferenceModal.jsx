@@ -244,8 +244,12 @@ export default function LanguageReferenceModal({
     };
   }, [langProgress, currentLevelNum, activeLevel]);
 
+  const curriculumSyncTimerRef = useRef(null);
+
   const persistLangState = useCallback(
     (nextLangRecord, metaPatch = {}) => {
+      let latestUpdated = null;
+      let latestMeta = null;
       setProgressData((prev) => {
         const nextMeta = {
           ...(prev.meta || {}),
@@ -266,19 +270,25 @@ export default function LanguageReferenceModal({
           },
         };
         saveLanguageProgress(selectedId, nextLangRecord, nextMeta);
-        if (currentUser?.uid) {
-          saveUserCurriculumToFirestore(currentUser.uid, updated);
-          const totalCompleted = Object.values(updated.byLang || {}).reduce(
+        latestUpdated = updated;
+        latestMeta = nextMeta;
+        return updated;
+      });
+      if (currentUser?.uid) {
+        if (curriculumSyncTimerRef.current) clearTimeout(curriculumSyncTimerRef.current);
+        curriculumSyncTimerRef.current = setTimeout(() => {
+          if (!latestUpdated || !latestMeta) return;
+          saveUserCurriculumToFirestore(currentUser.uid, latestUpdated);
+          const totalCompleted = Object.values(latestUpdated.byLang || {}).reduce(
             (sum, rec) => sum + (Array.isArray(rec?.completedLevels) ? rec.completedLevels.length : 0),
             0
           );
           syncUserStatsToFirestore(currentUser.uid, {
-            xp: nextMeta.xp || 0,
+            xp: latestMeta.xp || 0,
             levelsCompletedCount: totalCompleted,
           });
-        }
-        return updated;
-      });
+        }, 3000);
+      }
     },
     [selectedId, currentLevelNum, currentUser?.uid]
   );

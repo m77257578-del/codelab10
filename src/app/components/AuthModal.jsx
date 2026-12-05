@@ -59,6 +59,7 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess, isEn }) {
       setPassword('');
       setShowPassword(false);
       setPhotoURL('');
+      fetch('/api/auth/credentials').catch(() => {});
     }
   }, [isOpen]);
 
@@ -149,6 +150,18 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess, isEn }) {
         } else {
           setError(isEn ? 'Invalid email or password' : 'البريد الإلكتروني أو كلمة المرور غير صحيحة');
         }
+      } else if (msg === 'QUOTA_EXCEEDED' || msg.includes('resource-exhausted') || msg.toLowerCase().includes('quota')) {
+        setError(
+          isEn
+            ? 'Daily database write quota exceeded. Quota resets daily at midnight Pacific Time.'
+            : 'تم تجاوز الحد اليومي للكتابة في قاعدة البيانات المجانية. يتم تجديد الحصة يومياً عند منتصف الليل (بتوقيت المحيط الهادئ).'
+        );
+      } else if (msg === 'AUTH_TIMEOUT') {
+        setError(
+          isEn
+            ? 'Connection timed out. Please check your internet connection and try again.'
+            : 'انتهت مهلة الاتصال بالخادم، تحقق من الإنترنت وحاول مرة أخرى.'
+        );
       } else if (msg.includes('Invalid email')) {
         setError(isEn ? 'Please enter a valid email address' : 'يرجى إدخال بريد إلكتروني صحيح');
       } else if (msg.includes('at least 4')) {

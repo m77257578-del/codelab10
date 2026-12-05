@@ -72,17 +72,21 @@ export default function CollaborationModal({
           : `تم إنشاء غرفة العمل الجماعي الفوري (${session.inviteCode})`
       );
     } catch (err) {
-      const code = err?.message;
+      const code = String(err?.message || '');
       setError(
-        code === 'NO_COLLAB_PERMISSION'
+        code === 'QUOTA_EXCEEDED' || code.includes('resource-exhausted') || code.toLowerCase().includes('quota')
           ? isEn
-            ? 'Your account does not currently have permission for live team collaboration.'
-            : 'ليس لديك صلاحية العمل الجماعي حالياً بقرار من الإدارة.'
-          : code === 'USER_BANNED'
+            ? 'Daily database write quota exceeded. Live rooms will work again after daily quota reset (midnight Pacific).'
+            : 'تم تجاوز الحد اليومي للكتابة في قاعدة البيانات المجانية. ستعمل غرف التعاون مجدداً بعد تجديد الحصة اليومية.'
+          : code === 'NO_COLLAB_PERMISSION'
             ? isEn
-              ? 'This account has been suspended by an administrator.'
-              : 'تم إيقاف هذا الحساب من قِبل الإدارة.'
-            : err?.message || 'Failed to create room'
+              ? 'Your account does not currently have permission for live team collaboration.'
+              : 'ليس لديك صلاحية العمل الجماعي حالياً بقرار من الإدارة.'
+            : code === 'USER_BANNED'
+              ? isEn
+                ? 'This account has been suspended by an administrator.'
+                : 'تم إيقاف هذا الحساب من قِبل الإدارة.'
+              : err?.message || 'Failed to create room'
       );
     } finally {
       setLoading(false);
@@ -108,21 +112,25 @@ export default function CollaborationModal({
           : 'انضممت لغرفة العمل الجماعي! الكود والمؤشرات تتزامن في نفس اللحظة.'
       );
     } catch (err) {
-      const code = err?.message;
+      const code = String(err?.message || '');
       setError(
-        code === 'ROOM_NOT_FOUND'
+        code === 'QUOTA_EXCEEDED' || code.includes('resource-exhausted') || code.toLowerCase().includes('quota')
           ? isEn
-            ? 'Collaboration room not found'
-            : 'لم يتم العثور على غرفة بهذا الرمز'
-          : code === 'NO_COLLAB_PERMISSION'
+            ? 'Daily database write quota exceeded. Live rooms will work again after daily quota reset (midnight Pacific).'
+            : 'تم تجاوز الحد اليومي للكتابة في قاعدة البيانات المجانية. ستعمل غرف التعاون مجدداً بعد تجديد الحصة اليومية.'
+          : code === 'ROOM_NOT_FOUND'
             ? isEn
-              ? 'Your account does not currently have permission for live team collaboration.'
-              : 'ليس لديك صلاحية العمل الجماعي حالياً بقرار من الإدارة.'
-            : code === 'USER_BANNED'
+              ? 'Collaboration room not found'
+              : 'لم يتم العثور على غرفة بهذا الرمز'
+            : code === 'NO_COLLAB_PERMISSION'
               ? isEn
-                ? 'This account has been suspended by an administrator.'
-                : 'تم إيقاف هذا الحساب من قِبل الإدارة.'
-              : err?.message || 'Join failed'
+                ? 'Your account does not currently have permission for live team collaboration.'
+                : 'ليس لديك صلاحية العمل الجماعي حالياً بقرار من الإدارة.'
+              : code === 'USER_BANNED'
+                ? isEn
+                  ? 'This account has been suspended by an administrator.'
+                  : 'تم إيقاف هذا الحساب من قِبل الإدارة.'
+                : err?.message || 'Join failed'
       );
     } finally {
       setLoading(false);

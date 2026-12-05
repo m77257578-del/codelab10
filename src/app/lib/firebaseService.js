@@ -39,6 +39,51 @@ import {
 
 const SESSION_LS_KEY = 'codelab_user_session_v2';
 
+const QUOTA_COOLDOWN_MS = 5 * 60 * 1000;
+const QUOTA_LS_KEY = 'codelab_fs_quota_until_v1';
+let firestoreQuotaCooldownUntil = 0;
+
+function readPersistedQuotaCooldown() {
+  if (typeof window === 'undefined') return 0;
+  try {
+    const val = Number(localStorage.getItem(QUOTA_LS_KEY) || 0);
+    return Number.isFinite(val) ? val : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function isQuotaExceededError(err) {
+  if (!err) return false;
+  const code = String(err?.code || '').toLowerCase();
+  const msg = String(err?.message || err || '').toLowerCase();
+  return (
+    code === 'resource-exhausted' ||
+    msg.includes('resource-exhausted') ||
+    msg.includes('quota limit exceeded') ||
+    msg.includes('quota exceeded')
+  );
+}
+
+export function isFirestoreQuotaPaused() {
+  const until = Math.max(firestoreQuotaCooldownUntil, readPersistedQuotaCooldown());
+  return Date.now() < until;
+}
+
+export function markFirestoreQuotaExceeded(err) {
+  if (isQuotaExceededError(err)) {
+    const until = Date.now() + QUOTA_COOLDOWN_MS;
+    firestoreQuotaCooldownUntil = until;
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(QUOTA_LS_KEY, String(until));
+      } catch {}
+    }
+    return true;
+  }
+  return false;
+}
+
 export function loadStoredUserSession() {
   if (typeof window === 'undefined') return null;
   try {
@@ -181,6 +226,13 @@ function publicUserProjection(raw) {
   };
 }
 
+function withAuthTimeout(promise, ms = 10000) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('AUTH_TIMEOUT')), ms)),
+  ]);
+}
+
 export async function registerUserAccount({ displayName, email, password, photoURL = '' }) {
   const cleanName = String(displayName || '').trim().slice(0, 100);
   const cleanEmail = String(email || '').trim().toLowerCase().slice(0, 160);
@@ -193,25 +245,28 @@ export async function registerUserAccount({ displayName, email, password, photoU
   if (String(password).length < 4) {
     throw new Error('Password must be at least 4 characters');
   }
+  if (isFirestoreQuotaPaused()) {
+    throw new Error('QUOTA_EXCEEDED');
+  }
 
-  // Check if email already registered in Firestore
+  // Run duplicate check, admin email check, and server password hashing in parallel
   const usersRef = collection(db, 'users');
-  const existingSnap = await getDocs(query(usersRef, where('email', '==', cleanEmail), limit(1)));
+  const [existingSnap, admSnap, hashRes] = await withAuthTimeout(
+    Promise.all([
+      getDocs(query(usersRef, where('email', '==', cleanEmail), limit(1))),
+      getDoc(doc(db, 'app_config', 'admin_profile')).catch(() => null),
+      callAuthServer({ action: 'hash', password }),
+    ])
+  );
+
   if (!existingSnap.empty) {
     throw new Error('EMAIL_EXISTS');
   }
-
-  // Also ensure it doesn't collide with current admin email
-  try {
-    const admSnap = await getDoc(doc(db, 'app_config', 'admin_profile'));
-    if (admSnap.exists() && String(admSnap.data()?.email || '').toLowerCase() === cleanEmail) {
-      throw new Error('EMAIL_EXISTS');
-    }
-  } catch (e) {
-    if (e?.message === 'EMAIL_EXISTS') throw e;
+  if (admSnap?.exists() && String(admSnap.data()?.email || '').toLowerCase() === cleanEmail) {
+    throw new Error('EMAIL_EXISTS');
   }
 
-  const { hash: passwordHash } = await callAuthServer({ action: 'hash', password });
+  const passwordHash = hashRes.hash;
   const uid = `usr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
   const userRecord = {
@@ -239,8 +294,11 @@ export async function registerUserAccount({ displayName, email, password, photoU
   };
 
   try {
-    await setDoc(doc(db, 'users', uid), userRecord);
+    await withAuthTimeout(setDoc(doc(db, 'users', uid), userRecord));
   } catch (err) {
+    if (markFirestoreQuotaExceeded(err)) {
+      throw new Error('QUOTA_EXCEEDED');
+    }
     handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
   }
 
@@ -256,124 +314,150 @@ export async function loginUserAccount({ email, password }) {
     throw new Error('Missing credentials');
   }
 
-  // 1. Check server-side admin verification first (supports stored admin config or initial bootstrap)
-  let storedAdmin = null;
-  try {
-    const admSnap = await getDoc(doc(db, 'app_config', 'admin_profile'));
-    if (admSnap.exists()) storedAdmin = admSnap.data();
-  } catch {}
-
-  const admRes = await callAuthServer({
-    action: 'verifyAdmin',
-    identifier: cleanIdentifier,
-    password,
-    storedAdmin,
-  });
-
-  if (admRes.isAdmin && admRes.adminProfile) {
-    const adm = admRes.adminProfile;
-    const admUserSnap = await getDoc(doc(db, 'users', adm.uid));
-    let mergedAdmin;
-    const syncedHash = admRes.adminHash || storedAdmin?.passwordHash || '';
-    if (admUserSnap.exists()) {
-      const existing = admUserSnap.data();
-      mergedAdmin = {
-        ...existing,
-        uid: adm.uid,
-        displayName: adm.displayName,
-        email: existing.email || adm.email,
-        photoURL: adm.photoURL || existing.photoURL || '',
-        ...(syncedHash && !existing.passwordHash ? { passwordHash: syncedHash } : {}),
-        role: 'admin',
-        isAdmin: true,
-        isVerified: true,
-        isBanned: false,
-        updatedAt: new Date().toISOString(),
-      };
-      await updateDoc(doc(db, 'users', adm.uid), {
-        displayName: mergedAdmin.displayName,
-        email: mergedAdmin.email,
-        photoURL: mergedAdmin.photoURL,
-        ...(syncedHash && !existing.passwordHash ? { passwordHash: syncedHash } : {}),
-        role: 'admin',
-        isAdmin: true,
-        isVerified: true,
-        isBanned: false,
-        updatedAt: mergedAdmin.updatedAt,
-      }).catch(() => {});
-    } else {
-      mergedAdmin = {
-        uid: adm.uid,
-        displayName: adm.displayName,
-        email: adm.email,
-        photoURL: adm.photoURL || '',
-        ...(syncedHash ? { passwordHash: syncedHash } : {}),
-        role: 'admin',
-        isAdmin: true,
-        isVerified: true,
-        isBanned: false,
-        banReason: '',
-        warnings: [],
-        warningsCount: 0,
-        lastWarning: null,
-        permissions: { ...DEFAULT_USER_PERMISSIONS, customEnabled: true, canModerateChat: true, canManageProjects: true },
-        xp: 0,
-        level: 1,
-        levelsCompletedCount: 0,
-        completedLanguages: [],
-        certificatesCount: 0,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-      await setDoc(doc(db, 'users', adm.uid), mergedAdmin).catch(() => {});
-    }
-
-    // Bootstrap app_config/admin_profile if not stored yet
-    if (!storedAdmin) {
-      const hashToSave = syncedHash || (await callAuthServer({ action: 'hash', password })).hash;
-      await setDoc(doc(db, 'app_config', 'admin_profile'), {
-        uid: adm.uid,
-        displayName: adm.displayName,
-        email: mergedAdmin.email,
-        photoURL: mergedAdmin.photoURL || '',
-        passwordHash: hashToSave,
-        updatedAt: new Date().toISOString(),
-      }).catch(() => {});
-    }
-
-    const projected = publicUserProjection(mergedAdmin);
-    saveStoredUserSession(projected);
-    return projected;
-  }
-
-  // 2. Standard user (or custom-password admin) lookup by email OR displayName
   const usersRef = collection(db, 'users');
-  let matchingDocs = [];
-  const emailSnap = await getDocs(query(usersRef, where('email', '==', cleanEmail), limit(5)));
-  if (!emailSnap.empty) {
-    matchingDocs = emailSnap.docs.map((d) => d.data());
-  } else {
-    const nameSnap = await getDocs(query(usersRef, where('displayName', '==', cleanIdentifier), limit(10)));
-    if (!nameSnap.empty) {
-      matchingDocs = nameSnap.docs.map((d) => d.data());
+  const looksLikeEmail = cleanIdentifier.includes('@');
+
+  // Run admin config fetch + user lookup in parallel (1 round-trip instead of 3-4 sequential waits)
+  const [admSnap, userLookupSnap] = await withAuthTimeout(
+    Promise.all([
+      getDoc(doc(db, 'app_config', 'admin_profile')).catch(() => null),
+      looksLikeEmail
+        ? getDocs(query(usersRef, where('email', '==', cleanEmail), limit(5)))
+        : getDocs(query(usersRef, where('displayName', '==', cleanIdentifier), limit(10))),
+    ])
+  );
+
+  const storedAdmin = admSnap?.exists() ? admSnap.data() : null;
+  const isCandidateAdmin =
+    isAdminEmail(cleanEmail) ||
+    cleanEmail === 'محمود مدحت' ||
+    (storedAdmin?.email && String(storedAdmin.email).trim().toLowerCase() === cleanEmail) ||
+    (storedAdmin?.displayName && String(storedAdmin.displayName).trim().toLowerCase() === cleanEmail);
+
+  // 1. Only verify admin on the server if the identifier matches an admin candidate
+  if (isCandidateAdmin) {
+    const admRes = await callAuthServer({
+      action: 'verifyAdmin',
+      identifier: cleanIdentifier,
+      password,
+      storedAdmin,
+    });
+
+    if (admRes.isAdmin && admRes.adminProfile) {
+      const adm = admRes.adminProfile;
+      const admUserSnap = await withAuthTimeout(getDoc(doc(db, 'users', adm.uid)).catch(() => null));
+      let mergedAdmin;
+      const syncedHash = admRes.adminHash || storedAdmin?.passwordHash || '';
+      if (admUserSnap?.exists()) {
+        const existing = admUserSnap.data();
+        mergedAdmin = {
+          ...existing,
+          uid: adm.uid,
+          displayName: adm.displayName,
+          email: existing.email || adm.email,
+          photoURL: adm.photoURL || existing.photoURL || '',
+          ...(syncedHash && !existing.passwordHash ? { passwordHash: syncedHash } : {}),
+          role: 'admin',
+          isAdmin: true,
+          isVerified: true,
+          isBanned: false,
+          updatedAt: new Date().toISOString(),
+        };
+        const needsAdminSync =
+          !existing.isAdmin ||
+          !existing.isVerified ||
+          existing.isBanned ||
+          existing.role !== 'admin';
+        if (needsAdminSync && !isFirestoreQuotaPaused()) {
+          updateDoc(doc(db, 'users', adm.uid), {
+            displayName: mergedAdmin.displayName,
+            email: mergedAdmin.email,
+            photoURL: mergedAdmin.photoURL,
+            ...(syncedHash && !existing.passwordHash ? { passwordHash: syncedHash } : {}),
+            role: 'admin',
+            isAdmin: true,
+            isVerified: true,
+            isBanned: false,
+            updatedAt: mergedAdmin.updatedAt,
+          }).catch((err) => { markFirestoreQuotaExceeded(err); });
+        }
+      } else {
+        mergedAdmin = {
+          uid: adm.uid,
+          displayName: adm.displayName,
+          email: adm.email,
+          photoURL: adm.photoURL || '',
+          ...(syncedHash ? { passwordHash: syncedHash } : {}),
+          role: 'admin',
+          isAdmin: true,
+          isVerified: true,
+          isBanned: false,
+          banReason: '',
+          warnings: [],
+          warningsCount: 0,
+          lastWarning: null,
+          permissions: { ...DEFAULT_USER_PERMISSIONS, customEnabled: true, canModerateChat: true, canManageProjects: true },
+          xp: 0,
+          level: 1,
+          levelsCompletedCount: 0,
+          completedLanguages: [],
+          certificatesCount: 0,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+        if (!isFirestoreQuotaPaused()) {
+          setDoc(doc(db, 'users', adm.uid), mergedAdmin).catch((err) => { markFirestoreQuotaExceeded(err); });
+        }
+      }
+
+      if (!storedAdmin && !isFirestoreQuotaPaused() && syncedHash) {
+        setDoc(doc(db, 'app_config', 'admin_profile'), {
+          uid: adm.uid,
+          displayName: adm.displayName,
+          email: mergedAdmin.email,
+          photoURL: mergedAdmin.photoURL || '',
+          passwordHash: syncedHash,
+          updatedAt: new Date().toISOString(),
+        }).catch((err) => { markFirestoreQuotaExceeded(err); });
+      }
+
+      const projected = publicUserProjection(mergedAdmin);
+      saveStoredUserSession(projected);
+      return projected;
     }
   }
 
-  for (const userData of matchingDocs) {
-    if (userData?.passwordHash) {
-      const check = await callAuthServer({
-        action: 'verify',
-        password,
-        hash: userData.passwordHash,
-      });
-      if (check.valid) {
-        if (userData.isBanned && !userData.isAdmin) {
-          throw new Error(`USER_BANNED:${userData.banReason || ''}`);
-        }
-        const projected = publicUserProjection(userData);
-        saveStoredUserSession(projected);
-        return projected;
+  // 2. Standard user (or custom-password admin) lookup
+  let matchingDocs = !userLookupSnap.empty ? userLookupSnap.docs.map((d) => d.data()) : [];
+  if (matchingDocs.length === 0 && looksLikeEmail) {
+    const fallbackSnap = await withAuthTimeout(
+      getDocs(query(usersRef, where('displayName', '==', cleanIdentifier), limit(5)))
+    );
+    if (!fallbackSnap.empty) {
+      matchingDocs = fallbackSnap.docs.map((d) => d.data());
+    }
+  }
+
+  const withHashes = matchingDocs.filter((u) => Boolean(u?.passwordHash));
+  if (withHashes.length > 0) {
+    const checks = await Promise.all(
+      withHashes.map((userData) =>
+        callAuthServer({
+          action: 'verify',
+          password,
+          hash: userData.passwordHash,
+        }).then((res) => ({ userData, valid: Boolean(res?.valid) }))
+      )
+    );
+    const matched = checks.find((c) => c.valid);
+    if (matched) {
+      const { userData } = matched;
+      if (userData.isBanned && !userData.isAdmin) {
+        throw new Error(`USER_BANNED:${userData.banReason || ''}`);
       }
+      const projected = publicUserProjection(userData);
+      saveStoredUserSession(projected);
+      return projected;
     }
   }
 
@@ -477,7 +561,7 @@ export function subscribeLeaderboardUsers(callback) {
 }
 
 export async function syncUserStatsToFirestore(uid, stats) {
-  if (!uid) return;
+  if (!uid || isFirestoreQuotaPaused()) return;
   const xp = Math.max(0, Number(stats?.xp || 0));
   const level = computeLevelFromXp(xp);
   const patch = {
@@ -501,12 +585,13 @@ export async function syncUserStatsToFirestore(uid, stats) {
       saveStoredUserSession({ ...stored, ...patch });
     }
   } catch (err) {
+    markFirestoreQuotaExceeded(err);
     console.warn('Sync user stats warning:', err?.message);
   }
 }
 
 export async function saveUserCurriculumToFirestore(uid, progressData) {
-  if (!uid || !progressData) return;
+  if (!uid || !progressData || isFirestoreQuotaPaused()) return;
   try {
     await setDoc(
       doc(db, 'user_progress', uid),
@@ -519,6 +604,7 @@ export async function saveUserCurriculumToFirestore(uid, progressData) {
       { merge: true }
     );
   } catch (err) {
+    markFirestoreQuotaExceeded(err);
     console.warn('Save curriculum to Firestore warning:', err?.message);
   }
 }
@@ -598,7 +684,7 @@ export async function issueLanguageCertificate({
 
 export function subscribeUserCertificates(uid, callback) {
   if (!uid) return () => {};
-  const q = query(collection(db, 'certificates'), where('uid', '==', uid));
+  const q = query(collection(db, 'certificates'), where('uid', '==', uid), limit(100));
   return onSnapshot(
     q,
     (snap) => {
@@ -913,9 +999,15 @@ export async function saveCloudProject({
     updatedAt: new Date().toISOString(),
   };
 
+  if (isFirestoreQuotaPaused()) {
+    throw new Error('QUOTA_EXCEEDED');
+  }
   try {
     await setDoc(doc(db, 'projects', projectId), payload);
   } catch (err) {
+    if (markFirestoreQuotaExceeded(err)) {
+      throw new Error('QUOTA_EXCEEDED');
+    }
     handleFirestoreError(err, OperationType.WRITE, `projects/${projectId}`);
   }
   return { ...payload, files };
@@ -969,43 +1061,48 @@ export async function saveUserCloudWorkspace({
   deviceId = '',
   updatedAtMs = Date.now(),
 }) {
-  if (!user?.uid) return null;
+  if (!user?.uid || isFirestoreQuotaPaused()) return null;
   const wsId = sanitizeDocId(`active_ws_${user.uid}`);
   const cleanName = String(projectName || 'my-codelab-project').trim().slice(0, 120) || 'my-codelab-project';
 
-  const existingSnap = await getDoc(doc(db, 'projects', wsId)).catch(() => null);
-  const existing = existingSnap?.exists() ? existingSnap.data() : null;
+  try {
+    const existingSnap = await getDoc(doc(db, 'projects', wsId)).catch(() => null);
+    const existing = existingSnap?.exists() ? existingSnap.data() : null;
 
-  const { inlineFiles, chunkDocIds, fileCount } = await writeFilesWithOptionalChunking({
-    projectId: wsId,
-    ownerId: `${user.uid}__ws`,
-    projectName: cleanName,
-    files,
-    previousChunkDocIds: existing?.chunkDocIds || [],
-  });
+    const { inlineFiles, chunkDocIds, fileCount } = await writeFilesWithOptionalChunking({
+      projectId: wsId,
+      ownerId: `${user.uid}__ws`,
+      projectName: cleanName,
+      files,
+      previousChunkDocIds: existing?.chunkDocIds || [],
+    });
 
-  const payload = {
-    id: wsId,
-    ownerId: `${user.uid}__ws`,
-    ownerName: String(user.displayName || 'Coder').slice(0, 100),
-    name: cleanName,
-    projectName: cleanName,
-    activeFile: String(activeFile || '').slice(0, 240),
-    activeCloudProjectId: String(activeCloudProjectId || '').slice(0, 128),
-    files: inlineFiles,
-    chunkDocIds,
-    hasChunks: chunkDocIds.length > 0,
-    fileCount,
-    deviceId: String(deviceId || '').slice(0, 128),
-    visibility: 'private',
-    allowImport: false,
-    isActiveWorkspace: true,
-    updatedAtMs: Number(updatedAtMs || Date.now()),
-    updatedAt: new Date(Number(updatedAtMs || Date.now())).toISOString(),
-  };
+    const payload = {
+      id: wsId,
+      ownerId: `${user.uid}__ws`,
+      ownerName: String(user.displayName || 'Coder').slice(0, 100),
+      name: cleanName,
+      projectName: cleanName,
+      activeFile: String(activeFile || '').slice(0, 240),
+      activeCloudProjectId: String(activeCloudProjectId || '').slice(0, 128),
+      files: inlineFiles,
+      chunkDocIds,
+      hasChunks: chunkDocIds.length > 0,
+      fileCount,
+      deviceId: String(deviceId || '').slice(0, 128),
+      visibility: 'private',
+      allowImport: false,
+      isActiveWorkspace: true,
+      updatedAtMs: Number(updatedAtMs || Date.now()),
+      updatedAt: new Date(Number(updatedAtMs || Date.now())).toISOString(),
+    };
 
-  await setDoc(doc(db, 'projects', wsId), payload);
-  return { ...payload, files };
+    await setDoc(doc(db, 'projects', wsId), payload);
+    return { ...payload, files };
+  } catch (err) {
+    markFirestoreQuotaExceeded(err);
+    return null;
+  }
 }
 
 export async function loadUserCloudWorkspace(uid) {
@@ -1023,17 +1120,21 @@ export async function loadUserCloudWorkspace(uid) {
 }
 
 export async function incrementCloudProjectViews(projectId) {
-  if (!projectId) return;
+  if (!projectId || isFirestoreQuotaPaused()) return;
   try {
     await updateDoc(doc(db, 'projects', projectId), { viewsCount: increment(1) });
-  } catch {}
+  } catch (err) {
+    markFirestoreQuotaExceeded(err);
+  }
 }
 
 export async function incrementCloudProjectForks(projectId) {
-  if (!projectId) return;
+  if (!projectId || isFirestoreQuotaPaused()) return;
   try {
     await updateDoc(doc(db, 'projects', projectId), { forksCount: increment(1) });
-  } catch {}
+  } catch (err) {
+    markFirestoreQuotaExceeded(err);
+  }
 }
 
 export function subscribePublicProjects(callback) {
@@ -1053,7 +1154,7 @@ export function subscribePublicProjects(callback) {
 
 export function subscribeMyProjects(ownerId, callback) {
   if (!ownerId) return () => {};
-  const q = query(collection(db, 'projects'), where('ownerId', '==', ownerId));
+  const q = query(collection(db, 'projects'), where('ownerId', '==', ownerId), limit(100));
   return onSnapshot(
     q,
     (snap) => {
@@ -1133,7 +1234,7 @@ export async function respondToImportRequest(requestId, status) {
 
 export function subscribeOwnerImportRequests(ownerId, callback) {
   if (!ownerId) return () => {};
-  const q = query(collection(db, 'import_requests'), where('ownerId', '==', ownerId));
+  const q = query(collection(db, 'import_requests'), where('ownerId', '==', ownerId), limit(80));
   return onSnapshot(
     q,
     (snap) => {
@@ -1148,7 +1249,7 @@ export function subscribeOwnerImportRequests(ownerId, callback) {
 
 export function subscribeRequesterImportRequests(requesterId, callback) {
   if (!requesterId) return () => {};
-  const q = query(collection(db, 'import_requests'), where('requesterId', '==', requesterId));
+  const q = query(collection(db, 'import_requests'), where('requesterId', '==', requesterId), limit(80));
   return onSnapshot(
     q,
     (snap) => {
@@ -1450,7 +1551,7 @@ export async function toggleChatMessageReaction({ channelType = 'group', message
 
 export function subscribeDirectChatMessages(roomId, callback) {
   if (!roomId) return () => {};
-  const q = query(collection(db, 'direct_messages'), where('roomId', '==', roomId));
+  const q = query(collection(db, 'direct_messages'), where('roomId', '==', roomId), limit(200));
   return onSnapshot(
     q,
     (snap) => {
@@ -1523,9 +1624,15 @@ export async function createCollabSession({ owner, projectName = 'Live Collab Pr
     updatedAt: new Date().toISOString(),
   };
 
+  if (isFirestoreQuotaPaused()) {
+    throw new Error('QUOTA_EXCEEDED');
+  }
   try {
     await setDoc(doc(db, 'collaborations', sessionId), payload);
   } catch (err) {
+    if (markFirestoreQuotaExceeded(err)) {
+      throw new Error('QUOTA_EXCEEDED');
+    }
     handleFirestoreError(err, OperationType.CREATE, `collaborations/${sessionId}`);
   }
   return payload;
@@ -1539,16 +1646,33 @@ export async function joinCollabSessionByIdOrCode(idOrCode, user) {
   const raw = extractCollabLookupToken(idOrCode);
   let sessionDoc = null;
 
-  const directRef = doc(db, 'collaborations', sanitizeDocId(raw));
-  const directSnap = await getDoc(directRef);
-  if (directSnap.exists()) {
-    sessionDoc = directSnap.data();
-  } else {
-    const qSnap = await getDocs(
-      query(collection(db, 'collaborations'), where('inviteCode', '==', raw.toUpperCase()), limit(1))
-    );
-    if (!qSnap.empty) {
-      sessionDoc = qSnap.docs[0].data();
+  try {
+    const directRef = doc(db, 'collaborations', sanitizeDocId(raw));
+    const directSnap = await getDoc(directRef);
+    if (directSnap.exists()) {
+      sessionDoc = directSnap.data();
+    }
+  } catch {}
+
+  if (!sessionDoc) {
+    try {
+      const qSnap = await getDocs(
+        query(collection(db, 'collaborations'), where('inviteCode', '==', raw.toUpperCase()), limit(1))
+      );
+      if (!qSnap.empty) {
+        sessionDoc = qSnap.docs[0].data();
+      }
+    } catch {
+      try {
+        const allSnap = await getDocs(query(collection(db, 'collaborations'), limit(120)));
+        const targetUpper = raw.toUpperCase();
+        const matched = allSnap.docs.map(d => d.data()).find(d => 
+          d.id?.toLowerCase() === raw.toLowerCase() || 
+          d.inviteCode?.toUpperCase() === targetUpper ||
+          d.id?.toUpperCase() === targetUpper
+        );
+        if (matched) sessionDoc = matched;
+      } catch {}
     }
   }
 
@@ -1568,10 +1692,20 @@ export async function joinCollabSessionByIdOrCode(idOrCode, user) {
     lastActiveAt: Date.now(),
   };
 
-  await updateDoc(doc(db, 'collaborations', sessionDoc.id), {
-    [`participants.${participantKey}`]: participantEntry,
-    updatedAt: new Date().toISOString(),
-  });
+  if (isFirestoreQuotaPaused()) {
+    throw new Error('QUOTA_EXCEEDED');
+  }
+  try {
+    await updateDoc(doc(db, 'collaborations', sessionDoc.id), {
+      [`participants.${participantKey}`]: participantEntry,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    if (markFirestoreQuotaExceeded(err)) {
+      throw new Error('QUOTA_EXCEEDED');
+    }
+    throw err;
+  }
 
   return {
     ...sessionDoc,
@@ -1591,7 +1725,7 @@ export async function syncCollabFileTransaction(
   sessionId,
   { baseFiles = {}, dirtyFiles = {}, deletedPaths = [], activeFile = '', editorUid = '', editorName = '' }
 ) {
-  if (!sessionId) return null;
+  if (!sessionId || isFirestoreQuotaPaused()) return null;
   const cleanId = sanitizeDocId(sessionId);
   const sessionRef = doc(db, 'collaborations', cleanId);
 
@@ -1604,11 +1738,13 @@ export async function syncCollabFileTransaction(
       const serverFileRevs = { ...(serverData.fileRevs || {}) };
       let mergedFromConflict = false;
       let lastChangedFile = activeFile || serverData.activeFile || '';
+      let anyFileMutated = false;
 
       for (const delPath of deletedPaths || []) {
         if (delPath && serverFiles[delPath] !== undefined) {
           delete serverFiles[delPath];
           delete serverFileRevs[delPath];
+          anyFileMutated = true;
         }
       }
 
@@ -1621,18 +1757,36 @@ export async function syncCollabFileTransaction(
             const baseVal = typeof baseFiles[path] === 'string' ? baseFiles[path] : serverVal;
             if (serverVal !== baseVal && serverVal !== localVal) {
               mergedFromConflict = true;
-              serverFiles[path] = mergeThreeWay(baseVal, serverVal, localVal);
-            } else {
+              const merged = mergeThreeWay(baseVal, serverVal, localVal);
+              if (merged !== serverVal) {
+                serverFiles[path] = merged;
+                anyFileMutated = true;
+              }
+            } else if (serverVal !== localVal) {
               serverFiles[path] = localVal;
+              anyFileMutated = true;
             }
           } else {
             serverFiles[path] = localVal;
+            anyFileMutated = true;
           }
-          serverFileRevs[path] = Number(serverFileRevs[path] || 0) + 1;
+          if (anyFileMutated) {
+            serverFileRevs[path] = Number(serverFileRevs[path] || 0) + 1;
+          }
         } else if (localVal && typeof localVal === 'object') {
           serverFiles[path] = localVal;
           serverFileRevs[path] = Number(serverFileRevs[path] || 0) + 1;
+          anyFileMutated = true;
         }
+      }
+
+      if (!anyFileMutated) {
+        return {
+          files: serverFiles,
+          fileRevs: serverFileRevs,
+          rev: Number(serverData.lastEditRev || 0),
+          mergedFromConflict: false,
+        };
       }
 
       const safeFiles = sanitizeProjectFilesForFirestore(serverFiles);
@@ -1675,13 +1829,14 @@ export async function syncCollabFileTransaction(
       };
     });
   } catch (err) {
+    markFirestoreQuotaExceeded(err);
     console.warn('Collab transaction sync warning:', err?.message);
     return null;
   }
 }
 
 export async function pushCollabWorkspaceUpdate(sessionId, { files, activeFile, editorUid, editorName, rev }) {
-  if (!sessionId) return;
+  if (!sessionId || isFirestoreQuotaPaused()) return;
   const safeFiles = sanitizeProjectFilesForFirestore(files);
   try {
     await updateDoc(doc(db, 'collaborations', sanitizeDocId(sessionId)), {
@@ -1693,6 +1848,7 @@ export async function pushCollabWorkspaceUpdate(sessionId, { files, activeFile, 
       updatedAt: new Date().toISOString(),
     });
   } catch (err) {
+    markFirestoreQuotaExceeded(err);
     console.warn('Collab sync update warning:', err?.message);
   }
 }
@@ -1702,7 +1858,7 @@ export async function pushCollabWorkspaceUpdate(sessionId, { files, activeFile, 
  * so multiple users updating cursors concurrently never overwrite each other.
  */
 export async function updateCollabPresence(sessionId, user, { activeFile = '', cursor = null, isTyping = false } = {}) {
-  if (!sessionId || !user?.uid) return;
+  if (!sessionId || !user?.uid || isFirestoreQuotaPaused()) return;
   const cleanId = sanitizeDocId(sessionId);
   const participantKey = sanitizeDocId(user.uid);
   const safeCursor = cursor
@@ -1728,6 +1884,7 @@ export async function updateCollabPresence(sessionId, user, { activeFile = '', c
       },
     });
   } catch (err) {
+    markFirestoreQuotaExceeded(err);
     console.warn('Collab presence warning:', err?.message);
   }
 }
@@ -1958,10 +2115,12 @@ export async function sendCloudNotification({
     source: 'cloud',
     createdAt: new Date().toISOString(),
   };
+  if (isFirestoreQuotaPaused()) return null;
   try {
     await setDoc(doc(db, 'notifications', notifId), payload);
     return payload;
   } catch (err) {
+    markFirestoreQuotaExceeded(err);
     console.warn('Cloud notification write warning:', err?.message);
     return null;
   }
@@ -2011,7 +2170,7 @@ export function subscribeUserNotifications(uid, callback) {
   };
 
   const unsubAll = onSnapshot(
-    query(collection(db, 'notifications'), where('recipientId', '==', 'all')),
+    query(collection(db, 'notifications'), where('recipientId', '==', 'all'), limit(60)),
     (snap) => {
       globalList = snap.docs.map((d) => ({ ...d.data(), source: 'cloud' }));
       emit();
@@ -2022,7 +2181,7 @@ export function subscribeUserNotifications(uid, callback) {
   let unsubUser = () => {};
   if (uid) {
     unsubUser = onSnapshot(
-      query(collection(db, 'notifications'), where('recipientId', '==', uid)),
+      query(collection(db, 'notifications'), where('recipientId', '==', uid), limit(60)),
       (snap) => {
         userList = snap.docs.map((d) => ({ ...d.data(), source: 'cloud' }));
         emit();

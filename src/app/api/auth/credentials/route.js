@@ -35,6 +35,10 @@ const BOOTSTRAP_ADMIN_PASS_HASH = process.env.ADMIN_PASSWORD
       .scryptSync('100100', BOOTSTRAP_ADMIN_PASS_SALT, 64)
       .toString('hex')}`;
 
+export async function GET() {
+  return NextResponse.json({ ok: true });
+}
+
 export async function POST(req) {
   try {
     const body = await req.json();

@@ -94,6 +94,7 @@ import {
   deleteCustomLanguage,
   getCloudProjectById,
   incrementCloudProjectViews,
+  isFirestoreQuotaPaused,
   joinCollabSessionByIdOrCode,
   leaveCollabSession,
   loadCachedCustomLanguages,
@@ -434,6 +435,7 @@ export default function CodeLabIDE() {
   currentUserRef.current = currentUser;
   const deviceIdRef = useRef('');
   const suppressNextCloudPushRef = useRef(false);
+  const lastCloudSyncSigRef = useRef('');
   const isRemoteCollabUpdateRef = useRef(false);
   const collabRevRef = useRef(0);
   const pendingCollabCodeRef = useRef('');
@@ -1148,19 +1150,39 @@ export default function CodeLabIDE() {
     return () => clearTimeout(timer);
   }, [files, hydrated]);
 
-  // Auto-sync active workspace & current project to user's Firestore account for cross-device continuity
+  // Auto-sync active workspace to user's Firestore account for cross-device continuity (throttled & deduplicated)
   useEffect(() => {
     if (!hydrated || !currentUser?.uid) return;
+    if (activeCollabSession?.id || isFirestoreQuotaPaused()) return;
+    const sig = `${projectName}::${Object.keys(files || {})
+      .sort()
+      .map((k) => {
+        const v = files[k];
+        const len = typeof v === 'string' ? v.length : JSON.stringify(v || '').length;
+        const head = typeof v === 'string' ? v.slice(0, 24) : '';
+        const tail = typeof v === 'string' ? v.slice(-24) : '';
+        return `${k}:${len}:${head}:${tail}`;
+      })
+      .join('|')}`;
+
     if (suppressNextCloudPushRef.current) {
       suppressNextCloudPushRef.current = false;
+      lastCloudSyncSigRef.current = sig;
       return;
     }
+    if (!lastCloudSyncSigRef.current) {
+      lastCloudSyncSigRef.current = sig;
+      if (isDefaultStarterWorkspace(files)) return;
+    }
+    if (sig === lastCloudSyncSigRef.current) return;
+
     const editedAtMs = Date.now();
     try {
       localStorage.setItem(STORAGE_WS_UPDATED_AT, String(editedAtMs));
     } catch {}
 
     const timer = setTimeout(async () => {
+      if (isFirestoreQuotaPaused()) return;
       const userSnap = currentUserRef.current;
       if (!userSnap?.uid) return;
       const currentProjName = projectNameRef.current || 'my-codelab-project';
@@ -1168,7 +1190,7 @@ export default function CodeLabIDE() {
       const nowMs = Date.now();
       try {
         localStorage.setItem(STORAGE_WS_UPDATED_AT, String(nowMs));
-        await saveUserCloudWorkspace({
+        const res = await saveUserCloudWorkspace({
           user: userSnap,
           projectName: currentProjName,
           activeFile: currentEntry,
@@ -1177,30 +1199,13 @@ export default function CodeLabIDE() {
           deviceId: deviceIdRef.current,
           updatedAtMs: nowMs,
         });
-
-        if (!isDefaultStarterWorkspace(files) || activeCloudProjectIdRef.current) {
-          const targetId =
-            activeCloudProjectIdRef.current ||
-            sanitizeDocId(`proj_${userSnap.uid}_${sanitizeProjectName(currentProjName)}`);
-          const existingCloud = cloudMyProjectsRef.current.find((p) => p.id === targetId);
-          const savedCloud = await saveCloudProject({
-            id: targetId,
-            owner: userSnap,
-            name: currentProjName,
-            description: existingCloud?.description || '',
-            entryFile: currentEntry,
-            files,
-            visibility: existingCloud?.visibility || 'private',
-            allowImport: Boolean(existingCloud?.allowImport),
-          });
-          if (savedCloud?.id && !activeCloudProjectIdRef.current) {
-            setActiveCloudProjectId(savedCloud.id);
-          }
+        if (res) {
+          lastCloudSyncSigRef.current = sig;
         }
       } catch {}
-    }, 1800);
+    }, 30000);
     return () => clearTimeout(timer);
-  }, [files, projectName, activeFile, currentUser?.uid, hydrated]);
+  }, [files, projectName, currentUser?.uid, hydrated, activeCollabSession?.id]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -1479,31 +1484,38 @@ export default function CodeLabIDE() {
     if (!hasChanges) return;
     const timer = setTimeout(() => {
       flushCollabChanges();
-    }, 150);
+    }, 1200);
     return () => clearTimeout(timer);
   }, [files, activeCollabSession?.id, currentUser?.uid, flushCollabChanges]);
 
-  // Broadcast active file switch & 20s presence heartbeat + tab-close leave cleanup
+  // Broadcast active file switch & 60s presence heartbeat + tab-close leave cleanup
   useEffect(() => {
     const sessionId = activeCollabSession?.id;
-    if (!sessionId || !currentUser?.uid) return;
+    const uid = currentUser?.uid;
+    if (!sessionId || !uid) return;
 
-    updateCollabPresence(sessionId, currentUser, {
-      activeFile: activeFile || '',
-      cursor: collabCursorRef.current,
-      isTyping: false,
-    });
+    const userSnap = currentUserRef.current;
+    if (userSnap) {
+      updateCollabPresence(sessionId, userSnap, {
+        activeFile: activeFile || '',
+        cursor: collabCursorRef.current,
+        isTyping: false,
+      });
+    }
 
     const heartbeat = setInterval(() => {
-      updateCollabPresence(sessionId, currentUser, {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const u = currentUserRef.current;
+      if (!u?.uid) return;
+      updateCollabPresence(sessionId, u, {
         activeFile: activeFileRef.current || '',
         cursor: collabCursorRef.current,
         isTyping: false,
       });
-    }, 20000);
+    }, 60000);
 
     const onUnload = () => {
-      leaveCollabSession(sessionId, currentUser.uid);
+      leaveCollabSession(sessionId, uid);
     };
     window.addEventListener('pagehide', onUnload);
 
@@ -1511,7 +1523,7 @@ export default function CodeLabIDE() {
       clearInterval(heartbeat);
       window.removeEventListener('pagehide', onUnload);
     };
-  }, [activeCollabSession?.id, activeFile, currentUser]);
+  }, [activeCollabSession?.id, activeFile, currentUser?.uid]);
 
   const handleLoadCloudProjectIntoEditor = useCallback(
     async (proj) => {
@@ -3383,7 +3395,7 @@ export default function CodeLabIDE() {
       collabCursorRef.current = nextCursor;
       if (activeCollabSession?.id && currentUser?.uid) {
         const now = Date.now();
-        if (now - collabPresenceThrottleRef.current >= 140) {
+        if (now - collabPresenceThrottleRef.current >= 2500) {
           collabPresenceThrottleRef.current = now;
           updateCollabPresence(activeCollabSession.id, currentUser, {
             activeFile: activeFileRef.current || '',
@@ -3399,7 +3411,7 @@ export default function CodeLabIDE() {
                 isTyping: false,
               });
             }
-          }, 1500);
+          }, 3000);
         }
       }
     },
@@ -4178,74 +4190,74 @@ export default function CodeLabIDE() {
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
-            type="button"
-            data-testid="header-cloud-projects-btn"
-            onClick={() => setCloudProjectsOpen(true)}
-            title={locale === 'en' ? 'Cloud Projects & Publish' : 'المشاريع السحابية والنشر'}
-            className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-sm text-xs font-medium bg-slate-200/80 dark:bg-[#252526] hover:bg-slate-300/80 dark:hover:bg-[#3c3c3c] text-slate-800 dark:text-slate-200 border border-slate-300/70 dark:border-[#3c3c3c] transition-colors whitespace-nowrap shrink-0"
-          >
-            <Cloud className="w-3.5 h-3.5 text-sky-500" />
-            <span className="hidden md:inline">{locale === 'en' ? 'Publish' : 'النشر'}</span>
-          </button>
+type="button"
+data-testid="header-cloud-projects-btn"
+onClick={() => setCloudProjectsOpen(true)}
+title={locale === 'en' ? 'Cloud Projects & Publish' : 'المشاريع السحابية والنشر'}
+className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-sm text-xs font-medium bg-slate-200/80 dark:bg-[#252526] hover:bg-slate-300/80 dark:hover:bg-[#3c3c3c] text-slate-800 dark:text-slate-200 border border-slate-300/70 dark:border-[#3c3c3c] transition-colors whitespace-nowrap shrink-0"
+>
+<Cloud className="w-3.5 h-3.5 text-sky-500" />
+<span className="inline">{locale === 'en' ? 'Publish' : 'النشر'}</span>
+</button>
 
-          <button
-            type="button"
-            data-testid="header-leaderboard-btn"
-            onClick={() => setLeaderboardOpen(true)}
-            title={locale === 'en' ? 'Programming Leaderboard' : 'لوحة المتصدرين'}
-            className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-sm text-xs font-medium bg-slate-200/80 dark:bg-[#252526] hover:bg-slate-300/80 dark:hover:bg-[#3c3c3c] text-slate-800 dark:text-slate-200 border border-slate-300/70 dark:border-[#3c3c3c] transition-colors whitespace-nowrap shrink-0"
-          >
-            <Trophy className="w-3.5 h-3.5 text-amber-500" />
-            <span className="hidden lg:inline">{locale === 'en' ? 'Top' : 'المتصدرين'}</span>
-          </button>
+<button
+type="button"
+data-testid="header-leaderboard-btn"
+onClick={() => setLeaderboardOpen(true)}
+title={locale === 'en' ? 'Programming Leaderboard' : 'لوحة المتصدرين'}
+className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-sm text-xs font-medium bg-slate-200/80 dark:bg-[#252526] hover:bg-slate-300/80 dark:hover:bg-[#3c3c3c] text-slate-800 dark:text-slate-200 border border-slate-300/70 dark:border-[#3c3c3c] transition-colors whitespace-nowrap shrink-0"
+>
+<Trophy className="w-3.5 h-3.5 text-amber-500" />
+<span className="inline">{locale === 'en' ? 'Top' : 'المتصدرين'}</span>
+</button>
 
-          <button
-            type="button"
-            data-testid="header-chat-btn"
-            onClick={() => {
-              setChatInitialPeer(null);
-              setChatOpen(true);
-            }}
-            title={locale === 'en' ? 'Community Chat & Jitsi Calls' : 'الدردشة والمكالمات (Jitsi)'}
-            className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-sm text-xs font-medium bg-slate-200/80 dark:bg-[#252526] hover:bg-slate-300/80 dark:hover:bg-[#3c3c3c] text-slate-800 dark:text-slate-200 border border-slate-300/70 dark:border-[#3c3c3c] transition-colors whitespace-nowrap shrink-0"
-          >
-            <MessageCircle className="w-3.5 h-3.5 text-emerald-500" />
-            <span className="hidden sm:inline">{locale === 'en' ? 'Chat' : 'الشات'}</span>
-          </button>
+<button
+type="button"
+data-testid="header-chat-btn"
+onClick={() => {
+  setChatInitialPeer(null);
+  setChatOpen(true);
+}}
+title={locale === 'en' ? 'Community Chat & Jitsi Calls' : 'الدردشة والمكالمات (Jitsi)'}
+className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-sm text-xs font-medium bg-slate-200/80 dark:bg-[#252526] hover:bg-slate-300/80 dark:hover:bg-[#3c3c3c] text-slate-800 dark:text-slate-200 border border-slate-300/70 dark:border-[#3c3c3c] transition-colors whitespace-nowrap shrink-0"
+>
+<MessageCircle className="w-3.5 h-3.5 text-emerald-500" />
+<span className="inline">{locale === 'en' ? 'Chat' : 'الشات'}</span>
+</button>
 
-          <button
-            type="button"
-            data-testid="header-collab-btn"
-            onClick={() => setCollabModalOpen(true)}
-            title={locale === 'en' ? 'Real-Time Team Collaboration' : 'العمل الجماعي المباشر'}
-            className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-sm text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
-              activeCollabSession
-                ? 'bg-emerald-600/20 border-emerald-500/60 text-emerald-700 dark:text-emerald-300'
-                : 'bg-slate-200/80 dark:bg-[#252526] hover:bg-slate-300/80 dark:hover:bg-[#3c3c3c] text-slate-800 dark:text-slate-200 border-slate-300/70 dark:border-[#3c3c3c]'
-            }`}
-          >
-            <Users className={`w-3.5 h-3.5 ${activeCollabSession ? 'text-emerald-400 animate-pulse' : 'text-violet-500'}`} />
-            <span className="hidden sm:inline">{locale === 'en' ? 'Collab' : 'تعاون'}</span>
-          </button>
+<button
+type="button"
+data-testid="header-collab-btn"
+onClick={() => setCollabModalOpen(true)}
+title={locale === 'en' ? 'Real-Time Team Collaboration' : 'العمل الجماعي المباشر'}
+className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-sm text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
+  activeCollabSession
+    ? 'bg-emerald-600/20 border-emerald-500/60 text-emerald-700 dark:text-emerald-300'
+    : 'bg-slate-200/80 dark:bg-[#252526] hover:bg-slate-300/80 dark:hover:bg-[#3c3c3c] text-slate-800 dark:text-slate-200 border-slate-300/70 dark:border-[#3c3c3c]'
+}`}
+>
+<Users className={`w-3.5 h-3.5 ${activeCollabSession ? 'text-emerald-400 animate-pulse' : 'text-violet-500'}`} />
+<span className="inline">{locale === 'en' ? 'Collab' : 'تعاون'}</span>
+</button>
 
-          <button
-            type="button"
-            data-testid="header-notifications-btn"
-            onClick={() => setNotificationsOpen(true)}
-            title={locale === 'en' ? 'Notifications Center' : 'مركز الإشعارات'}
-            className="relative inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-sm text-xs font-medium bg-slate-200/80 dark:bg-[#252526] hover:bg-slate-300/80 dark:hover:bg-[#3c3c3c] text-slate-800 dark:text-slate-200 border border-slate-300/70 dark:border-[#3c3c3c] transition-colors whitespace-nowrap shrink-0"
-          >
-            <Bell className={`w-3.5 h-3.5 ${unreadNotifCount > 0 ? 'text-sky-500' : 'text-slate-500 dark:text-slate-400'}`} />
-            <span className="hidden xl:inline">{locale === 'en' ? 'Alerts' : 'الإشعارات'}</span>
-            {unreadNotifCount > 0 && (
-              <span
-                data-testid="header-notifications-badge"
-                className="inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-none"
-              >
-                {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
-              </span>
-            )}
-          </button>
+<button
+type="button"
+data-testid="header-notifications-btn"
+onClick={() => setNotificationsOpen(true)}
+title={locale === 'en' ? 'Notifications Center' : 'مركز الإشعارات'}
+className="relative inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-sm text-xs font-medium bg-slate-200/80 dark:bg-[#252526] hover:bg-slate-300/80 dark:hover:bg-[#3c3c3c] text-slate-800 dark:text-slate-200 border border-slate-300/70 dark:border-[#3c3c3c] transition-colors whitespace-nowrap shrink-0"
+>
+<Bell className={`w-3.5 h-3.5 ${unreadNotifCount > 0 ? 'text-sky-500' : 'text-slate-500 dark:text-slate-400'}`} />
+<span className="inline">{locale === 'en' ? 'Alerts' : 'الإشعارات'}</span>
+{unreadNotifCount > 0 && (
+  <span
+    data-testid="header-notifications-badge"
+    className="inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-none"
+  >
+    {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
+  </span>
+)}
+</button>
 
           <button
             type="button"

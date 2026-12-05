@@ -134,17 +134,21 @@ export default function CloudProjectsModal({
       );
       setTab('mine');
     } catch (err) {
-      const code = err?.message;
+      const code = String(err?.message || '');
       onNotice?.(
-        code === 'NO_PUBLISH_PERMISSION'
+        code === 'QUOTA_EXCEEDED' || code.includes('resource-exhausted') || code.toLowerCase().includes('quota')
           ? isEn
-            ? 'Your account does not currently have permission to publish cloud projects.'
-            : 'ليس لديك صلاحية نشر المشاريع حالياً بقرار من الإدارة.'
-          : code === 'USER_BANNED'
+            ? 'Daily database write quota exceeded. Project saved locally; cloud sync resumes after daily quota reset.'
+            : 'تم تجاوز الحد اليومي للكتابة في قاعدة البيانات المجانية. سيتم استئناف النشر السحابي بعد تجديد الحصة اليومية.'
+          : code === 'NO_PUBLISH_PERMISSION'
             ? isEn
-              ? 'This account has been suspended by an administrator.'
-              : 'تم إيقاف هذا الحساب من قِبل الإدارة.'
-            : err?.message || (isEn ? 'Save failed' : 'فشل حفظ المشروع')
+              ? 'Your account does not currently have permission to publish cloud projects.'
+              : 'ليس لديك صلاحية نشر المشاريع حالياً بقرار من الإدارة.'
+            : code === 'USER_BANNED'
+              ? isEn
+                ? 'This account has been suspended by an administrator.'
+                : 'تم إيقاف هذا الحساب من قِبل الإدارة.'
+              : err?.message || (isEn ? 'Save failed' : 'فشل حفظ المشروع')
       );
     } finally {
       setSaving(false);
